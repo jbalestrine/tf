@@ -68,10 +68,37 @@ DASHBOARD_TEMPLATE = """{% extends "base.html" %}
 <button id="mc-ubuntu-disconnect" type="button" disabled>Disconnect</button>
 <button id="mc-ubuntu-fullscreen" type="button" aria-pressed="false">Full screen</button>
 </div>
+<form id="mc-ubuntu-custom-form" class="mc-ubuntu-custom">
+<label for="mc-ubuntu-custom-host">Custom VNC host</label>
+<input id="mc-ubuntu-custom-host" name="host" type="text" autocomplete="off" placeholder="Hostname or IP address" required>
+<label for="mc-ubuntu-custom-port">Port</label>
+<input id="mc-ubuntu-custom-port" name="port" type="number" min="1" max="65535" value="5900" required>
+<label for="mc-ubuntu-custom-username">Username (optional)</label>
+<input id="mc-ubuntu-custom-username" name="username" type="text" autocomplete="off">
+<label for="mc-ubuntu-custom-password">Password (optional)</label>
+<input id="mc-ubuntu-custom-password" name="password" type="password" autocomplete="off">
+<button id="mc-ubuntu-custom-connect" type="submit">Connect to VNC</button>
+<p>Credentials are sent through the VNC client and are not saved by MasterChief. Some VNC security modes use a password without a username.</p>
+</form>
 <p id="mc-ubuntu-status" role="status" aria-live="polite">Checking Ubuntu test VM...</p>
 <div id="mc-ubuntu-screen" tabindex="0" aria-label="UBUNTU MASTERCHIEF OS desktop"></div>
 </div>
 <p>Click inside the desktop to use your keyboard and mouse. Disconnecting leaves the VM running.</p>
+<dialog id="mc-ubuntu-credentials" aria-labelledby="mc-ubuntu-credentials-title">
+<form method="dialog">
+<h3 id="mc-ubuntu-credentials-title">VNC credentials</h3>
+<label id="mc-ubuntu-username-label" for="mc-ubuntu-username">Username</label>
+<input id="mc-ubuntu-username" type="text" autocomplete="username">
+<label id="mc-ubuntu-password-label" for="mc-ubuntu-password">Password</label>
+<input id="mc-ubuntu-password" type="password" autocomplete="current-password">
+<label id="mc-ubuntu-target-label" for="mc-ubuntu-target">Target</label>
+<input id="mc-ubuntu-target" type="text" autocomplete="off">
+<div class="mc-ubuntu-actions">
+<button type="submit" value="cancel" formnovalidate>Cancel</button>
+<button type="submit" value="connect">Connect</button>
+</div>
+</form>
+</dialog>
 </section>
 <link rel="stylesheet" href="/static/ubuntu-desktop.css">
 <script type="module" src="/static/ubuntu-desktop.js"></script>

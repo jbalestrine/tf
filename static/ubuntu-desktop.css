@@ -4,6 +4,15 @@
 .mc-ubuntu-actions button{background:#173e30;color:#fff;border:1px solid #83bc99;border-radius:6px;padding:8px 12px;cursor:pointer}
 .mc-ubuntu-actions button:disabled{opacity:.5;cursor:default}
 .mc-ubuntu-source{margin:12px 0}.mc-ubuntu-source select,.mc-ubuntu-source button{margin:4px;padding:7px;background:#173e30;color:#fff;border:1px solid #83bc99;border-radius:6px}
+.mc-ubuntu-custom{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:12px 0}
+.mc-ubuntu-custom input{max-width:260px;padding:7px;background:#101615;color:#e7fff3;border:1px solid #83bc99;border-radius:6px}
+.mc-ubuntu-custom button{background:#173e30;color:#fff;border:1px solid #83bc99;border-radius:6px;padding:8px 12px;cursor:pointer}
+.mc-ubuntu-custom button:disabled{opacity:.5;cursor:default}
+.mc-ubuntu-custom p{flex-basis:100%;margin:0}
+#mc-ubuntu-credentials{background:#152c28;color:#e7fff3;border:1px solid #83bc99;border-radius:8px;padding:20px;max-width:min(420px,90vw)}
+#mc-ubuntu-credentials::backdrop{background:#0009}
+#mc-ubuntu-credentials form{display:grid;gap:10px}
+#mc-ubuntu-credentials input{padding:8px;background:#101615;color:#e7fff3;border:1px solid #83bc99;border-radius:6px}
 #mc-ubuntu-screen{height:min(70vh,720px);min-height:320px;background:#101615;overflow:hidden;border:1px solid #456b55;border-radius:6px}
 #mc-ubuntu-screen:focus-visible{outline:2px solid #9df2bb}
 #mc-ubuntu-viewer:fullscreen{box-sizing:border-box;display:flex;flex-direction:column;gap:8px;width:100%;height:100%;padding:10px;background:#152c28;color:#e7fff3}

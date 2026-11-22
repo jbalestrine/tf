@@ -1,4 +1,7 @@
+import ipaddress
 import os
+import re
+import socket
 from pathlib import Path
 import subprocess
 import threading
@@ -71,6 +74,41 @@ def _same_origin():
         return False
     return (parsed.scheme == request.scheme and parsed.netloc.casefold() == request.host.casefold()
             and not parsed.path and not parsed.query and not parsed.fragment)
+
+
+def _custom_vnc_target():
+    host = request.args.get('host', '').strip()
+    port_text = request.args.get('port', '5900')
+    if not host or len(host) > 253 or any(char.isspace() for char in host):
+        raise ValueError('Enter a valid VNC host name or IP address.')
+    if not re.fullmatch(r'\d{1,5}', port_text):
+        raise ValueError('Enter a VNC port between 1 and 65535.')
+    port = int(port_text)
+    if not 1 <= port <= 65535:
+        raise ValueError('Enter a VNC port between 1 and 65535.')
+    try:
+        ipaddress.ip_address(host)
+    except ValueError:
+        labels = host.rstrip('.').split('.')
+        label_pattern = r'[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?'
+        if not all(re.fullmatch(label_pattern, label) for label in labels):
+            raise ValueError('Enter a valid VNC host name or IP address.')
+    return host, port
+
+
+def _read_vnc_banner(connection):
+    banner = bytearray()
+    while len(banner) < 12:
+        chunk = connection.recv(12 - len(banner))
+        if not chunk:
+            raise RuntimeError('The remote server closed before starting VNC.')
+        banner.extend(chunk)
+    banner = bytes(banner)
+    if (not banner.startswith(b'RFB ') or len(banner) != 12
+            or not banner[4:7].isdigit() or banner[7:8] != b'.'
+            or not banner[8:11].isdigit() or banner[11:] != b'\n'):
+        raise RuntimeError('The remote server did not identify itself as a VNC server.')
+    return banner
 
 
 @ubuntu_desktop_bp.before_request
@@ -207,4 +245,75 @@ def desktop_socket():
                 if stream is not None:
                     stream.close()
         _connections.release()
+    return ''
+
+
+@ubuntu_desktop_bp.route('/api/ubuntu-desktop/custom-socket', websocket=True)
+def custom_desktop_socket():
+    if not _same_origin():
+        return jsonify(ok=False, error='Desktop connection must originate from this MasterChief page.'), 403
+    try:
+        host, port = _custom_vnc_target()
+    except ValueError as exc:
+        return jsonify(ok=False, error=str(exc)), 400
+    if not _connections.acquire(blocking=False):
+        return jsonify(ok=False, error='Desktop connection limit reached.'), 429
+
+    upstream = None
+    ws = None
+    stop_output = threading.Event()
+    try:
+        upstream = socket.create_connection((host, port), timeout=10)
+        upstream.settimeout(10)
+        banner = _read_vnc_banner(upstream)
+        ws = Server.accept(request.environ, ping_interval=25, max_message_size=1024 * 1024)
+        ws.send(banner)
+        upstream.settimeout(1)
+        logger = current_app.logger
+
+        def copy_output():
+            try:
+                while not stop_output.is_set():
+                    try:
+                        data = upstream.recv(65536)
+                    except socket.timeout:
+                        continue
+                    if not data:
+                        break
+                    ws.send(data)
+            except (OSError, ConnectionClosed):
+                pass
+            finally:
+                stop_output.set()
+                try:
+                    ws.close()
+                except (OSError, ConnectionClosed):
+                    pass
+
+        threading.Thread(target=copy_output, daemon=True).start()
+        deadline = time.monotonic() + 1800
+        while time.monotonic() < deadline and not stop_output.is_set():
+            data = ws.receive(timeout=1)
+            if data is not None:
+                if not isinstance(data, bytes):
+                    break
+                upstream.sendall(data)
+    except (OSError, RuntimeError, ConnectionClosed) as exc:
+        current_app.logger.warning('Custom VNC connection ended for %s:%s: %s', host, port, exc)
+        if ws is None:
+            return jsonify(ok=False, error=f'Unable to connect to the custom VNC server: {exc}'), 502
+    finally:
+        stop_output.set()
+        if ws is not None:
+            try:
+                ws.close()
+            except (OSError, ConnectionClosed):
+                pass
+        if upstream is not None:
+            try:
+                upstream.close()
+            finally:
+                _connections.release()
+        else:
+            _connections.release()
     return ''

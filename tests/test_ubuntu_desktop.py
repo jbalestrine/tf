@@ -1,4 +1,5 @@
 import subprocess
+import threading
 
 import pytest
 from flask import Flask, jsonify
@@ -48,6 +49,111 @@ def test_websocket_requires_correct_origin_and_admin(client):
     assert client.get(url).status_code == 403
     client.application.config['SCM_ADMIN_GET_GUARD'] = lambda: (jsonify(error='denied'), 403)
     assert client.get(url, headers={'Origin': 'http://localhost'}).status_code == 403
+
+
+def test_custom_vnc_socket_validates_target_and_origin(client, monkeypatch):
+    calls = []
+    monkeypatch.setattr(desktop.socket, 'create_connection', lambda *args, **kwargs: calls.append(args))
+    wrong_origin = client.get(
+        'ws://localhost/api/ubuntu-desktop/custom-socket?host=desktop.example&port=5900',
+        headers={'Origin': 'http://example.com'},
+    )
+    assert wrong_origin.status_code == 403
+    monkeypatch.setattr(desktop, '_same_origin', lambda: True)
+    origin = {'Origin': 'http://localhost'}
+    invalid_host = client.get(
+        'ws://localhost/api/ubuntu-desktop/custom-socket?host=bad%2Fhost&port=5900',
+        headers=origin,
+    )
+    invalid_port = client.get(
+        'ws://localhost/api/ubuntu-desktop/custom-socket?host=desktop.example&port=65536',
+        headers=origin,
+    )
+    assert invalid_host.status_code == invalid_port.status_code == 400
+    assert calls == []
+
+
+def test_custom_vnc_socket_proxies_only_vnc_banner_and_client_data(client, monkeypatch):
+    class Closed(Exception):
+        pass
+
+    class FakeConnection:
+        def __init__(self):
+            self.received = [b'RFB 003.008\n']
+            self.sent = []
+            self.client_data = threading.Event()
+
+        def settimeout(self, timeout):
+            pass
+
+        def recv(self, size):
+            if self.received:
+                return self.received.pop(0)
+            self.client_data.wait(timeout=2)
+            return b''
+
+        def sendall(self, data):
+            self.sent.append(data)
+            self.client_data.set()
+
+        def close(self):
+            pass
+
+    class FakeWebSocket:
+        def __init__(self):
+            self.sent = []
+            self.received = False
+
+        def send(self, data):
+            self.sent.append(data)
+
+        def receive(self, timeout=None):
+            if not self.received:
+                self.received = True
+                return b'client-to-vnc'
+            raise Closed()
+
+        def close(self):
+            pass
+
+    connection = FakeConnection()
+    websocket = FakeWebSocket()
+    monkeypatch.setattr(desktop.socket, 'create_connection', lambda address, timeout: connection)
+    monkeypatch.setattr(desktop.Server, 'accept', lambda *args, **kwargs: websocket)
+    monkeypatch.setattr(desktop, 'ConnectionClosed', Closed)
+    monkeypatch.setattr(desktop, '_same_origin', lambda: True)
+    response = client.get(
+        'ws://localhost/api/ubuntu-desktop/custom-socket?host=desktop.example&port=5901',
+        headers={'Origin': 'http://localhost'},
+    )
+    assert response.status_code == 200
+    assert connection.sent == [b'client-to-vnc']
+    assert websocket.sent[0] == b'RFB 003.008\n'
+
+
+def test_custom_vnc_socket_rejects_non_vnc_servers(client, monkeypatch):
+    class FakeConnection:
+        closed = False
+
+        def settimeout(self, timeout):
+            pass
+
+        def recv(self, size):
+            return b'HTTP/1.1 200'
+
+        def close(self):
+            self.closed = True
+
+    connection = FakeConnection()
+    monkeypatch.setattr(desktop.socket, 'create_connection', lambda *args, **kwargs: connection)
+    monkeypatch.setattr(desktop, '_same_origin', lambda: True)
+    response = client.get(
+        'ws://localhost/api/ubuntu-desktop/custom-socket?host=desktop.example&port=5900',
+        headers={'Origin': 'http://localhost'},
+    )
+    assert response.status_code == 502
+    assert 'did not identify itself as a VNC server' in response.json['error']
+    assert connection.closed
 
 
 def test_ssh_is_fixed_to_local_guest_vnc(tmp_path, monkeypatch):

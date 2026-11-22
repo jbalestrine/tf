@@ -7,12 +7,16 @@ const vm = require('node:vm');
 function setup({enabled = true, reject = false} = {}) {
   const handlers = {};
   const elements = {};
-  for (const id of ['screen', 'status', 'connect', 'disconnect', 'start', 'viewer', 'fullscreen', 'source', 'switch', 'source-status']) {
+  for (const id of [
+    'screen', 'status', 'connect', 'disconnect', 'start', 'viewer', 'fullscreen', 'source', 'switch', 'source-status',
+    'custom-form', 'custom-connect', 'custom-username', 'custom-password', 'credentials', 'username', 'password', 'target',
+  ]) {
     elements[id] = {
-      textContent: '', disabled: false, attributes: {}, handlers: {},
+      textContent: '', value: '', disabled: false, hidden: false, required: false, attributes: {}, handlers: {},
       setAttribute(name, value) { this.attributes[name] = value; },
       addEventListener(name, callback) { this.handlers[name] = callback; },
       click() { return this.handlers.click(); },
+      reportValidity() { return true; },
     };
   }
   const document = {
@@ -27,15 +31,20 @@ function setup({enabled = true, reject = false} = {}) {
     document.fullscreenElement = elements.viewer;
     handlers.fullscreenchange();
   };
+  class FormData {
+    get(name) {
+      return {host: 'desktop.example', port: '5901', username: 'alice', password: 'secret'}[name];
+    }
+  }
   const clients = [];
   class RFB {
-    constructor(screen, url) { this.screen = screen; this.url = url; clients.push(this); }
+    constructor(screen, url, options) { this.screen = screen; this.url = url; this.options = options; clients.push(this); }
     addEventListener() {}
   }
   const source = fs.readFileSync(path.join(__dirname, '..', 'static-src', 'ubuntu-desktop.js'), 'utf8')
     .replace("import RFB from '@novnc/novnc';", '');
   vm.runInNewContext(source, {
-    document, RFB, location: {protocol: 'http:', host: 'localhost'},
+    document, FormData, URLSearchParams, RFB, location: {protocol: 'http:', host: 'localhost'},
     fetch: async () => ({ok: true, json: async () => ({ok: true, state: 'poweroff'})}),
   });
   return {document, elements, clients, handlers};
@@ -68,6 +77,15 @@ test('desktop requests a resizable guest display', () => {
   elements.connect.click();
   assert.equal(clients[0].scaleViewport, true);
   assert.equal(clients[0].resizeSession, true);
+});
+
+test('custom VNC form connects to the selected host with credentials', () => {
+  const {elements, clients} = setup();
+  elements['custom-form'].handlers.submit({preventDefault() {}});
+  assert.equal(clients[0].url, 'ws://localhost/api/ubuntu-desktop/custom-socket?host=desktop.example&port=5901');
+  assert.equal(clients[0].options.credentials.username, 'alice');
+  assert.equal(clients[0].options.credentials.password, 'secret');
+  assert.equal(elements['custom-password'].value, '');
 });
 
 test('dashboard includes the named full screen viewer and controls', () => {
