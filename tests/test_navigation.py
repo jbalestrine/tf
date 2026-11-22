@@ -35,3 +35,18 @@ def test_visible_pinned_modules_ignores_malformed_data_and_path_escape(tmp_path)
     assert visible_pinned_modules(
         {"../outside": {"url": "/addons/modules/outside/manager"}}, uploads
     ) == {}
+
+
+def test_enterprise_layout_page_serves():
+    from pathlib import Path
+    from flask import Flask
+    from blueprints.ui_pages import ui_pages_bp
+
+    app = Flask(__name__)
+    app.root_path = str(Path(__file__).resolve().parents[1])
+    app.register_blueprint(ui_pages_bp)
+    client = app.test_client()
+
+    response = client.get("/enterprise-layout")
+    assert response.status_code == 200
+    assert b"MasterChief Studio" in response.data

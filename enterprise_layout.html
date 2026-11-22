@@ -1,0 +1,907 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MasterChief Studio - Enterprise Shell</title>
+<style>
+:root{
+  --bg-dark:#0a0f18;
+  --bg-editor:#0e1726;
+  --bg-activity-bar:#080d14;
+  --bg-sidebar:#0c1320;
+  --border-color:#1c2d45;
+  --text-main:#e1ecf8;
+  --text-muted:#839bc0;
+  --accent-blue:#0078d4;
+  --accent-cyan:#4fc3f7;
+  --activity-width:48px;
+  --sidebar-width:260px;
+  --statusbar-height:24px;
+}
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:Segoe UI,-apple-system,BlinkMacSystemFont,Roboto,Helvetica Neue,sans-serif;background:var(--bg-dark);color:var(--text-main);line-height:1.4;height:100vh;overflow:hidden;display:flex;flex-direction:column;}
+header.studio-titlebar{height:36px;background:#090e17;border-bottom:1px solid var(--border-color);display:flex;align-items:center;justify-content:space-between;padding:0 12px;user-select:none;flex-shrink:0;}
+.title-left{display:flex;align-items:center;gap:12px;}
+.brand-icon{font-size:1.1rem;color:var(--accent-cyan);display:flex;align-items:center;}
+.breadcrumbs{display:flex;align-items:center;gap:6px;font-size:0.8rem;color:var(--text-muted);}
+.breadcrumbs span.current{color:#fff;font-weight:600;}
+.preset-pills{display:flex;align-items:center;gap:4px;background:#050910;border:1px solid #1a2a40;padding:2px 4px;border-radius:6px;}
+.preset-btn{background:none;border:none;color:#7a95ba;padding:3px 9px;border-radius:4px;font-size:0.72rem;font-weight:600;cursor:pointer;transition:all 0.15s;}
+.preset-btn:hover{color:#fff;background:#142236;}
+.preset-btn.active{background:#1a365d;color:#70baff;border:1px solid #2a528a;}
+.title-center{flex:1;max-width:380px;margin:0 16px;}
+.command-palette{width:100%;background:#060b13;border:1px solid #1c2e47;border-radius:5px;padding:4px 10px;font-size:0.78rem;color:#859ebd;display:flex;align-items:center;gap:8px;cursor:pointer;}
+.title-right{display:flex;align-items:center;gap:10px;}
+.context-chip{display:flex;align-items:center;gap:6px;font-size:0.75rem;padding:3px 8px;border-radius:12px;background:#060b13;border:1px solid #1a2b42;}
+.context-dot{width:7px;height:7px;border-radius:50%;background:#4caf50;box-shadow:0 0 6px #4caf50;}
+.env-badge{font-size:0.65rem;font-weight:700;padding:1px 5px;border-radius:4px;background:#1b3829;color:#75deb0;border:1px solid #295b41;text-transform:uppercase;}
+.studio-body{display:flex;flex:1;height:calc(100vh - 36px - var(--statusbar-height));overflow:hidden;}
+.activity-bar{width:var(--activity-width);background:var(--bg-activity-bar);border-right:1px solid var(--border-color);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:8px 0;flex-shrink:0;user-select:none;}
+.activity-top,.activity-bottom{display:flex;flex-direction:column;align-items:center;gap:6px;}
+.activity-btn{width:40px;height:40px;background:none;border:none;border-radius:6px;color:#728cae;font-size:1.25rem;display:flex;align-items:center;justify-content:center;cursor:pointer;position:relative;transition:all 0.15s;}
+.activity-btn:hover{color:#fff;background:#101a28;}
+.activity-btn.active{color:#fff;}
+.activity-btn.active::before{content:'';position:absolute;left:0;top:8px;bottom:8px;width:2px;background:var(--accent-cyan);border-radius:0 2px 2px 0;}
+.primary-sidebar{width:var(--sidebar-width);background:var(--bg-sidebar);border-right:1px solid var(--border-color);display:flex;flex-direction:column;flex-shrink:0;transition:width 0.2s ease;overflow-y:auto;user-select:none;}
+.primary-sidebar.collapsed{width:0;border-right:none;}
+.sidebar-header{padding:10px 14px;border-bottom:1px solid var(--border-color);display:flex;justify-content:space-between;align-items:center;font-size:0.75rem;text-transform:uppercase;color:#85a0c4;font-weight:700;letter-spacing:0.06em;}
+.sidebar-content{padding:10px 12px;display:flex;flex-direction:column;gap:12px;}
+.tree-section{display:flex;flex-direction:column;gap:4px;}
+.tree-title{font-size:0.7rem;text-transform:uppercase;color:#617b9e;font-weight:800;letter-spacing:0.06em;padding:4px 6px;}
+.tree-item{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:5px;font-size:0.83rem;color:#a8c1e2;text-decoration:none;cursor:pointer;transition:all 0.15s;}
+.tree-item:hover{background:#142236;color:#fff;}
+.tree-item.active{background:#182b45;color:#5cc2ff;font-weight:600;}
+.workspace-canvas{flex:1;display:flex;flex-direction:column;background:var(--bg-editor);overflow:hidden;position:relative;}
+.canvas-tabs{height:34px;background:#090f19;border-bottom:1px solid var(--border-color);display:flex;align-items:center;padding:0 8px;gap:2px;user-select:none;flex-shrink:0;}
+.canvas-tab{display:flex;align-items:center;gap:8px;padding:6px 14px;font-size:0.8rem;color:#819cb2;background:#0c1421;border:1px solid var(--border-color);border-bottom:none;border-radius:4px 4px 0 0;cursor:pointer;transition:all 0.15s;}
+.canvas-tab.active{background:var(--bg-editor);color:#fff;border-color:var(--border-color);border-top:2px solid var(--accent-cyan);font-weight:600;}
+.canvas-tab:hover:not(.active){color:#c2d6f0;}
+.canvas-content{flex:1;overflow-y:auto;padding:24px 28px;}
+.calm-hero{background:linear-gradient(135deg,#122036,#0a1220 80%);border:1px solid #1f3554;border-radius:12px;padding:22px 26px;margin-bottom:24px;display:flex;justify-content:space-between;align-items:center;gap:20px;flex-wrap:wrap;}
+.calm-hero h1{font-size:1.55rem;color:#f0f6ff;margin-bottom:4px;}
+.calm-hero p{color:var(--text-muted);font-size:0.88rem;margin:0;}
+.pulse-strip{display:flex;gap:12px;}
+.pulse-card{background:#060c14;border:1px solid #1a2f4c;padding:8px 14px;border-radius:8px;text-align:center;}
+.pulse-card span{display:block;font-size:0.68rem;text-transform:uppercase;color:#7290b8;letter-spacing:0.04em;}
+.pulse-card strong{font-size:1.25rem;color:#e8f2fd;}
+.core-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:18px;margin-bottom:24px;}
+@media(max-width:960px){.core-grid{grid-template-columns:1fr;}}
+.core-card{background:#111b2b;border:1px solid var(--border-color);border-radius:12px;padding:20px;display:flex;flex-direction:column;justify-content:space-between;transition:all 0.2s;box-shadow:0 6px 18px rgba(0,0,0,0.25);}
+.core-card:hover{transform:translateY(-2px);background:#152338;border-color:#2a4d7d;box-shadow:0 12px 28px rgba(0,0,0,0.4);}
+.core-card-header{display:flex;align-items:center;gap:12px;margin-bottom:10px;}
+.core-icon{font-size:1.6rem;background:#080e18;border:1px solid #1c2f4a;width:44px;height:44px;border-radius:8px;display:flex;align-items:center;justify-content:center;}
+.core-card-title{font-size:1.1rem;font-weight:700;color:#e8f2fd;}
+.core-card-desc{font-size:0.86rem;color:var(--text-muted);line-height:1.45;margin-bottom:16px;}
+.core-actions{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #18283e;padding-top:12px;margin-top:auto;}
+.btn-primary{background:var(--accent-blue);color:#fff;border:none;padding:7px 14px;border-radius:6px;font-size:0.83rem;font-weight:600;cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:6px;transition:all 0.15s;}
+.btn-primary:hover{background:#1285df;}
+.btn-ghost{background:none;border:1px solid #233b5c;color:#a1bcdd;padding:6px 12px;border-radius:6px;font-size:0.8rem;cursor:pointer;text-decoration:none;transition:all 0.15s;}
+.btn-ghost:hover{background:#16273e;color:#fff;}
+.activity-section{background:#101a2a;border:1px solid var(--border-color);border-radius:12px;padding:18px;}
+.activity-section h3{font-size:0.92rem;color:#b2cceb;margin-bottom:12px;display:flex;align-items:center;justify-content:space-between;}
+.log-stream{display:flex;flex-direction:column;gap:8px;}
+.log-row{display:flex;align-items:center;gap:12px;padding:8px 10px;background:#090f19;border-radius:6px;font-size:0.82rem;font-family:Consolas,monospace;}
+.log-time{color:#5a7698;}
+.log-badge{padding:2px 6px;border-radius:4px;font-size:0.7rem;font-weight:700;}
+.log-azure{background:#123456;color:#85c2ff;}
+.log-pipe{background:#3a2412;color:#fdbd71;}
+.log-arch{background:#2a1a40;color:#cfa2ff;}
+.terminal-drawer{height:240px;background:#060a12;border-top:1px solid #1c2d45;display:flex;flex-direction:column;flex-shrink:0;transition:height 0.2s ease;}
+.terminal-drawer.collapsed{height:0;border-top:none;overflow:hidden;}
+.terminal-header{height:30px;background:#0a101b;border-bottom:1px solid #1c2d45;display:flex;justify-content:space-between;align-items:center;padding:0 12px;}
+.terminal-tabs{display:flex;gap:4px;}
+.term-tab{font-size:0.75rem;color:#839bc0;background:none;border:none;padding:4px 8px;cursor:pointer;}
+.term-tab.active{color:#fff;font-weight:600;}
+.term-body{flex:1;padding:10px 14px;font-family:Consolas,monospace;font-size:0.8rem;color:#c2d8f2;overflow-y:auto;white-space:pre-wrap;}
+footer.studio-statusbar{height:var(--statusbar-height);background:#005a9e;color:#fff;font-size:0.74rem;display:flex;align-items:center;justify-content:space-between;padding:0 10px;user-select:none;flex-shrink:0;}
+.status-left,.status-right{display:flex;align-items:center;gap:12px;}
+.status-item{display:flex;align-items:center;gap:5px;cursor:pointer;}
+.status-item:hover{background:rgba(255,255,255,0.15);padding:1px 4px;border-radius:3px;}
+
+.quick-jump-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:10px;margin-bottom:24px;}
+.quick-jump-item{background:#0e1726;border:1px solid #1d2e46;padding:11px 14px;border-radius:8px;text-decoration:none;color:#d5e4f5;display:flex;align-items:center;gap:10px;font-size:0.84rem;font-weight:600;transition:all 0.15s;}
+.quick-jump-item:hover{background:#16243a;border-color:#2f4f78;color:#fff;transform:translateY(-1px);}
+.quick-jump-icon{font-size:1.25rem;}
+.catalog-card{background:#111c2e;border:1px solid #1c2d45;border-radius:10px;padding:16px;display:flex;flex-direction:column;justify-content:space-between;transition:all 0.15s;}
+.catalog-card:hover{background:#16243a;border-color:#2a4d7d;transform:translateY(-1px);}
+.catalog-top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:8px;}
+.catalog-title{font-size:0.95rem;font-weight:700;color:#e8f2fd;display:flex;align-items:center;gap:8px;}
+.catalog-route{font-family:Consolas,monospace;font-size:0.7rem;background:#080e18;border:1px solid #1a2a40;color:#7bb1eb;padding:2px 6px;border-radius:4px;}
+.catalog-desc{font-size:0.82rem;color:#839bc0;line-height:1.4;margin-bottom:12px;flex:1;}
+.catalog-footer{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #18283e;padding-top:10px;margin-top:auto;}
+.catalog-tag{font-size:0.65rem;padding:2px 5px;border-radius:4px;background:#101a2a;color:#85a5cb;border:1px solid #1e3556;}
+
+
+.portal-service-tile{display:flex;flex-direction:column;align-items:center;text-align:center;padding:12px 14px;background:#111c2e;border:1px solid #1c2d45;border-radius:8px;min-width:110px;text-decoration:none;color:#cddff5;font-size:0.78rem;font-weight:600;transition:all 0.15s;}
+.portal-service-tile:hover{background:#16243a;border-color:#2a4d7d;color:#fff;transform:translateY(-1px);}
+.portal-service-icon{font-size:1.6rem;margin-bottom:6px;}
+
+.portal-nav-card{display:flex;align-items:center;gap:12px;background:#111c2e;border:1px solid #1c2d45;border-radius:8px;padding:14px;text-decoration:none;color:#d5e4f5;transition:all 0.15s;}
+.portal-nav-card:hover{background:#16243a;border-color:#2a4d7d;color:#fff;transform:translateY(-1px);}
+.portal-nav-card strong{display:block;font-size:0.88rem;color:#f0f6ff;}
+.portal-nav-card span{display:block;font-size:0.75rem;color:#7e9bc2;margin-top:2px;}
+
+/* When in Azure Portal mode (preset-portal) */
+body.preset-portal .activity-bar{display:none;}
+body.preset-portal .primary-sidebar{display:none;}
+body.preset-portal footer.studio-statusbar{display:none;}
+body.preset-portal .terminal-drawer{display:none;}
+body.preset-portal .canvas-tabs{display:none;}
+body.preset-portal header.studio-titlebar{background:linear-gradient(90deg,#002a5c 0%,#001833 60%,#0c1424 100%);border-bottom:1px solid #1a3c6d;height:48px;padding:0 18px;}
+body.preset-portal .brand-icon{color:#fff;font-size:1.3rem;}
+body.preset-portal .breadcrumbs span.current{color:#fff;font-size:0.95rem;font-weight:700;}
+body.preset-portal .command-palette{background:#001833;border-color:#004080;max-width:440px;padding:6px 14px;}
+body.preset-portal .studio-body{height:calc(100vh - 48px);}
+body.preset-portal .workspace-canvas{background:#0b1220;}
+
+
+.command-palette input{width:100%;background:transparent;border:none;color:#fff;outline:none;font-size:0.8rem;}
+.palette-dropdown{position:absolute;top:calc(100% + 4px);left:0;right:0;background:#0d1624;border:1px solid #233b5c;border-radius:8px;box-shadow:0 12px 32px rgba(0,0,0,0.6);max-height:360px;overflow-y:auto;z-index:1000;padding:6px 0;}
+.palette-item{display:flex;align-items:center;justify-content:space-between;padding:8px 14px;color:#cde0f7;text-decoration:none;font-size:0.82rem;cursor:pointer;transition:all 0.12s;}
+.palette-item:hover,.palette-item.active{background:#182b45;color:#fff;}
+.palette-item-left{display:flex;align-items:center;gap:10px;}
+.palette-item-badge{font-family:Consolas,monospace;font-size:0.7rem;color:#70baff;background:#060c14;padding:2px 6px;border-radius:4px;border:1px solid #1a2f4c;}
+.palette-cmd-hint{padding:8px 14px;font-size:0.78rem;color:#7ee0a4;background:#10281d;border-bottom:1px solid #1e4533;display:flex;align-items:center;gap:8px;cursor:pointer;}
+.palette-cmd-hint:hover{background:#163d2b;}
+
+</style>
+</head>
+<body>
+<header class="studio-titlebar">
+  <div class="title-left">
+    <div class="brand-icon">&#9729;</div>
+    <div class="breadcrumbs">
+      <span>MasterChief</span>
+      <span>&rsaquo;</span>
+      <span class="current" id="crumbView">Control Center</span>
+    </div>
+  </div>
+  <div class="title-center" style="position:relative;">
+    <div class="command-palette">
+      <span style="color:#6d8aa8;">&#128269;</span>
+      <input type="search" id="topPaletteInput" placeholder="Search apps, tools, or run az commands (Ctrl+P)..." autocomplete="off" oninput="handlePaletteInput(this.value)" onkeydown="handlePaletteKeyDown(event)" onfocus="handlePaletteFocus()">
+    </div>
+    <div class="palette-dropdown" id="paletteDropdown" style="display:none;"></div>
+  </div>
+  <div class="title-right">
+    <div class="preset-pills">
+      <button class="preset-btn active" onclick="setPreset('vscode', this)">Option 1: VS Code</button>
+      <button class="preset-btn" onclick="setPreset('portal', this)">Option 2: Azure Portal</button>
+      <button class="preset-btn" onclick="setPreset('catalog', this)">Option 3: All Apps</button>
+    </div>
+    <div class="context-chip">
+      <span class="context-dot"></span>
+      <span style="color:#d4e5f7;">Azure subscription 1</span>
+      <span class="env-badge">DEV</span>
+    </div>
+  </div>
+</header>
+<div class="studio-body">
+  <aside class="activity-bar">
+    <div class="activity-top">
+      <button class="activity-btn active" data-drawer="cloud" onclick="selectDrawer('cloud', this)" title="Azure &amp; Cloud Studio">&#9729;</button>
+      <button class="activity-btn" data-drawer="pipelines" onclick="selectDrawer('pipelines', this)" title="Pipelines &amp; Delivery">&#128640;</button>
+      <button class="activity-btn" data-drawer="architecture" onclick="selectDrawer('architecture', this)" title="Architecture Whiteboard &amp; IaC">&#10022;</button>
+      <button class="activity-btn" data-drawer="metrics" onclick="selectDrawer('metrics', this)" title="Observability &amp; Health">&#128200;</button>
+      <button class="activity-btn" data-drawer="security" onclick="selectDrawer('security', this)" title="Secrets Vault &amp; Access">&#128274;</button>
+    </div>
+    <div class="activity-bottom">
+      <button class="activity-btn" onclick="toggleSidebar()" title="Toggle Side Bar (Ctrl+B)">&#8646;</button>
+      <a href="/site-settings" class="activity-btn" title="Site Settings">&#9881;</a>
+    </div>
+  </aside>
+  <aside class="primary-sidebar" id="primarySidebar">
+    <div class="sidebar-header">
+      <span id="drawerTitle">AZURE &amp; CLOUD</span>
+      <span style="cursor:pointer;font-size:0.9rem;" onclick="toggleSidebar()">&times;</span>
+    </div>
+    <div class="sidebar-content" id="drawerContent"></div>
+  </aside>
+  <main class="workspace-canvas">
+    <div class="canvas-tabs">
+      <div class="canvas-tab active" data-tab="overview" onclick="switchCanvasTab('overview')">&#127968; Control Center</div>
+      <div class="canvas-tab" data-tab="azure" onclick="switchCanvasTab('azure')">&#9729; Azure Resources (Live)</div>
+      <div class="canvas-tab" data-tab="catalog" onclick="switchCanvasTab('catalog')">&#128203; Full Apps Catalog</div>
+    </div>
+    <div class="canvas-content" id="canvasView">
+      <div id="view-overview">
+        <div class="calm-hero">
+          <div>
+            <h1>Good morning, Admin</h1>
+            <p>MasterChief Cloud &amp; DevOps Studio is connected and running locally.</p>
+          </div>
+          <div class="pulse-strip">
+            <div class="pulse-card"><span>Live Resources</span><strong>5</strong></div>
+            <div class="pulse-card"><span>Resource Groups</span><strong>2</strong></div>
+            <div class="pulse-card"><span>Active Sub</span><strong style="color:#7ee0a4;font-size:0.95rem;">Azure sub 1</strong></div>
+          </div>
+        </div>
+        <div class="core-grid">
+          <div class="core-card">
+            <div>
+              <div class="core-card-header">
+                <div class="core-icon">&#9729;</div>
+                <div class="core-card-title">Azure Studio</div>
+              </div>
+              <div class="core-card-desc">
+                Live subscription inventory, resource group management, VM power actions (start/stop/restart), and audited AZ-CLI operator console.
+              </div>
+            </div>
+            <div class="core-actions">
+              <a href="/azure-studio" class="btn-primary">Open Azure Studio &rarr;</a>
+              <button class="btn-ghost" onclick="switchCanvasTab('azure')">Quick View</button>
+            </div>
+          </div>
+          <div class="core-card">
+            <div>
+              <div class="core-card-header">
+                <div class="core-icon">&#128640;</div>
+                <div class="core-card-title">Pipeline Studio</div>
+              </div>
+              <div class="core-card-desc">
+                Azure DevOps-style CI/CD orchestrator with durable restart recovery, manual stage approval gates, and scoped Azure CLI deployment steps.
+              </div>
+            </div>
+            <div class="core-actions">
+              <a href="/pipelines" class="btn-primary">Open Pipelines &rarr;</a>
+              <a href="/deploy-center" class="btn-ghost">Deploy Center</a>
+            </div>
+          </div>
+          <div class="core-card">
+            <div>
+              <div class="core-card-header">
+                <div class="core-icon">&#10022;</div>
+                <div class="core-card-title">Architecture &amp; IaC</div>
+              </div>
+              <div class="core-card-desc">
+                Interactive visual whiteboard. Imports your live Azure resources and synthesizes production-ready Terraform (main.tf) and ARM templates.
+              </div>
+            </div>
+            <div class="core-actions">
+              <a href="/ext/archetype_studio/" target="_blank" class="btn-primary">Open Whiteboard &rarr;</a>
+              <a href="/arm_creator" class="btn-ghost">ARM Creator</a>
+            </div>
+          </div>
+          <div class="core-card">
+            <div>
+              <div class="core-card-header">
+                <div class="core-icon">&#128200;</div>
+                <div class="core-card-title">Observability &amp; Health</div>
+              </div>
+              <div class="core-card-desc">
+                Real-time Prometheus and Grafana dashboards, process monitors, system diagnostics, and background service supervisors.
+              </div>
+            </div>
+            <div class="core-actions">
+              <a href="/observability" class="btn-primary">View Metrics &rarr;</a>
+              <a href="/sys/diagnostics" class="btn-ghost">Diagnostics</a>
+            </div>
+          </div>
+        </div>
+
+        <div style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;">
+          <h3 style="font-size:0.95rem;color:#b2cceb;">Featured Services &amp; Quick Jump</h3>
+          <a href="javascript:void(0)" onclick="switchCanvasTab('catalog')" style="color:#50e6ff;font-size:0.8rem;text-decoration:none;">View all 35+ tools &rarr;</a>
+        </div>
+        <div class="quick-jump-grid">
+          <a href="/arm_creator" class="quick-jump-item"><span class="quick-jump-icon">&#129521;</span><span>ARM Creator</span></a>
+          <a href="/iac_manager" class="quick-jump-item"><span class="quick-jump-icon">&#127959;</span><span>IaC Manager</span></a>
+          <a href="/tf_wizard" class="quick-jump-item"><span class="quick-jump-icon">&#128736;</span><span>Terraform Wizard</span></a>
+          <a href="/deploy-center" class="quick-jump-item"><span class="quick-jump-icon">&#128230;</span><span>Deployment Center</span></a>
+          <a href="/secrets" class="quick-jump-item"><span class="quick-jump-icon">&#128274;</span><span>Secrets Vault</span></a>
+          <a href="/rbac" class="quick-jump-item"><span class="quick-jump-icon">&#128737;</span><span>RBAC Access</span></a>
+          <a href="/sys/scm" class="quick-jump-item"><span class="quick-jump-icon">&#128450;</span><span>Git Command Center</span></a>
+          <a href="/scripts" class="quick-jump-item"><span class="quick-jump-icon">&#128221;</span><span>Scripts Hub</span></a>
+          <a href="/masterchief_code_ui" class="quick-jump-item"><span class="quick-jump-icon">&#128187;</span><span>Web IDE / Code UI</span></a>
+          <a href="/echo-chat" class="quick-jump-item"><span class="quick-jump-icon">&#127769;</span><span>Echo AI Chat</span></a>
+          <a href="/manager" class="quick-jump-item"><span class="quick-jump-icon">&#128203;</span><span>Manager Portal</span></a>
+          <a href="/backups" class="quick-jump-item"><span class="quick-jump-icon">&#128190;</span><span>Data Backups</span></a>
+        </div>
+
+        <div class="activity-section">
+          <h3>
+            <span>Platform Activity &amp; Audit Pulse</span>
+            <span style="font-size:0.75rem;color:#7e9bc2;">Live Feed</span>
+          </h3>
+          <div class="log-stream">
+            <div class="log-row">
+              <span class="log-time">22:15:02</span>
+              <span class="log-badge log-azure">AZURE</span>
+              <span>Authenticated Service Principal (python-resource-manager) on tenant 5292b737...</span>
+            </div>
+            <div class="log-row">
+              <span class="log-time">22:18:40</span>
+              <span class="log-badge log-arch">ARCHETYPE</span>
+              <span>Synthesized masterchief_live_archetype to Terraform (main.tf) &amp; ARM Template</span>
+            </div>
+            <div class="log-row">
+              <span class="log-time">22:30:11</span>
+              <span class="log-badge log-pipe">PIPELINES</span>
+              <span>Durable pipeline run recovery verified &middot; 5 steps targeted to Azure subscription 1</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="view-azure" style="display:none;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+          <h2>Live Azure Resources</h2>
+          <a href="/azure-studio" class="btn-primary">Launch Dedicated Azure Studio &rarr;</a>
+        </div>
+        <div style="background:#0c1320;border:1px solid #1c2d45;border-radius:10px;overflow:hidden;">
+          <table style="width:100%;border-collapse:collapse;font-size:0.86rem;text-align:left;">
+            <thead>
+              <tr style="background:#111c2e;color:#85a2c7;border-bottom:1px solid #1c2d45;">
+                <th style="padding:10px 14px;">Resource</th>
+                <th style="padding:10px 14px;">Type</th>
+                <th style="padding:10px 14px;">Resource Group</th>
+                <th style="padding:10px 14px;">Location</th>
+                <th style="padding:10px 14px;">Status</th>
+              </tr>
+            </thead>
+            <tbody id="liveResourceRows">
+              <tr><td colspan="5" style="padding:20px;text-align:center;color:#6b86aa;">Loading live resources...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+            <!-- ================= Azure Portal Home Mode ================= -->
+      <div id="view-portal" style="display:none;">
+        <div style="margin-bottom:28px;">
+          <div style="font-size:0.95rem;color:#d5e4f5;font-weight:600;margin-bottom:12px;">Azure services</div>
+          <div style="display:flex;gap:12px;overflow-x:auto;padding-bottom:6px;">
+            <a href="/azure-studio" class="portal-service-tile">
+              <span class="portal-service-icon" style="color:#0078d4;">&#128220;</span>
+              <span>Subscriptions</span>
+            </a>
+            <a href="/azure-studio" class="portal-service-tile">
+              <span class="portal-service-icon" style="color:#008272;">&#128193;</span>
+              <span>Resource groups</span>
+            </a>
+            <a href="/azure-studio" class="portal-service-tile">
+              <span class="portal-service-icon" style="color:#0078d4;">&#128187;</span>
+              <span>Virtual machines</span>
+            </a>
+            <a href="/azure-studio" class="portal-service-tile">
+              <span class="portal-service-icon" style="color:#107c41;">&#128190;</span>
+              <span>Storage accounts</span>
+            </a>
+            <a href="/azure-studio" class="portal-service-tile">
+              <span class="portal-service-icon" style="color:#d83b01;">&#127760;</span>
+              <span>App Services</span>
+            </a>
+            <a href="/azure-studio" class="portal-service-tile">
+              <span class="portal-service-icon" style="color:#e3008c;">&#128274;</span>
+              <span>Key vaults</span>
+            </a>
+            <a href="/azure-studio" class="portal-service-tile">
+              <span class="portal-service-icon" style="color:#5c2d91;">&#128279;</span>
+              <span>Virtual networks</span>
+            </a>
+            <a href="/pipelines" class="portal-service-tile">
+              <span class="portal-service-icon" style="color:#2564c7;">&#128640;</span>
+              <span>Pipelines (ADO)</span>
+            </a>
+            <a href="/ext/archetype_studio/" target="_blank" class="portal-service-tile">
+              <span class="portal-service-icon" style="color:#8a2be2;">&#10022;</span>
+              <span>Archetype IaC</span>
+            </a>
+            <a href="javascript:void(0)" onclick="setPreset('catalog', document.querySelectorAll('.preset-btn')[2])" class="portal-service-tile">
+              <span class="portal-service-icon" style="color:#859bb8;">&#10024;</span>
+              <span>All services &rarr;</span>
+            </a>
+          </div>
+        </div>
+
+        <div style="margin-bottom:28px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+            <div style="font-size:0.95rem;color:#d5e4f5;font-weight:600;">Recent resources (Active: Azure subscription 1)</div>
+            <a href="/azure-studio" style="color:#50e6ff;font-size:0.8rem;text-decoration:none;">View all in Azure Studio &rarr;</a>
+          </div>
+          <div style="background:#0c1320;border:1px solid #1c2d45;border-radius:8px;overflow:hidden;">
+            <table style="width:100%;border-collapse:collapse;font-size:0.85rem;text-align:left;">
+              <thead>
+                <tr style="background:#111c2e;color:#85a2c7;border-bottom:1px solid #1c2d45;">
+                  <th style="padding:10px 14px;">Name</th>
+                  <th style="padding:10px 14px;">Type</th>
+                  <th style="padding:10px 14px;">Resource group</th>
+                  <th style="padding:10px 14px;">Location</th>
+                  <th style="padding:10px 14px;">Subscription</th>
+                </tr>
+              </thead>
+              <tbody id="portalRecentResources">
+                <tr><td colspan="5" style="padding:18px;text-align:center;color:#6b86aa;">Loading live resources...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div>
+          <div style="font-size:0.95rem;color:#d5e4f5;font-weight:600;margin-bottom:12px;">Navigate</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:12px;">
+            <a href="/azure-studio" class="portal-nav-card">
+              <span style="font-size:1.4rem;color:#0078d4;">&#128220;</span>
+              <div>
+                <strong>Subscriptions</strong>
+                <span>Manage active Azure subscription &amp; credentials</span>
+              </div>
+            </a>
+            <a href="/azure-studio" class="portal-nav-card">
+              <span style="font-size:1.4rem;color:#008272;">&#128193;</span>
+              <div>
+                <strong>Resource groups</strong>
+                <span>View and create target deployment groups</span>
+              </div>
+            </a>
+            <a href="/pipelines" class="portal-nav-card">
+              <span style="font-size:1.4rem;color:#2564c7;">&#128640;</span>
+              <div>
+                <strong>Pipeline Studio</strong>
+                <span>Azure DevOps CI/CD and release gating</span>
+              </div>
+            </a>
+            <a href="/ext/archetype_studio/" target="_blank" class="portal-nav-card">
+              <span style="font-size:1.4rem;color:#8a2be2;">&#10022;</span>
+              <div>
+                <strong>Archetype Whiteboard</strong>
+                <span>Diagram and export Terraform &amp; ARM templates</span>
+              </div>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div id="view-catalog" style="display:none;">
+        <div style="margin-bottom:16px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+          <div>
+            <h2 style="font-size:1.3rem;">All Available Apps &amp; Modules (<span id="catAppCount">35</span>)</h2>
+            <p style="color:var(--text-muted);font-size:0.84rem;">Every single tool across Cloud, Delivery, IaC, Security, and AI is active and launchable below.</p>
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;" id="catalogFilterPills">
+            <button class="preset-btn active" onclick="filterCatalogByCat('all', this)">All</button>
+            <button class="preset-btn" onclick="filterCatalogByCat('cloud', this)">Cloud</button>
+            <button class="preset-btn" onclick="filterCatalogByCat('cicd', this)">CI/CD</button>
+            <button class="preset-btn" onclick="filterCatalogByCat('arch', this)">IaC</button>
+            <button class="preset-btn" onclick="filterCatalogByCat('ops', this)">Ops</button>
+            <button class="preset-btn" onclick="filterCatalogByCat('security', this)">Security</button>
+            <button class="preset-btn" onclick="filterCatalogByCat('ai', this)">AI</button>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:12px;" id="matrixCatalogGrid"></div>
+      </div>
+    </div>
+    <div class="terminal-drawer collapsed" id="terminalDrawer">
+      <div class="terminal-header">
+        <div class="terminal-tabs">
+          <button class="term-tab active">AZ-CLI OPERATOR CONSOLE</button>
+        </div>
+        <span style="cursor:pointer;font-size:1.1rem;color:#7b97be;" onclick="toggleTerminal()">&times;</span>
+      </div>
+      <div class="term-body" id="terminalBody">az (5c8a97c6)> Ready. Commands automatically scope to Azure subscription 1.
+Use the AZ-CLI terminal or run pipeline deployment steps.</div>
+    </div>
+  </main>
+</div>
+<footer class="studio-statusbar">
+  <div class="status-left">
+    <div class="status-item" style="background:#1f8ad2;padding:0 8px;font-weight:700;">&#10095;&#10094; MasterChief</div>
+    <div class="status-item">&#9729; Azure subscription 1</div>
+    <div class="status-item">westus2</div>
+    <div class="status-item">&#128392; DEV</div>
+  </div>
+  <div class="status-right">
+    <div class="status-item" onclick="toggleTerminal()">&#9002; az CLI: Connected</div>
+    <div class="status-item" onclick="toggleTerminal()">[&#9000; Terminal]</div>
+    <div class="status-item">&#128276; 0 Alerts</div>
+    <div class="status-item">UTF-8</div>
+  </div>
+</footer>
+<script>
+(function() {
+  'use strict';
+  const drawerTemplates = {
+    cloud: `
+      <div class="tree-section">
+        <div class="tree-title">Target Subscription</div>
+        <div style="padding:4px 6px;">
+          <select style="width:100%;background:#060a12;border:1px solid #1c2e47;color:#e8f2fd;padding:6px;border-radius:4px;font-size:0.8rem;">
+            <option>Azure subscription 1 (5c8a97c6...)</option>
+          </select>
+        </div>
+      </div>
+      <div class="tree-section">
+        <div class="tree-title">Resource Groups</div>
+        <div class="tree-item active" onclick="switchCanvasTab('azure')">&#128193; masterchief</div>
+        <div class="tree-item" onclick="switchCanvasTab('azure')">&#128193; NetworkWatcherRG</div>
+      </div>
+      <div class="tree-section">
+        <div class="tree-title">Quick Actions</div>
+        <a href="/azure-studio" class="tree-item">&#10133; Create Resource</a>
+        <a href="/arm_creator" class="tree-item">&#129521; ARM Creator</a>
+        <a href="/iac_manager" class="tree-item">&#127959; IaC Manager</a>
+      </div>
+    `,
+    pipelines: `
+      <div class="tree-section">
+        <div class="tree-title">Pipelines</div>
+        <a href="/pipelines" class="tree-item active">&#128640; Build and test</a>
+        <a href="/pipelines" class="tree-item">&#128640; Release gate (Azure)</a>
+        <a href="/pipelines" class="tree-item">&#128640; Terraform validate</a>
+      </div>
+      <div class="tree-section">
+        <div class="tree-title">Delivery Tools</div>
+        <a href="/deploy-center" class="tree-item">&#128230; Deployment Center (WPF/EXE)</a>
+        <a href="/cicd" class="tree-item">&#128641; GitHub Workflows</a>
+      </div>
+    `,
+    architecture: `
+      <div class="tree-section">
+        <div class="tree-title">Archetype Whiteboards</div>
+        <a href="/ext/archetype_studio/" target="_blank" class="tree-item active">&#10022; masterchief_live_archetype</a>
+        <a href="/ext/archetype_studio/" target="_blank" class="tree-item">&#10022; Azure_Subscription_Archetype</a>
+      </div>
+      <div class="tree-section">
+        <div class="tree-title">IaC Tools</div>
+        <a href="/arm_creator" class="tree-item">&#129521; ARM Creator</a>
+        <a href="/tf_wizard" class="tree-item">&#128736; Terraform Wizard</a>
+      </div>
+    `,
+    metrics: `
+      <div class="tree-section">
+        <div class="tree-title">Observability</div>
+        <a href="/observability" class="tree-item active">&#128200; Prometheus &amp; Grafana</a>
+        <a href="/sys/diagnostics" class="tree-item">&#128300; System Diagnostics</a>
+        <a href="/sys/scm" class="tree-item">&#128450; Git Command Center</a>
+        <a href="/processes" class="tree-item">&#9881; Processes</a>
+      </div>
+    `,
+    security: `
+      <div class="tree-section">
+        <div class="tree-title">Security &amp; Governance</div>
+        <a href="/secrets" class="tree-item active">&#128274; Secrets Vault (AES-256)</a>
+        <a href="/rbac" class="tree-item">&#128737; RBAC Access</a>
+        <a href="/okta" class="tree-item">&#128272; Okta / Entra ID</a>
+      </div>
+    `
+  };
+  const titles = {
+    cloud: 'AZURE & CLOUD',
+    pipelines: 'PIPELINE STUDIO',
+    architecture: 'ARCHETYPE STUDIO',
+    metrics: 'OBSERVABILITY & OPS',
+    security: 'SECRETS & ACCESS'
+  };
+
+  // 35+ Comprehensive Apps & Tools Catalog
+  const appCatalog = [
+    // Cloud
+    { title: 'Azure Studio', icon: '☁️', route: '/azure-studio', cat: 'cloud', tags: ['Azure', 'Live CLI', 'Subscriptions'], desc: 'Subscription manager, live resource grid, VM power controls, and audited AZ-CLI console.' },
+    { title: 'Multi-Cloud Portal', icon: '🌐', route: '/cloud', cat: 'cloud', tags: ['Multi-Cloud', 'Azure', 'AWS', 'GCP'], desc: 'Cost analysis, connected account inventory, and multi-cloud health across providers.' },
+    { title: 'ARM Creator', icon: '🧱', route: '/arm_creator', cat: 'cloud', tags: ['ARM', 'Templates'], desc: 'Visual creator and builder for Azure Resource Manager deployment templates.' },
+    { title: 'IaC Manager', icon: '🏗️', route: '/iac_manager', cat: 'cloud', tags: ['IaC', 'Terraform', 'ARM'], desc: 'Unified infrastructure-as-code management and template generation.' },
+    { title: 'Terraform Wizard', icon: '🛠️', route: '/tf_wizard', cat: 'cloud', tags: ['Terraform', 'HCL'], desc: 'Step-by-step generator for production Terraform configurations and variable sets.' },
+    { title: 'CAF Generator', icon: '🧩', route: '/caf_generator', cat: 'cloud', tags: ['CAF', 'Azure'], desc: 'Cloud Adoption Framework blueprint generator.' },
+
+    // CI/CD
+    { title: 'Pipeline Studio', icon: '🚀', route: '/pipelines', cat: 'cicd', tags: ['Pipelines', 'ADO', 'Approvals'], desc: 'Azure DevOps-style orchestrator with restart recovery, approval gates, and Azure CLI/ARM steps.' },
+    { title: 'Deployment Center', icon: '📦', route: '/deploy-center', cat: 'cicd', tags: ['WPF', 'EXE', 'PyPI'], desc: 'Package and stage desktop apps (WPF with WebView2, PyInstaller EXE, and PyPI wheels).' },
+    { title: 'CI/CD Center', icon: '🛸', route: '/cicd', cat: 'cicd', tags: ['GitHub', 'Workflows'], desc: 'Local trigger and status console for GitHub workflows and automated releases.' },
+    { title: 'Data Backups', icon: '💾', route: '/backups', cat: 'cicd', tags: ['Backups', 'Snapshots'], desc: 'Create, restore, and verify automated backups of the data directory and vaults.' },
+
+    // Architecture
+    { title: 'Archetype Studio', icon: '✦', route: '/ext/archetype_studio/', cat: 'arch', tags: ['Whiteboard', 'Terraform', 'ARM'], desc: 'Architecture whiteboard that imports live Azure resources and synthesizes Terraform & ARM templates.' },
+    { title: 'Code Archetypes', icon: '🗺️', route: '/archetypes', cat: 'arch', tags: ['Patterns', 'Starters'], desc: 'Reference architectures, starter modules, and enterprise code patterns.' },
+    { title: 'Blueprint Wizard', icon: '🧩', route: '/blueprint-wizard', cat: 'arch', tags: ['Blueprints', 'Flask'], desc: 'Scaffold new modular routes, managers, and UI pages for the MasterChief platform.' },
+    { title: 'Modules Manager', icon: '🧱', route: '/modules', cat: 'arch', tags: ['Modules', 'System'], desc: 'Enable and configure core system capabilities and data paths.' },
+    { title: 'Addons Manager', icon: '📦', route: '/addons', cat: 'arch', tags: ['Addons', 'Extensions'], desc: 'Platform add-on extensions and community services.' },
+    { title: 'Addon Modules', icon: '🧩', route: '/addons/modules', cat: 'arch', tags: ['Pinned', 'Services'], desc: 'Pinned custom add-on modules and services.' },
+
+    // Observability & Ops
+    { title: 'Prometheus & Grafana', icon: '📈', route: '/observability', cat: 'ops', tags: ['Metrics', 'Loki', 'Grafana'], desc: 'Real-time telemetry, log streams, system metrics, and container observability dashboards.' },
+    { title: 'Diagnostics', icon: '🔬', route: '/sys/diagnostics', cat: 'ops', tags: ['Health', 'Memory'], desc: 'Deep system health checks, dependency verification, and memory profiling.' },
+    { title: 'Git Command Center', icon: '🗂️', route: '/sys/scm', cat: 'ops', tags: ['Git', 'Branches', 'Tags'], desc: 'Source control manager with branch visualization, tag releases, and working tree diffs.' },
+    { title: 'Processes', icon: '⚙️', route: '/processes', cat: 'ops', tags: ['Workers', 'CPU'], desc: 'Live background process inspector, CPU/memory stats, and worker thread controls.' },
+    { title: 'Services', icon: '🛠️', route: '/services', cat: 'ops', tags: ['Daemons', 'Supervisor'], desc: 'Integrated system services manager and daemon supervisor.' },
+    { title: 'Ops Center', icon: '🧭', route: '/sys/ops', cat: 'ops', tags: ['Ops', 'Runbooks'], desc: 'Operational runbooks, emergency commands, and infrastructure actions.' },
+    { title: 'Notifications & Alerts', icon: '🔔', route: '/notifications', cat: 'ops', tags: ['Alerts', 'Webhooks'], desc: 'Platform alert thresholds, incident webhooks, and routing rules.' },
+    { title: 'Unified Site Map', icon: '🗺️', route: '/site-map', cat: 'ops', tags: ['Directory', 'Routes'], desc: 'Complete directory of all platform routes and management endpoints.' },
+    { title: 'Source Map', icon: '🧭', route: '/source-map', cat: 'ops', tags: ['Architecture', 'Files'], desc: 'Interactive map linking every route to its backend implementation file.' },
+
+    // Security & Identity
+    { title: 'Secrets Vault', icon: '🔐', route: '/secrets', cat: 'security', tags: ['AES-256', 'Key Vault'], desc: 'Encrypted key-value vault with tamper-evident audit logs and Key Vault synchronization.' },
+    { title: 'RBAC Access Control', icon: '🛡️', route: '/rbac', cat: 'security', tags: ['Roles', 'Permissions'], desc: 'Role-based access management with granular permissions and session auditing.' },
+    { title: 'Okta Identity', icon: '🔒', route: '/okta', cat: 'security', tags: ['SSO', 'OIDC', 'SAML'], desc: 'Enterprise Single Sign-On and corporate identity provider configuration.' },
+    { title: 'Google Services', icon: '🌐', route: '/google-services', cat: 'security', tags: ['Google', 'OAuth'], desc: 'Google Cloud and OAuth integration manager.' },
+    { title: 'Teams', icon: '📅', route: '/teams', cat: 'security', tags: ['Teams', 'Collaboration'], desc: 'Team membership and collaborative workflow settings.' },
+
+    // AI & Tools
+    { title: 'Echo Chat', icon: '🌙', route: '/echo-chat', cat: 'ai', tags: ['LLM', 'Copilot', 'GGUF'], desc: 'Local AI assistant powered by quantized GGUF models with system tool access.' },
+    { title: 'Echo Commands', icon: '⌨', route: '/echo-commands', cat: 'ai', tags: ['Commands', 'AI'], desc: 'Natural language terminal command parser and execution assistant.' },
+    { title: 'Scripts Hub', icon: '📝', route: '/scripts', cat: 'ai', tags: ['Python', 'PowerShell'], desc: 'Repository of one-click operational scripts, automation routines, and shell tasks.' },
+    { title: 'Model Training', icon: '🎓', route: '/echo-train', cat: 'ai', tags: ['Training', 'LoRA'], desc: 'Echo model training, dataset curation, and LoRA adaptation console.' },
+    { title: 'Echo Approvals', icon: '✅', route: '/echo-approvals', cat: 'ai', tags: ['Approvals', 'Review'], desc: 'Review and approve AI-generated code changes and operational tasks.' },
+    { title: 'Echo Memory', icon: '🧠', route: '/echo-memory', cat: 'ai', tags: ['Vector', 'Memory'], desc: 'Persistent semantic vector memory and cross-session knowledge storage.' },
+    { title: 'Web IDE / Code UI', icon: '💻', route: '/masterchief_code_ui', cat: 'ai', tags: ['Editor', 'Terminal'], desc: 'In-browser code editor with syntax tree and terminal execution.' },
+    { title: 'Manager Portal', icon: '📋', route: '/manager', cat: 'ai', tags: ['Kanban', 'Tasks'], desc: 'Agile Kanban board, model manager, and project task coordination.' },
+    { title: 'Page Editor', icon: '✏️', route: '/page-editor', cat: 'ai', tags: ['Editor', 'HTML'], desc: 'In-app HTML template and page editor.' },
+    { title: 'Site Settings', icon: '🎛️', route: '/site-settings', cat: 'ops', tags: ['Settings', 'Config'], desc: 'Global platform configuration, branding, and environment variables.' },
+    { title: 'Marketplace', icon: '🛍️', route: '/marketplace', cat: 'ai', tags: ['Addons', 'Store'], desc: 'Browse, install, and manage community add-on modules and plugins.' },
+    { title: 'Roku Builder', icon: '📺', route: '/media/roku', cat: 'ai', tags: ['Roku', 'Media'], desc: 'Roku channel builder and EPG playlist manager.' },
+    { title: 'Media Gallery', icon: '🖼️', route: '/gallery', cat: 'ai', tags: ['Media', 'Assets'], desc: 'Media assets and template gallery.' },
+    { title: 'About MasterChief', icon: 'ℹ️', route: '/about', cat: 'ops', tags: ['About', 'Legal'], desc: 'Platform version, contributors, and license details.' }
+  ];
+
+  let catalogCat = 'all';
+
+  function renderCatalog() {
+    const grid = document.getElementById('matrixCatalogGrid');
+    if (!grid) return;
+    const filtered = appCatalog.filter(app => {
+      if (catalogCat !== 'all' && app.cat !== catalogCat) return false;
+      return true;
+    });
+
+    const counter = document.getElementById('catAppCount');
+    if (counter) counter.textContent = filtered.length;
+
+    grid.innerHTML = filtered.map(app => `
+      <div class="catalog-card">
+        <div>
+          <div class="catalog-top">
+            <div class="catalog-title">
+              <span>${app.icon}</span>
+              <span>${escapeHtml(app.title)}</span>
+            </div>
+            <span class="catalog-route">${escapeHtml(app.route)}</span>
+          </div>
+          <div class="catalog-desc">${escapeHtml(app.desc)}</div>
+        </div>
+        <div class="catalog-footer">
+          <div style="display:flex;gap:4px;flex-wrap:wrap;">
+            ${app.tags.map(t => `<span class="catalog-tag">${escapeHtml(t)}</span>`).join('')}
+          </div>
+          <a href="${escapeHtml(app.route)}" class="btn-primary" style="padding:4px 8px;font-size:0.75rem;">Launch &rarr;</a>
+        </div>
+      </div>
+    `).join('');
+  }
+
+
+  window.handlePaletteInput = function(query) {
+    query = (query || '').trim();
+    const dropdown = document.getElementById('paletteDropdown');
+    if (!query) {
+      dropdown.style.display = 'none';
+      return;
+    }
+
+    let html = '';
+    if (query.toLowerCase().startsWith('az ') || query.toLowerCase() === 'az') {
+      html += `<div class="palette-cmd-hint" onclick="executePaletteCommand('${escapeHtml(query)}')">
+        <span>▶</span>
+        <span>Run CLI command: <strong>${escapeHtml(query)}</strong></span>
+        <span style="margin-left:auto;font-size:0.7rem;color:#a3e7be;">Press Enter</span>
+      </div>`;
+    }
+
+    const q = query.toLowerCase();
+    const matches = appCatalog.filter(app =>
+      app.title.toLowerCase().includes(q) ||
+      app.route.toLowerCase().includes(q) ||
+      app.desc.toLowerCase().includes(q) ||
+      app.tags.some(t => t.toLowerCase().includes(q))
+    ).slice(0, 8);
+
+    if (matches.length) {
+      matches.forEach(app => {
+        html += `<a href="${escapeHtml(app.route)}" class="palette-item">
+          <div class="palette-item-left">
+            <span>${app.icon}</span>
+            <span><strong>${escapeHtml(app.title)}</strong> <span style="color:#7895bc;font-size:0.76rem;">— ${escapeHtml(app.desc.slice(0, 48))}...</span></span>
+          </div>
+          <span class="palette-item-badge">${escapeHtml(app.route)}</span>
+        </a>`;
+      });
+    } else if (!html) {
+      html = '<div style="padding:12px 14px;font-size:0.8rem;color:#728cae;text-align:center;">No matching apps or commands. Type "az ..." to run in terminal.</div>';
+    }
+
+    dropdown.innerHTML = html;
+    dropdown.style.display = 'block';
+
+    if (document.getElementById('view-catalog').style.display === 'block') {
+      catalogCat = 'all';
+      renderCatalog();
+    }
+  };
+
+  window.handlePaletteFocus = function() {
+    const val = document.getElementById('topPaletteInput').value;
+    if (val) handlePaletteInput(val);
+  };
+
+  window.handlePaletteKeyDown = function(e) {
+    if (e.key === 'Escape') {
+      document.getElementById('paletteDropdown').style.display = 'none';
+      return;
+    }
+    if (e.key === 'Enter') {
+      const val = document.getElementById('topPaletteInput').value.trim();
+      if (val.toLowerCase().startsWith('az ') || val.toLowerCase() === 'az') {
+        executePaletteCommand(val);
+      } else {
+        const first = document.querySelector('.palette-item');
+        if (first) first.click();
+      }
+    }
+  };
+
+  window.executePaletteCommand = async function(cmd) {
+    document.getElementById('paletteDropdown').style.display = 'none';
+    const drawer = document.getElementById('terminalDrawer');
+    drawer.classList.remove('collapsed');
+    const termBody = document.getElementById('terminalBody');
+    termBody.textContent += `\n\n> ${cmd}\nExecuting command against active subscription...\n`;
+
+    try {
+      const res = await fetch('/api/azure-studio/cli/execute', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ command: cmd })
+      });
+      const data = await res.json();
+      if (data.ok && data.result) {
+        if (data.result.json_data) {
+          termBody.textContent += JSON.stringify(data.result.json_data, null, 2);
+        } else {
+          termBody.textContent += (data.result.stdout || data.result.stderr || 'Command executed.');
+        }
+      } else {
+        termBody.textContent += `Error: ${data.error || 'Execution failed'}`;
+      }
+    } catch (err) {
+      termBody.textContent += `Error: ${err.message}`;
+    }
+    termBody.scrollTop = termBody.scrollHeight;
+  };
+
+  document.addEventListener('click', function(e) {
+    const palette = document.querySelector('.title-center');
+    const dropdown = document.getElementById('paletteDropdown');
+    if (dropdown && palette && !palette.contains(e.target)) {
+      dropdown.style.display = 'none';
+    }
+  });
+
+  window.addEventListener('keydown', function(e) {
+    if ((e.ctrlKey || e.metaKey) && (e.key === 'p' || e.key === 'k')) {
+      e.preventDefault();
+      const input = document.getElementById('topPaletteInput');
+      if (input) {
+        input.focus();
+        input.select();
+      }
+    }
+  });
+
+  window.filterCatalogByCat = function(cat, btn) {
+    catalogCat = cat;
+    document.querySelectorAll('#catalogFilterPills .preset-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderCatalog();
+  };
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  window.selectDrawer = function(drawerKey, btn) {
+    document.querySelectorAll('.activity-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('drawerTitle').textContent = titles[drawerKey] || 'EXPLORER';
+    document.getElementById('drawerContent').innerHTML = drawerTemplates[drawerKey] || '';
+    document.getElementById('primarySidebar').classList.remove('collapsed');
+  };
+  window.toggleSidebar = function() {
+    document.getElementById('primarySidebar').classList.toggle('collapsed');
+  };
+  window.toggleTerminal = function() {
+    document.getElementById('terminalDrawer').classList.toggle('collapsed');
+  };
+  window.switchCanvasTab = function(tabName) {
+    document.querySelectorAll('.canvas-tab').forEach(t => {
+      t.classList.toggle('active', t.getAttribute('data-tab') === tabName);
+    });
+    document.getElementById('view-overview').style.display = tabName === 'overview' ? 'block' : 'none';
+    document.getElementById('view-azure').style.display = tabName === 'azure' ? 'block' : 'none';
+    document.getElementById('view-catalog').style.display = tabName === 'catalog' ? 'block' : 'none';
+    if (tabName === 'azure') loadLiveAzureData();
+    if (tabName === 'catalog') renderCatalog();
+  };
+  window.setPreset = function(preset, btn) {
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.body.className = 'preset-' + preset;
+
+    const viewOverview = document.getElementById('view-overview');
+    const viewPortal = document.getElementById('view-portal');
+    const viewCatalog = document.getElementById('view-catalog');
+    const viewAzure = document.getElementById('view-azure');
+
+    viewOverview.style.display = 'none';
+    viewPortal.style.display = 'none';
+    viewCatalog.style.display = 'none';
+    viewAzure.style.display = 'none';
+
+    if (preset === 'portal') {
+      document.getElementById('crumbView').textContent = 'Microsoft Azure Portal';
+      viewPortal.style.display = 'block';
+      loadPortalRecentResources();
+    } else if (preset === 'catalog') {
+      document.getElementById('crumbView').textContent = 'All Available Apps & Tools';
+      viewCatalog.style.display = 'block';
+      renderCatalog();
+    } else {
+      document.getElementById('crumbView').textContent = 'Control Center';
+      viewOverview.style.display = 'block';
+    }
+    localStorage.setItem('masterchief_enterprise_preset', preset);
+  };
+
+  async function loadPortalRecentResources() {
+    const tbody = document.getElementById('portalRecentResources');
+    if (!tbody) return;
+    try {
+      const res = await fetch('/api/azure-studio/resources');
+      const data = await res.json();
+      const list = data.result || [];
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="5" style="padding:16px;text-align:center;">No resources found.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map(r => `
+        <tr style="border-bottom:1px solid #1a2a40;">
+          <td style="padding:10px 14px;font-weight:600;color:#50e6ff;"><a href="/azure-studio" style="color:#50e6ff;text-decoration:none;">${r.name}</a></td>
+          <td style="padding:10px 14px;color:#85a2c7;font-size:0.8rem;">${r.type}</td>
+          <td style="padding:10px 14px;color:#a2bcdb;">${r.resource_group}</td>
+          <td style="padding:10px 14px;">${r.location || 'westus2'}</td>
+          <td style="padding:10px 14px;color:#7ee0a4;font-size:0.8rem;">Azure subscription 1</td>
+        </tr>
+      `).join('');
+    } catch (e) {
+      tbody.innerHTML = '<tr><td colspan="5" style="padding:16px;text-align:center;color:#ef4444;">Could not load live resources.</td></tr>';
+    }
+  }
+
+  window.focusSearch = function() {
+    switchCanvasTab('catalog');
+  };
+  async function loadLiveAzureData() {
+    const tbody = document.getElementById('liveResourceRows');
+    try {
+      const res = await fetch('/api/azure-studio/resources');
+      const data = await res.json();
+      const list = data.result || [];
+      if (!list.length) {
+        tbody.innerHTML = '<tr><td colspan="5" style="padding:16px;text-align:center;">No resources found.</td></tr>';
+        return;
+      }
+      tbody.innerHTML = list.map(r => `
+        <tr style="border-bottom:1px solid #1a2a40;">
+          <td style="padding:10px 14px;font-weight:600;color:#e1ecf8;">${r.name}</td>
+          <td style="padding:10px 14px;color:#7e9bc2;font-size:0.8rem;">${r.type}</td>
+          <td style="padding:10px 14px;color:#a2bcdb;">${r.resource_group}</td>
+          <td style="padding:10px 14px;">${r.location || 'westus2'}</td>
+          <td style="padding:10px 14px;"><span style="background:#133d28;color:#76deb0;padding:2px 7px;border-radius:8px;font-size:0.72rem;font-weight:700;">Succeeded</span></td>
+        </tr>
+      `).join('');
+    } catch (e) {
+      tbody.innerHTML = '<tr><td colspan="5" style="padding:16px;text-align:center;color:#ef4444;">Could not load live resources.</td></tr>';
+    }
+  }
+  selectDrawer('cloud', document.querySelector('.activity-btn[data-drawer="cloud"]'));
+  renderCatalog();
+})();
+</script>
+</body>
+</html>

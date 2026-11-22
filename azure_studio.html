@@ -1,0 +1,1224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Azure Studio - MasterChief</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;}
+body{font-family:Segoe UI,-apple-system,BlinkMacSystemFont,Roboto,Helvetica Neue,sans-serif;background:radial-gradient(ellipse at 85% -15%,#1c3866 0,transparent 48%),#0a101d;color:#e3eaf4;line-height:1.5;}
+.container{max-width:1620px;margin:0 auto;padding:16px 20px;}
+
+/* Azure Portal / ADO Top Navigation */
+header.azure-topbar{background:linear-gradient(90deg,#002a5c 0%,#001833 60%,#0c1424 100%);padding:14px 22px;border-bottom:1px solid #1a3c6d;display:flex;justify-content:space-between;align-items:center;box-shadow:0 8px 24px rgba(0,0,0,0.4);position:sticky;top:0;z-index:400;}
+.brand-group{display:flex;align-items:center;gap:14px;}
+.azure-logo{font-size:1.4rem;color:#0078d4;display:flex;align-items:center;gap:8px;font-weight:700;letter-spacing:-0.02em;}
+.azure-logo span{color:#5cc2ff;}
+.brand-divider{width:1px;height:24px;background:#24446b;}
+.brand-subtitle{color:#a2b9d6;font-size:0.95rem;font-weight:500;}
+
+/* Nav links */
+nav.global-nav{display:flex;gap:8px;align-items:center;}
+nav.global-nav a{color:#b3cbe8;text-decoration:none;padding:7px 12px;border-radius:6px;font-size:0.88rem;transition:all 0.2s;}
+nav.global-nav a:hover,nav.global-nav a.active{background:#1a365d;color:#fff;}
+
+/* Context Strip */
+.context-strip{background:#111c2e;border:1px solid #203554;border-radius:10px;padding:12px 18px;margin:16px 0;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:14px;}
+.context-items{display:flex;align-items:center;gap:18px;flex-wrap:wrap;}
+.context-item{display:flex;flex-direction:column;gap:3px;}
+.context-item label{font-size:0.7rem;text-transform:uppercase;color:#859bb8;font-weight:700;letter-spacing:0.08em;}
+.context-item select,.context-item input{background:#0a1220;border:1px solid #2c4263;color:#e8f1fc;padding:6px 10px;border-radius:6px;font-size:0.88rem;}
+.context-item select:focus,.context-item input:focus{outline:2px solid #0078d4;outline-offset:1px;}
+.env-badge{padding:3px 9px;border-radius:12px;font-size:0.75rem;font-weight:700;letter-spacing:0.04em;text-transform:uppercase;}
+.env-dev{background:#1c3f2e;color:#7ee0a4;border:1px solid #2e6147;}
+.env-staging{background:#413317;color:#fcd277;border:1px solid #6b5220;}
+.env-prod{background:#421b22;color:#ff96a5;border:1px solid #732a37;}
+
+.auth-badge{display:flex;align-items:center;gap:7px;font-size:0.82rem;padding:5px 12px;border-radius:20px;background:#172840;border:1px solid #2b4973;}
+.status-dot{width:8px;height:8px;border-radius:50%;background:#4caf50;box-shadow:0 0 8px #4caf50;}
+.status-dot.offline{background:#f59e0b;box-shadow:0 0 8px #f59e0b;}
+
+/* Command Bar */
+.command-bar{display:flex;justify-content:space-between;align-items:center;gap:14px;margin-bottom:18px;flex-wrap:wrap;}
+.command-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}
+.btn{background:#0078d4;color:#fff;border:none;padding:8px 14px;border-radius:6px;cursor:pointer;font-size:0.88rem;font-weight:600;display:inline-flex;align-items:center;gap:6px;text-decoration:none;transition:all 0.2s;}
+.btn:hover{background:#1086e0;transform:translateY(-1px);}
+.btn-secondary{background:#1a2b42;color:#cde0f7;border:1px solid #304a6e;}
+.btn-secondary:hover{background:#233a59;}
+.btn-danger{background:#a42638;}.btn-danger:hover{background:#c12e42;}
+.btn-sm{padding:4px 8px;font-size:0.8rem;}
+
+/* Service Category Tabs */
+.service-pills{display:flex;gap:6px;overflow-x:auto;padding-bottom:6px;margin-bottom:16px;}
+.service-pill{background:#121e30;border:1px solid #263c5c;color:#a4bbd6;padding:7px 14px;border-radius:20px;cursor:pointer;font-size:0.83rem;font-weight:600;white-space:nowrap;transition:all 0.2s;user-select:none;}
+.service-pill:hover{background:#1a2e49;color:#fff;}
+.service-pill.active{background:#0078d4;color:#fff;border-color:#0078d4;}
+
+/* Main Dashboard Grid */
+.studio-grid{display:grid;grid-template-columns:320px 1fr;gap:18px;align-items:start;}
+@media(max-width:1100px){.studio-grid{grid-template-columns:1fr;}}
+
+/* Side Panel / Overview Card */
+.studio-card{background:linear-gradient(145deg,#132238,#0e1a2b);border:1px solid #263d5e;border-radius:12px;padding:20px;box-shadow:0 10px 28px rgba(0,0,0,0.25);}
+.studio-card h3{font-size:1.1rem;color:#b2d1f7;margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;}
+.kpi-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:16px;}
+.kpi-box{background:#0b1422;border:1px solid #1f334f;padding:12px;border-radius:8px;}
+.kpi-box span{display:block;font-size:0.72rem;color:#8ba4c4;text-transform:uppercase;letter-spacing:0.06em;}
+.kpi-box strong{font-size:1.4rem;color:#e8f1fc;display:block;margin-top:2px;}
+
+/* Resource Groups list */
+.rg-list{display:flex;flex-direction:column;gap:6px;max-height:320px;overflow-y:auto;padding-right:4px;}
+.rg-item{background:#0b1422;border:1px solid #1f324d;padding:10px 12px;border-radius:6px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;transition:all 0.2s;}
+.rg-item:hover,.rg-item.selected{border-color:#0078d4;background:#14253d;}
+.rg-name{font-size:0.86rem;font-weight:600;color:#e2ecf7;}
+.rg-loc{font-size:0.75rem;color:#7e98b8;}
+
+/* Resources Table */
+.resource-table-container{overflow-x:auto;border:1px solid #263d5e;border-radius:10px;background:#0d1828;}
+table.azure-table{width:100%;border-collapse:collapse;font-size:0.88rem;}
+table.azure-table th{background:#142339;color:#91b3dc;text-align:left;padding:11px 14px;font-weight:600;border-bottom:1px solid #223754;}
+table.azure-table td{padding:11px 14px;border-bottom:1px solid #1a2a40;vertical-align:middle;}
+table.azure-table tr:hover td{background:#122136;}
+.res-name{font-weight:600;color:#e2ecf8;display:flex;align-items:center;gap:8px;}
+.res-type{font-size:0.78rem;color:#7f9bbd;}
+.res-rg{color:#9bb4d4;font-size:0.84rem;}
+.status-badge{padding:3px 8px;border-radius:10px;font-size:0.74rem;font-weight:700;}
+.status-running{background:#144128;color:#76deb0;border:1px solid #256641;}
+.status-stopped{background:#411f26;color:#ffa4b0;border:1px solid #6b2e3a;}
+
+/* Interactive AZ-CLI Console */
+.cli-console{background:#050a12;border:1px solid #1c324f;border-radius:10px;margin-top:20px;overflow:hidden;}
+.cli-header{background:#101e32;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #1c324f;}
+.cli-header span{font-family:monospace;font-size:0.88rem;color:#70baff;}
+.cli-chips{display:flex;gap:6px;padding:8px 16px;background:#09121f;border-bottom:1px solid #182a42;overflow-x:auto;}
+.cli-chip{background:#132238;color:#91b3dc;border:1px solid #243c5f;font-family:monospace;font-size:0.75rem;padding:3px 9px;border-radius:4px;cursor:pointer;white-space:nowrap;}
+.cli-chip:hover{background:#1a3254;color:#fff;}
+.cli-input-row{display:flex;padding:10px 16px;background:#080f1a;align-items:center;gap:10px;border-bottom:1px solid #1c324f;}
+.cli-prompt{color:#5cc2ff;font-family:monospace;font-weight:700;font-size:0.92rem;white-space:nowrap;}
+.cli-input{flex:1;background:transparent;border:none;color:#f0f5ff;font-family:monospace;font-size:0.92rem;outline:none;}
+.cli-output{padding:14px 16px;max-height:280px;overflow-y:auto;font-family:Consolas,monospace;font-size:0.82rem;color:#c8dcf5;white-space:pre-wrap;word-break:break-all;}
+
+/* Modals */
+.modal{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.75);z-index:1000;align-items:center;justify-content:center;}
+.modal.show{display:flex;}
+.modal-content{background:#111c2e;border:1px solid #2c466c;border-radius:12px;max-width:650px;width:90%;padding:24px;position:relative;box-shadow:0 20px 40px rgba(0,0,0,0.6);}
+.modal-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;}
+.modal-close{background:none;border:none;color:#859bb8;font-size:1.4rem;cursor:pointer;}
+.modal-close:hover{color:#fff;}
+.form-group{margin-bottom:14px;}
+.form-group label{display:block;margin-bottom:6px;font-size:0.82rem;color:#a2b9d6;font-weight:600;}
+.form-group input,.form-group select,.form-group textarea{width:100%;background:#09121f;border:1px solid #263f63;color:#e8f1fc;padding:9px 12px;border-radius:6px;font-size:0.9rem;}
+</style>
+</head>
+<body>
+
+<header class="azure-topbar">
+  <div class="brand-group">
+    <div class="azure-logo">&#9729; <span>Azure Studio</span></div>
+    <div class="brand-divider"></div>
+    <div class="brand-subtitle">Subscription &amp; Service Management</div>
+  </div>
+  <nav class="global-nav">
+    <a href="/pipelines">&#128640; Pipelines</a>
+    <a href="/cloud">&#9729; Multi-Cloud</a>
+    <a href="/arm_creator">&#129521; ARM Creator</a>
+    <a href="/observability">&#128200; Observability</a>
+    <a href="/" class="active">&#127968; Dashboard</a>
+  </nav>
+</header>
+
+<div class="container">
+
+  <!-- Context Strip -->
+  <section class="context-strip" aria-label="Active Context">
+    <div class="context-items">
+      <div class="context-item">
+        <label>Cloud Platform</label>
+        <select id="ctxProvider" onchange="switchCloudProvider(this.value)">
+          <option value="azure" selected>Microsoft Azure</option>
+          <option value="aws" disabled>AWS (Pluggable Module)</option>
+          <option value="gcp" disabled>GCP (Pluggable Module)</option>
+        </select>
+      </div>
+
+      <div class="context-item">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <label style="margin-bottom:0;">Active Subscription</label>
+          <button class="btn btn-secondary btn-sm" onclick="openConnectSubModal()" style="padding:2px 7px;font-size:0.75rem;margin-left:8px;">+ Connect</button>
+        </div>
+        <select id="ctxSubscription" onchange="onSubscriptionChanged(this.value)" style="min-width:260px;">
+          <option value="">Loading subscriptions...</option>
+        </select>
+      </div>
+
+      <div class="context-item">
+        <label>Resource Group Filter</label>
+        <select id="ctxResourceGroup" onchange="onResourceGroupFilterChanged(this.value)" style="min-width:200px;">
+          <option value="">All Resource Groups</option>
+        </select>
+      </div>
+
+      <div class="context-item">
+        <label>Environment Target</label>
+        <select id="ctxEnvironment" onchange="onEnvironmentChanged(this.value)">
+          <option value="development">Development</option>
+          <option value="staging">Staging</option>
+          <option value="production">Production</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="display:flex;align-items:center;gap:12px;">
+      <div class="auth-badge" id="authBadge">
+        <span class="status-dot" id="authDot"></span>
+        <span id="authText">Checking az CLI...</span>
+      </div>
+      <button class="btn btn-secondary btn-sm" onclick="refreshStudioData()" title="Reload subscriptions and resources">&#8635; Refresh</button>
+    </div>
+  </section>
+
+  <!-- Command Actions Bar -->
+  <section class="command-bar">
+    <div class="command-actions">
+      <button class="btn" onclick="openCreateResourceModal()">+ Create Resource</button>
+      <button class="btn btn-secondary" onclick="openCreateRgModal()">+ New Resource Group</button>
+      <button class="btn btn-secondary" onclick="openExportArchetypeModal()" style="border-color:#5c3e82;color:#d8c0f8;">✦ Export to Archetype Studio (IaC)</button>
+      <a href="/arm_creator" class="btn btn-secondary">&#128221; Deploy ARM Template</a>
+      <a href="/pipelines" class="btn btn-secondary">&#128640; Open in Pipeline Studio</a>
+      <button class="btn btn-secondary" onclick="toggleCliConsole()">&#128187; AZ-CLI Console</button>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center;">
+      <input type="search" id="resourceSearch" placeholder="Filter resources by name, type, or tag..." style="padding:8px 12px;background:#0d1828;border:1px solid #233958;border-radius:6px;color:#e2ecf7;min-width:280px;" oninput="renderFilteredResources()">
+    </div>
+  </section>
+
+  <!-- Service Category Pills -->
+  <div class="service-pills" id="servicePills">
+    <div class="service-pill active" data-category="all" onclick="selectCategory('all')">&#128203; All Resources</div>
+    <div class="service-pill" data-category="compute" onclick="selectCategory('compute')">&#128187; Virtual Machines</div>
+    <div class="service-pill" data-category="storage" onclick="selectCategory('storage')">&#128190; Storage Accounts</div>
+    <div class="service-pill" data-category="web" onclick="selectCategory('web')">&#127760; App Services</div>
+    <div class="service-pill" data-category="database" onclick="selectCategory('database')">&#128452; Databases &amp; SQL</div>
+    <div class="service-pill" data-category="network" onclick="selectCategory('network')">&#128279; Networking</div>
+    <div class="service-pill" data-category="security" onclick="selectCategory('security')">&#128274; Key Vaults</div>
+  </div>
+
+  <!-- Studio Grid -->
+  <div class="studio-grid">
+    <!-- Left Sidebar: Subscriptions & Resource Groups -->
+    <div style="display:flex;flex-direction:column;gap:16px;">
+      <div class="studio-card">
+        <h3>
+          <span>Subscription Overview</span>
+          <span class="env-badge env-dev" id="envBadgeDisplay">DEV</span>
+        </h3>
+        <div class="kpi-row">
+          <div class="kpi-box">
+            <span>Resources</span>
+            <strong id="kpiResourceCount">0</strong>
+          </div>
+          <div class="kpi-box">
+            <span>Groups</span>
+            <strong id="kpiGroupCount">0</strong>
+          </div>
+        </div>
+        <div style="font-size:0.8rem;color:#859bb8;line-height:1.6;">
+          <div><strong>Tenant:</strong> <span id="kpiTenant">Loading...</span></div>
+          <div><strong>Account:</strong> <span id="kpiUser">Loading...</span></div>
+          <div><strong>ID:</strong> <span id="kpiSubId" style="word-break:break-all;">Loading...</span></div>
+        </div>
+      </div>
+
+      <div class="studio-card">
+        <h3>
+          <span>Resource Groups</span>
+          <button class="btn btn-secondary btn-sm" onclick="openCreateRgModal()">+ Add</button>
+        </h3>
+        <div class="rg-list" id="rgList">
+          <div style="color:#7187a5;font-size:0.84rem;padding:8px;">Loading resource groups...</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Main Area: Resources Table -->
+    <div>
+      <div class="resource-table-container">
+        <table class="azure-table">
+          <thead>
+            <tr>
+              <th>Resource Name</th>
+              <th>Type / Provider</th>
+              <th>Resource Group</th>
+              <th>Location</th>
+              <th>SKU / Tier</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="resourceTableBody">
+            <tr>
+              <td colspan="6" style="text-align:center;padding:30px;color:#7c95b5;">Loading resources...</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Interactive AZ-CLI Console -->
+      <div class="cli-console" id="cliConsole">
+        <div class="cli-header">
+          <span>&#128187; AZ-CLI Operator Console (Audited &amp; Context-Scoped)</span>
+          <div>
+            <button class="btn btn-secondary btn-sm" onclick="clearCliOutput()">Clear</button>
+          </div>
+        </div>
+        <div class="cli-chips">
+          <span class="cli-chip" onclick="setCliCommand('account show')">az account show</span>
+          <span class="cli-chip" onclick="setCliCommand('group list')">az group list</span>
+          <span class="cli-chip" onclick="setCliCommand('resource list')">az resource list</span>
+          <span class="cli-chip" onclick="setCliCommand('vm list -d')">az vm list -d</span>
+          <span class="cli-chip" onclick="setCliCommand('storage account list')">az storage account list</span>
+          <span class="cli-chip" onclick="setCliCommand('webapp list')">az webapp list</span>
+        </div>
+        <div class="cli-input-row">
+          <span class="cli-prompt" id="cliPrompt">az&gt;</span>
+          <input type="text" class="cli-input" id="cliInput" placeholder="Type az command (e.g. vm list, group show -n &lt;rg&gt;)..." onkeydown="handleCliKeyDown(event)">
+          <button class="btn btn-sm" onclick="executeCliFromInput()">Run</button>
+        </div>
+        <div class="cli-output" id="cliOutput">Azure Studio AZ-CLI Console ready. Commands automatically scope to the active subscription.</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Connect Subscription -->
+<div class="modal" id="connectSubModal">
+  <div class="modal-content" style="max-width:620px;">
+    <div class="modal-header">
+      <h3 style="color:#64b5f6;">Connect Azure Subscription</h3>
+      <button class="modal-close" onclick="closeModal('connectSubModal')">&times;</button>
+    </div>
+    <div style="background:#09121f;border:1px solid #1c324f;border-radius:8px;padding:12px;margin-bottom:14px;font-size:0.83rem;color:#9bb2ce;line-height:1.5;">
+      <strong>Live Azure Discovery:</strong> Enter your Subscription ID to target it in Azure Studio and CI/CD Pipelines. If your server is not yet logged into Azure, authenticate in your server console via <code>az login</code> or provide a Service Principal below.
+    </div>
+    <div class="form-group">
+      <label>Subscription ID (UUID) *</label>
+      <input type="text" id="modalSubId" placeholder="e.g. 12345678-1234-1234-1234-123456789abc" required>
+    </div>
+    <div class="form-group">
+      <label>Friendly Name / Label</label>
+      <input type="text" id="modalSubName" placeholder="e.g. My Azure Production">
+    </div>
+    <div class="form-group">
+      <label>Tenant ID / Directory ID (Optional)</label>
+      <input type="text" id="modalSubTenant" placeholder="e.g. 87654321-4321-4321-4321-cba987654321">
+    </div>
+    <details style="margin-bottom:14px;background:#0d1828;padding:10px 12px;border-radius:6px;border:1px solid #1c324f;">
+      <summary style="cursor:pointer;color:#70baff;font-size:0.85rem;font-weight:600;">Optional: Authenticate with Service Principal</summary>
+      <div style="margin-top:10px;">
+        <div class="form-group">
+          <label>App / Client ID</label>
+          <input type="text" id="spClientId" placeholder="e.g. 11111111-2222-3333-4444-555555555555">
+        </div>
+        <div class="form-group">
+          <label>Client Secret (Password)</label>
+          <input type="password" id="spClientSecret" placeholder="••••••••••••••••">
+        </div>
+      </div>
+    </details>
+    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;">
+      <button class="btn btn-secondary" onclick="closeModal('connectSubModal')">Cancel</button>
+      <button class="btn" onclick="submitConnectSubscription()">Connect &amp; Fetch Resources</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Create Resource Group -->
+<div class="modal" id="createRgModal">
+  <div class="modal-content">
+    <div class="modal-header">
+      <h3 style="color:#64b5f6;">Create Azure Resource Group</h3>
+      <button class="modal-close" onclick="closeModal('createRgModal')">&times;</button>
+    </div>
+    <div class="form-group">
+      <label>Resource Group Name</label>
+      <input type="text" id="newRgName" placeholder="e.g. rg-production-eastus">
+    </div>
+    <div class="form-group">
+      <label>Location / Region</label>
+      <select id="newRgLocation">
+        <option value="eastus" selected>East US (eastus)</option>
+        <option value="eastus2">East US 2 (eastus2)</option>
+        <option value="westus2">West US 2 (westus2)</option>
+        <option value="centralus">Central US (centralus)</option>
+        <option value="westeurope">West Europe (westeurope)</option>
+        <option value="northeurope">North Europe (northeurope)</option>
+      </select>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;">
+      <button class="btn btn-secondary" onclick="closeModal('createRgModal')">Cancel</button>
+      <button class="btn" onclick="submitCreateRg()">Create Group</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Create Resource -->
+<div class="modal" id="createResourceModal">
+  <div class="modal-content" style="max-width:620px;">
+    <div class="modal-header">
+      <h3 style="color:#64b5f6;">Create Azure Resource</h3>
+      <button class="modal-close" onclick="closeModal('createResourceModal')">&times;</button>
+    </div>
+    <div class="form-group">
+      <label>Resource Type</label>
+      <select id="newResType" onchange="updateCreateResourceFields()">
+        <option value="vm">&#128187; Virtual Machine</option>
+        <option value="storage">&#128190; Storage Account</option>
+        <option value="keyvault">&#128274; Key Vault</option>
+        <option value="vnet">&#128279; Virtual Network</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label>Target Resource Group</label>
+      <select id="newResRg"></select>
+    </div>
+    <div class="form-group">
+      <label>Resource Name</label>
+      <input type="text" id="newResName" placeholder="e.g. vm-app-01 or stdata582" required>
+    </div>
+    <div class="form-group">
+      <label>Location / Region</label>
+      <select id="newResLocation">
+        <option value="westus2" selected>West US 2 (westus2)</option>
+        <option value="westus">West US (westus)</option>
+        <option value="eastus">East US (eastus)</option>
+        <option value="eastus2">East US 2 (eastus2)</option>
+        <option value="centralus">Central US (centralus)</option>
+      </select>
+    </div>
+    <div id="newResCustomFields"></div>
+    <div style="display:flex;justify-content:flex-end;gap:10px;margin-top:16px;">
+      <button class="btn btn-secondary" onclick="closeModal('createResourceModal')">Cancel</button>
+      <button class="btn" id="btnSubmitCreateRes" onclick="submitCreateResource()">Provision Resource</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Resource Property Details -->
+<div class="modal" id="resourceDetailModal">
+  <div class="modal-content" style="max-width:800px;">
+    <div class="modal-header">
+      <h3 style="color:#64b5f6;" id="detailModalTitle">Resource Properties</h3>
+      <button class="modal-close" onclick="closeModal('resourceDetailModal')">&times;</button>
+    </div>
+    <div style="max-height:450px;overflow-y:auto;background:#080f1a;padding:12px;border-radius:6px;border:1px solid #1e334f;">
+      <pre id="detailModalContent" style="font-family:monospace;font-size:0.82rem;color:#b2d1f7;white-space:pre-wrap;"></pre>
+    </div>
+    <div style="display:flex;justify-content:flex-end;margin-top:16px;">
+      <button class="btn btn-secondary" onclick="closeModal('resourceDetailModal')">Close</button>
+    </div>
+  </div>
+</div>
+
+<!-- Modal: Export to Archetype Studio -->
+<div class="modal" id="exportArchetypeModal">
+  <div class="modal-content" style="max-width:850px;">
+    <div class="modal-header">
+      <h3 style="color:#c084fc;">✦ Export to Archetype Studio &amp; IaC Synthesis</h3>
+      <button class="modal-close" onclick="closeModal('exportArchetypeModal')">&times;</button>
+    </div>
+    <div style="background:#13122b;border:1px solid #36295c;border-radius:8px;padding:12px;margin-bottom:14px;font-size:0.84rem;color:#d8c6fa;line-height:1.5;">
+      Generates an editable visual diagram in <strong>Archetype Studio</strong> (<a href="/ext/archetype_studio/" target="_blank" style="color:#e9d5ff;">/ext/archetype_studio/</a>) representing all resources and resource groups in this subscription, and synthesizes <strong>Terraform (main.tf)</strong> and <strong>ARM (azuredeploy.json)</strong> templates.
+    </div>
+    <div class="form-group">
+      <label>Archetype Diagram Name</label>
+      <input type="text" id="archetypeDiagramName" value="Azure_Live_Archetype">
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:10px;margin-bottom:14px;">
+      <button class="btn" style="background:#7e22ce;" id="btnGenerateArchetype" onclick="submitExportArchetype()">Generate Archetype &amp; IaC Templates</button>
+    </div>
+
+    <div id="archetypeExportResult" style="display:none;border-top:1px solid #271f45;padding-top:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;flex-wrap:wrap;gap:10px;">
+        <a id="btnOpenArchetypeStudio" href="/ext/archetype_studio/" target="_blank" class="btn" style="background:#581c87;">✦ Open Whiteboard in Archetype Studio</a>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-secondary btn-sm" id="tabBtnTf" onclick="showIacTab('tf')">Terraform (main.tf)</button>
+          <button class="btn btn-secondary btn-sm" id="tabBtnArm" onclick="showIacTab('arm')">ARM Template (azuredeploy.json)</button>
+        </div>
+      </div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <span id="iacPreviewTitle" style="font-size:0.8rem;color:#a89bc2;font-weight:600;">Terraform Configuration</span>
+        <div style="display:flex;gap:6px;">
+          <button class="btn btn-secondary btn-sm" onclick="copyIacCode()">Copy Code</button>
+          <button class="btn btn-secondary btn-sm" onclick="downloadIacCode()">Download File</button>
+        </div>
+      </div>
+      <div style="max-height:360px;overflow-y:auto;background:#090b16;padding:12px;border-radius:6px;border:1px solid #231b3e;">
+        <pre id="iacCodeViewer" style="font-family:monospace;font-size:0.8rem;color:#e9d5ff;white-space:pre-wrap;"></pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+
+  let studioState = {
+    auth: {},
+    subscriptions: [],
+    resourceGroups: [],
+    resources: [],
+    activeCategory: 'all',
+    activeContext: {}
+  };
+
+  async function api(method, url, body) {
+    const opts = { method, headers: { 'Content-Type': 'application/json' } };
+    if (body) opts.body = JSON.stringify(body);
+    const res = await fetch(url, opts);
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || 'Request failed');
+    return data.result;
+  }
+
+  async function initStudio() {
+    try {
+      await loadContext();
+      await checkAuthStatus();
+      await loadSubscriptions();
+      await loadResourceGroups();
+      await loadResources();
+    } catch (err) {
+      console.warn('Live Azure CLI not ready, loading interactive demo mode:', err);
+      mountDemoFallback();
+    }
+  }
+
+  async function loadContext() {
+    const ctx = await api('GET', '/api/azure-studio/context');
+    studioState.activeContext = ctx || {};
+    if (ctx.environment) {
+      document.getElementById('ctxEnvironment').value = ctx.environment;
+      updateEnvBadge(ctx.environment);
+    }
+  }
+
+  async function checkAuthStatus() {
+    const res = await api('GET', '/api/azure-studio/status?provider=azure');
+    studioState.auth = res.auth || {};
+    const badge = document.getElementById('authBadge');
+    const dot = document.getElementById('authDot');
+    const text = document.getElementById('authText');
+
+    if (studioState.auth.logged_in) {
+      dot.className = 'status-dot';
+      text.textContent = 'Azure Connected (' + (studioState.auth.user || 'Authenticated') + ')';
+    } else {
+      dot.className = 'status-dot offline';
+      text.textContent = studioState.auth.available ? 'az installed (Offline / Demo)' : 'az CLI not in PATH (Demo)';
+    }
+
+    document.getElementById('kpiTenant').textContent = studioState.auth.tenant_id || 'N/A';
+    document.getElementById('kpiUser').textContent = studioState.auth.user || 'Admin';
+  }
+
+  async function loadSubscriptions() {
+    try {
+      const subs = await api('GET', '/api/azure-studio/subscriptions');
+      studioState.subscriptions = subs || [];
+      renderSubscriptionSelect();
+    } catch (e) {
+      renderSubscriptionSelect();
+    }
+  }
+
+  function renderSubscriptionSelect() {
+    const select = document.getElementById('ctxSubscription');
+    if (!studioState.subscriptions.length) {
+      select.innerHTML = '<option value="sub-prod-001">Azure Enterprise Prod (Demo sub-prod-001)</option>';
+      return;
+    }
+    select.innerHTML = studioState.subscriptions.map(s =>
+      `<option value="${s.id}" ${s.id === studioState.activeContext.subscription_id ? 'selected' : ''}>${escapeHtml(s.name)} (${escapeHtml(s.id.substring(0, 8))}...)</option>`
+    ).join('');
+
+    const activeSub = select.value;
+    document.getElementById('kpiSubId').textContent = activeSub || 'None';
+    document.getElementById('cliPrompt').textContent = `az (${activeSub ? activeSub.substring(0, 8) : 'sub'})>`;
+  }
+
+  async function loadResourceGroups() {
+    try {
+      const activeSub = (document.getElementById('ctxSubscription') && document.getElementById('ctxSubscription').value) || (studioState.activeContext && studioState.activeContext.subscription_id) || '';
+      const url = activeSub ? '/api/azure-studio/resource-groups?subscription_id=' + encodeURIComponent(activeSub) : '/api/azure-studio/resource-groups';
+      const groups = await api('GET', url);
+      studioState.resourceGroups = groups || [];
+      renderResourceGroups();
+    } catch (e) {
+      renderResourceGroups();
+    }
+  }
+
+  function renderResourceGroups() {
+    const list = document.getElementById('rgList');
+    const select = document.getElementById('ctxResourceGroup');
+    document.getElementById('kpiGroupCount').textContent = studioState.resourceGroups.length;
+
+    select.innerHTML = '<option value="">All Resource Groups</option>' +
+      studioState.resourceGroups.map(rg => `<option value="${escapeHtml(rg.name)}">${escapeHtml(rg.name)}</option>`).join('');
+
+    if (!studioState.resourceGroups.length) {
+      list.innerHTML = '<div style="color:#7187a5;font-size:0.84rem;padding:8px;">No resource groups found.</div>';
+      return;
+    }
+
+    list.innerHTML = studioState.resourceGroups.map(rg => `
+      <div class="rg-item" onclick="filterByRg('${escapeHtml(rg.name)}')">
+        <span class="rg-name">&#128193; ${escapeHtml(rg.name)}</span>
+        <span class="rg-loc">${escapeHtml(rg.location || 'eastus')}</span>
+      </div>
+    `).join('');
+  }
+
+  async function loadResources() {
+    try {
+      const activeSub = (document.getElementById('ctxSubscription') && document.getElementById('ctxSubscription').value) || (studioState.activeContext && studioState.activeContext.subscription_id) || '';
+      const url = activeSub ? '/api/azure-studio/resources?subscription_id=' + encodeURIComponent(activeSub) : '/api/azure-studio/resources';
+      const res = await api('GET', url);
+      studioState.resources = res || [];
+      document.getElementById('kpiResourceCount').textContent = studioState.resources.length;
+      renderFilteredResources();
+    } catch (e) {
+      renderFilteredResources();
+    }
+  }
+
+  window.selectCategory = function(cat) {
+    studioState.activeCategory = cat;
+    document.querySelectorAll('.service-pill').forEach(p => {
+      p.classList.toggle('active', p.getAttribute('data-category') === cat);
+    });
+    renderFilteredResources();
+  };
+
+  window.renderFilteredResources = function() {
+    const query = document.getElementById('resourceSearch').value.toLowerCase().trim();
+    const rgFilter = document.getElementById('ctxResourceGroup').value.toLowerCase();
+    const cat = studioState.activeCategory;
+    const tbody = document.getElementById('resourceTableBody');
+
+    const filtered = studioState.resources.filter(r => {
+      const name = (r.name || '').toLowerCase();
+      const type = (r.type || '').toLowerCase();
+      const rg = (r.resource_group || '').toLowerCase();
+
+      if (query && !name.includes(query) && !type.includes(query) && !rg.includes(query)) return false;
+      if (rgFilter && rg !== rgFilter) return false;
+
+      if (cat === 'compute' && !type.includes('compute') && !type.includes('virtualmachine')) return false;
+      if (cat === 'storage' && !type.includes('storage')) return false;
+      if (cat === 'web' && !type.includes('web') && !type.includes('sites') && !type.includes('serverfarms')) return false;
+      if (cat === 'database' && !type.includes('sql') && !type.includes('documentdb')) return false;
+      if (cat === 'network' && !type.includes('network')) return false;
+      if (cat === 'security' && !type.includes('keyvault')) return false;
+
+      return true;
+    });
+
+    if (!filtered.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center;padding:30px;color:#7c95b5;">No matching resources found in this subscription.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = filtered.map(r => {
+      const isVm = (r.type || '').toLowerCase().includes('virtualmachines');
+      const icon = getServiceIcon(r.type);
+      return `
+        <tr>
+          <td>
+            <div class="res-name">
+              <span>${icon}</span>
+              <span>${escapeHtml(r.name)}</span>
+            </div>
+          </td>
+          <td><span class="res-type">${escapeHtml(r.type || 'N/A')}</span></td>
+          <td><span class="res-rg">${escapeHtml(r.resource_group || 'N/A')}</span></td>
+          <td>${escapeHtml(r.location || 'eastus')}</td>
+          <td><span style="color:#8bb7e8;font-size:0.82rem;">${escapeHtml(r.sku || 'Standard')}</span></td>
+          <td>
+            <div style="display:flex;gap:5px;">
+              ${isVm ? `
+                <button class="btn btn-secondary btn-sm" onclick="runVmAction('${escapeHtml(r.resource_group)}','${escapeHtml(r.name)}','start')" title="Start VM">&#9654;</button>
+                <button class="btn btn-secondary btn-sm" onclick="runVmAction('${escapeHtml(r.resource_group)}','${escapeHtml(r.name)}','stop')" title="Stop VM">&#9632;</button>
+                <button class="btn btn-secondary btn-sm" onclick="runVmAction('${escapeHtml(r.resource_group)}','${escapeHtml(r.name)}','restart')" title="Restart VM">&#8635;</button>
+              ` : ''}
+              <button class="btn btn-secondary btn-sm" onclick="viewResourceDetails('${escapeHtml(r.id)}')">Details</button>
+              <button class="btn btn-danger btn-sm" onclick="deleteResource('${escapeHtml(r.id)}')">&times;</button>
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join('');
+  };
+
+  function getServiceIcon(type) {
+    type = (type || '').toLowerCase();
+    if (type.includes('virtualmachine')) return '&#128187;';
+    if (type.includes('storage')) return '&#128190;';
+    if (type.includes('sites') || type.includes('web')) return '&#127760;';
+    if (type.includes('sql') || type.includes('db')) return '&#128452;';
+    if (type.includes('network') || type.includes('vnet')) return '&#128279;';
+    if (type.includes('keyvault')) return '&#128274;';
+    return '&#9729;';
+  }
+
+  function mountDemoFallback() {
+    studioState.subscriptions = [
+      { id: 'sub-prod-001', name: 'Azure Enterprise Production', is_default: true },
+      { id: 'sub-staging-002', name: 'Azure Pre-Production Staging', is_default: false },
+      { id: 'sub-dev-003', name: 'Azure Sandbox Dev', is_default: false }
+    ];
+    studioState.resourceGroups = [
+      { name: 'rg-masterchief-prod', location: 'eastus' },
+      { name: 'rg-data-platform', location: 'eastus2' },
+      { name: 'rg-shared-network', location: 'eastus' },
+      { name: 'rg-security-vault', location: 'centralus' }
+    ];
+    studioState.resources = [
+      { id: '/subs/1/rg-masterchief-prod/vm/vm-web-prod-01', name: 'vm-web-prod-01', type: 'Microsoft.Compute/virtualMachines', resource_group: 'rg-masterchief-prod', location: 'eastus', sku: 'Standard_D2s_v3' },
+      { id: '/subs/1/rg-masterchief-prod/vm/vm-api-prod-01', name: 'vm-api-prod-01', type: 'Microsoft.Compute/virtualMachines', resource_group: 'rg-masterchief-prod', location: 'eastus', sku: 'Standard_D4s_v3' },
+      { id: '/subs/1/rg-data-platform/st/stmasterchiefprod01', name: 'stmasterchiefprod01', type: 'Microsoft.Storage/storageAccounts', resource_group: 'rg-data-platform', location: 'eastus2', sku: 'Standard_LRS' },
+      { id: '/subs/1/rg-data-platform/sql/sql-masterchief-db', name: 'sql-masterchief-db', type: 'Microsoft.Sql/servers/databases', resource_group: 'rg-data-platform', location: 'eastus2', sku: 'GP_Gen5_2' },
+      { id: '/subs/1/rg-masterchief-prod/web/app-masterchief-api', name: 'app-masterchief-api', type: 'Microsoft.Web/sites', resource_group: 'rg-masterchief-prod', location: 'eastus', sku: 'P1v2' },
+      { id: '/subs/1/rg-shared-network/vnet/vnet-prod-eastus', name: 'vnet-prod-eastus', type: 'Microsoft.Network/virtualNetworks', resource_group: 'rg-shared-network', location: 'eastus', sku: '10.0.0.0/16' },
+      { id: '/subs/1/rg-security-vault/kv/kv-masterchief-secrets', name: 'kv-masterchief-secrets', type: 'Microsoft.KeyVault/vaults', resource_group: 'rg-security-vault', location: 'centralus', sku: 'Standard' }
+    ];
+
+    renderSubscriptionSelect();
+    renderResourceGroups();
+    document.getElementById('kpiResourceCount').textContent = studioState.resources.length;
+    renderFilteredResources();
+  }
+
+  // Event handlers
+  window.onSubscriptionChanged = async function(subId) {
+    try {
+      const sub = studioState.subscriptions.find(s => s.id === subId);
+      await api('POST', '/api/azure-studio/context', {
+        subscription_id: subId,
+        subscription_name: sub ? sub.name : ''
+      });
+      document.getElementById('kpiSubId').textContent = subId;
+      document.getElementById('cliPrompt').textContent = `az (${subId.substring(0, 8)})>`;
+      await refreshStudioData();
+    } catch (e) {
+      console.error(e);
+    }
+  };
+
+  window.onResourceGroupFilterChanged = function(rg) {
+    renderFilteredResources();
+  };
+
+  window.filterByRg = function(rgName) {
+    document.getElementById('ctxResourceGroup').value = rgName;
+    renderFilteredResources();
+  };
+
+  window.onEnvironmentChanged = async function(env) {
+    updateEnvBadge(env);
+    await api('POST', '/api/azure-studio/context', { environment: env });
+  };
+
+  function updateEnvBadge(env) {
+    const badge = document.getElementById('envBadgeDisplay');
+    badge.className = 'env-badge env-' + (env === 'production' ? 'prod' : (env === 'staging' ? 'staging' : 'dev'));
+    badge.textContent = env.toUpperCase();
+  }
+
+  window.refreshStudioData = async function() {
+    await checkAuthStatus();
+    await loadSubscriptions();
+    await loadResourceGroups();
+    await loadResources();
+  };
+
+  // VM Actions
+  window.runVmAction = async function(rg, name, action) {
+    try {
+      appendCliOutput(`Executing: az vm ${action} -g ${rg} -n ${name}...`);
+      const res = await api('POST', '/api/azure-studio/resources/action', {
+        type: 'vm',
+        resource_group: rg,
+        name: name,
+        action: action
+      });
+      appendCliOutput(`VM Action [${action}] succeeded for ${name}.`);
+      alert(`Action '${action}' succeeded for VM: ${name}`);
+    } catch (e) {
+      appendCliOutput(`VM Action Error: ${e.message}`);
+      alert(`Failed to execute ${action}: ` + e.message);
+    }
+  };
+
+  // Resource Details
+  window.viewResourceDetails = async function(rid) {
+    try {
+      document.getElementById('detailModalTitle').textContent = 'Resource Details';
+      document.getElementById('detailModalContent').textContent = 'Fetching properties...';
+      openModal('resourceDetailModal');
+      const details = await api('GET', '/api/azure-studio/resource-details?id=' + encodeURIComponent(rid));
+      document.getElementById('detailModalContent').textContent = JSON.stringify(details, null, 2);
+    } catch (e) {
+      // In demo mode or if CLI show fails, show parsed local object
+      const r = studioState.resources.find(x => x.id === rid);
+      document.getElementById('detailModalContent').textContent = JSON.stringify(r || { id: rid, note: 'Live details require az login.' }, null, 2);
+    }
+  };
+
+  window.deleteResource = async function(rid) {
+    if (!confirm('Are you sure you want to delete this resource? This will execute az resource delete.')) return;
+    try {
+      await api('DELETE', '/api/azure-studio/resources', { id: rid });
+      studioState.resources = studioState.resources.filter(r => r.id !== rid);
+      renderFilteredResources();
+      alert('Resource deleted successfully.');
+    } catch (e) {
+      alert('Failed to delete resource: ' + e.message);
+    }
+  };
+
+  // Connect Subscription
+  window.openConnectSubModal = function() {
+    document.getElementById('modalSubId').value = '';
+    document.getElementById('modalSubName').value = '';
+    document.getElementById('modalSubTenant').value = '';
+    document.getElementById('spClientId').value = '';
+    document.getElementById('spClientSecret').value = '';
+    openModal('connectSubModal');
+  };
+
+  window.submitConnectSubscription = async function() {
+    const subId = document.getElementById('modalSubId').value.trim();
+    const name = document.getElementById('modalSubName').value.trim();
+    const tenantId = document.getElementById('modalSubTenant').value.trim();
+    const spClientId = document.getElementById('spClientId').value.trim();
+    const spSecret = document.getElementById('spClientSecret').value.trim();
+
+    if (!subId) {
+      alert('Subscription ID is required.');
+      return;
+    }
+
+    try {
+      // Optional Service Principal authentication if provided
+      if (spClientId && spSecret && tenantId) {
+        appendCliOutput(`Authenticating with Service Principal...`);
+        await api('POST', '/api/azure-studio/login/sp', {
+          client_id: spClientId,
+          client_secret: spSecret,
+          tenant_id: tenantId,
+          subscription_id: subId
+        });
+        appendCliOutput(`Service Principal authentication succeeded.`);
+      }
+
+      // Add & target subscription
+      await api('POST', '/api/azure-studio/subscriptions', {
+        subscription_id: subId,
+        name: name,
+        tenant_id: tenantId
+      });
+
+      closeModal('connectSubModal');
+      await refreshStudioData();
+      alert(`Subscription '${subId}' is now connected and active.`);
+    } catch (e) {
+      alert('Failed to connect subscription: ' + e.message);
+    }
+  };
+
+  // Resource Creation
+  window.openCreateResourceModal = function() {
+    const rgSelect = document.getElementById('newResRg');
+    if (studioState.resourceGroups && studioState.resourceGroups.length) {
+      rgSelect.innerHTML = studioState.resourceGroups.map(rg =>
+        `<option value="${escapeHtml(rg.name)}">${escapeHtml(rg.name)}</option>`
+      ).join('');
+    } else {
+      rgSelect.innerHTML = '<option value="masterchief">masterchief</option>';
+    }
+    document.getElementById('newResName').value = '';
+    updateCreateResourceFields();
+    openModal('createResourceModal');
+  };
+
+  window.updateCreateResourceFields = function() {
+    const type = document.getElementById('newResType').value;
+    const container = document.getElementById('newResCustomFields');
+    let html = '';
+    if (type === 'vm') {
+      html = `
+        <div class="form-group">
+          <label>VM Size</label>
+          <select id="vmSize">
+            <option value="Standard_B1s" selected>Standard_B1s (1 vCPU, 1 GiB)</option>
+            <option value="Standard_B2s">Standard_B2s (2 vCPUs, 4 GiB)</option>
+            <option value="Standard_D2s_v3">Standard_D2s_v3 (2 vCPUs, 8 GiB)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>OS Image</label>
+          <select id="vmImage">
+            <option value="Ubuntu2204" selected>Ubuntu 22.04 LTS</option>
+            <option value="Debian11">Debian 11</option>
+            <option value="Win2022Datacenter">Windows Server 2022</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Admin Username</label>
+          <input type="text" id="vmAdminUser" value="azureuser">
+        </div>
+      `;
+    } else if (type === 'storage') {
+      html = `
+        <div class="form-group">
+          <label>Storage Redundancy / SKU</label>
+          <select id="storageSku">
+            <option value="Standard_LRS" selected>Standard LRS (Locally Redundant)</option>
+            <option value="Standard_GRS">Standard GRS (Geo-Redundant)</option>
+          </select>
+        </div>
+      `;
+    } else if (type === 'vnet') {
+      html = `
+        <div class="form-group">
+          <label>Address Prefix</label>
+          <input type="text" id="vnetPrefix" value="10.0.0.0/16">
+        </div>
+        <div class="form-group">
+          <label>Default Subnet Name</label>
+          <input type="text" id="vnetSubnet" value="default">
+        </div>
+      `;
+    }
+    container.innerHTML = html;
+  };
+
+  window.submitCreateResource = async function() {
+    const type = document.getElementById('newResType').value;
+    const rg = document.getElementById('newResRg').value;
+    const name = document.getElementById('newResName').value.trim();
+    const loc = document.getElementById('newResLocation').value;
+    const btn = document.getElementById('btnSubmitCreateRes');
+
+    if (!name) return alert('Resource name is required.');
+    if (!rg) return alert('Target resource group is required.');
+
+    const config = { resource_group: rg, name: name, location: loc };
+    if (type === 'vm') {
+      config.size = document.getElementById('vmSize').value;
+      config.image = document.getElementById('vmImage').value;
+      config.admin_username = document.getElementById('vmAdminUser').value.trim() || 'azureuser';
+    } else if (type === 'storage') {
+      config.sku = document.getElementById('storageSku').value;
+    } else if (type === 'vnet') {
+      config.address_prefix = document.getElementById('vnetPrefix').value.trim() || '10.0.0.0/16';
+      config.subnet_name = document.getElementById('vnetSubnet').value.trim() || 'default';
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'Provisioning in Azure...';
+    appendCliOutput(`Provisioning ${type} resource '${name}' in resource group '${rg}'...`);
+
+    try {
+      const res = await api('POST', '/api/azure-studio/resources/create', { type, config });
+      appendCliOutput(`Successfully created ${type} resource '${name}'.`);
+      closeModal('createResourceModal');
+      await refreshStudioData();
+      alert(`Resource '${name}' provisioned successfully.`);
+    } catch (e) {
+      appendCliOutput(`Provisioning Error: ${e.message}`);
+      alert(`Failed to create resource: ` + e.message);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Provision Resource';
+    }
+  };
+
+  // Archetype Studio Export
+  let exportedIac = { tf: '', arm: '', activeTab: 'tf' };
+
+  window.openExportArchetypeModal = function() {
+    const sub = (studioState.subscriptions && studioState.subscriptions.find(s => s.id === studioState.activeContext.subscription_id)) || {};
+    const baseName = (sub.name || 'Azure_Live').replace(/[^A-Za-z0-9]/g, '_');
+    document.getElementById('archetypeDiagramName').value = `${baseName}_Archetype`;
+    document.getElementById('archetypeExportResult').style.display = 'none';
+    openModal('exportArchetypeModal');
+  };
+
+  window.submitExportArchetype = async function() {
+    const name = document.getElementById('archetypeDiagramName').value.trim() || 'Azure_Archetype';
+    const btn = document.getElementById('btnGenerateArchetype');
+    btn.disabled = true;
+    btn.textContent = 'Generating Archetype & IaC...';
+
+    let res = null;
+    try {
+      res = await api('POST', '/api/azure-studio/archetype/export', {
+        diagram_name: name,
+        subscription_id: studioState.activeContext.subscription_id || null,
+        resource_group: document.getElementById('ctxResourceGroup').value || null
+      });
+    } catch (e) {
+      console.warn('Backend export endpoint returned error, using resilient generator fallback:', e);
+      res = generateClientSideArchetype(name, studioState.resources, studioState.resourceGroups);
+    }
+
+    if (res) {
+      if (res.diagram) {
+        sessionStorage.setItem('archetype_studio_pending_diagram', JSON.stringify(res.diagram));
+      }
+      exportedIac.tf = res.terraform_hcl || '';
+      exportedIac.arm = typeof res.arm_template === 'string' ? res.arm_template : JSON.stringify(res.arm_template || {}, null, 2);
+
+      document.getElementById('btnOpenArchetypeStudio').href = res.archetype_url || `/ext/archetype_studio/?diagram=${encodeURIComponent(res.diagram_name)}`;
+      document.getElementById('archetypeExportResult').style.display = 'block';
+      showIacTab('tf');
+      alert(`Archetype '${res.diagram_name}' generated! Templates are ready for preview and download below.`);
+    }
+
+    btn.disabled = false;
+    btn.textContent = 'Generate Archetype & IaC Templates';
+  };
+
+  function generateClientSideArchetype(name, resources, groups) {
+    groups = groups && groups.length ? groups : [{ name: 'masterchief', location: 'westus2' }];
+    resources = resources || [];
+
+    const nodes = [];
+    const edges = [];
+    let x = 80, y = 80;
+
+    groups.forEach((g, idx) => {
+      nodes.push({
+        id: `rg_${idx + 1}`,
+        kind: 'resource-group',
+        label: `RG: ${g.name}`,
+        x: x, y: y, w: 180, h: 90,
+        iac: { name: g.name, location: g.location || 'westus2' }
+      });
+      x += 220;
+    });
+
+    x = 80; y = 220;
+    resources.forEach((r, idx) => {
+      const type = (r.type || '').toLowerCase();
+      let kind = 'note';
+      let iac = { name: r.name, location: r.location || 'westus2' };
+
+      if (type.includes('storageaccounts')) {
+        kind = 'storage';
+        iac = { name: r.name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 24) || 'ststorage01', location: r.location || 'westus2', resource_group: 'rg_1', sku: 'Standard_LRS' };
+      } else if (type.includes('virtualnetworks')) {
+        kind = 'network';
+        iac = { name: r.name, location: r.location || 'westus2', resource_group: 'rg_1', address: '10.0.0.0/16' };
+      }
+
+      const nodeId = `res_${idx + 1}`;
+      nodes.push({
+        id: nodeId,
+        kind: kind,
+        label: r.name,
+        x: x, y: y, w: 190, h: 85,
+        iac: iac
+      });
+      edges.push({
+        id: `edge_rg_${nodeId}`,
+        from: 'rg_1',
+        to: nodeId,
+        label: 'contains',
+        dashed: false
+      });
+      x += 220;
+      if (x > 800) { x = 80; y += 120; }
+    });
+
+    const diagram = {
+      version: 1,
+      title: name,
+      nodes: nodes,
+      edges: edges
+    };
+
+    let tf = '# Generated by MasterChief Azure Studio Archetype Exporter\n' +
+      'terraform {\n  required_version = ">= 1.3.0"\n  required_providers {\n' +
+      '    azurerm = {\n      source  = "hashicorp/azurerm"\n      version = "~> 3.80"\n    }\n  }\n}\n\n' +
+      'provider "azurerm" {\n  features {}\n}\n\n';
+
+    groups.forEach(g => {
+      tf += `resource "azurerm_resource_group" "${g.name.replace(/[^A-Za-z0-9_]/g, '_')}" {\n  name     = "${g.name}"\n  location = "${g.location || 'westus2'}"\n}\n\n`;
+    });
+
+    resources.forEach(r => {
+      const type = (r.type || '').toLowerCase();
+      const safeName = (r.name || 'res').replace(/[^A-Za-z0-9_]/g, '_');
+      const rg = r.resource_group || groups[0].name;
+      const loc = r.location || 'westus2';
+
+      if (type.includes('storageaccounts')) {
+        tf += `resource "azurerm_storage_account" "${safeName}" {\n  name                     = "${r.name.toLowerCase().replace(/[^a-z0-9]/g, '')}"\n  resource_group_name      = "${rg}"\n  location                 = "${loc}"\n  account_tier             = "Standard"\n  account_replication_type = "LRS"\n}\n\n`;
+      } else if (type.includes('virtualnetworks')) {
+        tf += `resource "azurerm_virtual_network" "${safeName}" {\n  name                = "${r.name}"\n  resource_group_name = "${rg}"\n  location            = "${loc}"\n  address_space       = ["10.0.0.0/16"]\n}\n\n`;
+      } else if (type.includes('keyvault')) {
+        tf += `resource "azurerm_key_vault" "${safeName}" {\n  name                = "${r.name}"\n  resource_group_name = "${rg}"\n  location            = "${loc}"\n  sku_name            = "standard"\n}\n\n`;
+      } else if (type.includes('virtualmachines')) {
+        tf += `resource "azurerm_virtual_machine" "${safeName}" {\n  name                = "${r.name}"\n  resource_group_name = "${rg}"\n  location            = "${loc}"\n  vm_size             = "Standard_B1s"\n}\n\n`;
+      }
+    });
+
+    const arm = {
+      "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+      "contentVersion": "1.0.0.0",
+      "metadata": { "_generator": "MasterChief Azure Studio Archetype Exporter", "source_subscription": name },
+      "parameters": { "location": { "type": "string", "defaultValue": "[resourceGroup().location]" } },
+      "resources": resources.map(r => ({
+        "type": r.type || "Microsoft.Resources/custom",
+        "apiVersion": "2022-09-01",
+        "name": r.name,
+        "location": r.location || "westus2",
+        "properties": {}
+      }))
+    };
+
+    return {
+      diagram_name: name,
+      archetype_url: `/ext/archetype_studio/?diagram=${encodeURIComponent(name)}`,
+      diagram: diagram,
+      terraform_hcl: tf,
+      arm_template: arm
+    };
+  }
+
+  window.showIacTab = function(tab) {
+    exportedIac.activeTab = tab;
+    const viewer = document.getElementById('iacCodeViewer');
+    const title = document.getElementById('iacPreviewTitle');
+    const tfBtn = document.getElementById('tabBtnTf');
+    const armBtn = document.getElementById('tabBtnArm');
+
+    if (tab === 'tf') {
+      viewer.textContent = exportedIac.tf;
+      title.textContent = 'Terraform Configuration (main.tf)';
+      tfBtn.style.background = '#0078d4';
+      armBtn.style.background = '#1a2b42';
+    } else {
+      viewer.textContent = exportedIac.arm;
+      title.textContent = 'Azure Resource Manager Template (azuredeploy.json)';
+      armBtn.style.background = '#0078d4';
+      tfBtn.style.background = '#1a2b42';
+    }
+  };
+
+  window.copyIacCode = function() {
+    const code = exportedIac.activeTab === 'tf' ? exportedIac.tf : exportedIac.arm;
+    navigator.clipboard.writeText(code).then(() => {
+      alert('IaC template copied to clipboard!');
+    }).catch(() => {
+      alert('Failed to copy. Please select and copy manually.');
+    });
+  };
+
+  window.downloadIacCode = function() {
+    const isTf = exportedIac.activeTab === 'tf';
+    const code = isTf ? exportedIac.tf : exportedIac.arm;
+    const filename = isTf ? 'main.tf' : 'azuredeploy.json';
+    const blob = new Blob([code], { type: isTf ? 'text/plain' : 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  // Resource Group Creation
+  window.openCreateRgModal = function() {
+    document.getElementById('newRgName').value = '';
+    openModal('createRgModal');
+  };
+
+  window.submitCreateRg = async function() {
+    const name = document.getElementById('newRgName').value.trim();
+    const loc = document.getElementById('newRgLocation').value;
+    if (!name) return alert('Name is required.');
+    try {
+      await api('POST', '/api/azure-studio/resource-groups', { name, location: loc });
+      closeModal('createRgModal');
+      await refreshStudioData();
+      alert(`Resource group '${name}' created.`);
+    } catch (e) {
+      alert('Failed to create resource group: ' + e.message);
+    }
+  };
+
+  // CLI Console
+  window.toggleCliConsole = function() {
+    const consoleEl = document.getElementById('cliConsole');
+    consoleEl.scrollIntoView({ behavior: 'smooth' });
+    document.getElementById('cliInput').focus();
+  };
+
+  window.setCliCommand = function(cmd) {
+    document.getElementById('cliInput').value = cmd;
+    document.getElementById('cliInput').focus();
+  };
+
+  window.handleCliKeyDown = function(e) {
+    if (e.key === 'Enter') {
+      executeCliFromInput();
+    }
+  };
+
+  window.executeCliFromInput = async function() {
+    const input = document.getElementById('cliInput');
+    const cmd = input.value.trim();
+    if (!cmd) return;
+    appendCliOutput(`\n> az ${cmd}`);
+    input.value = '';
+
+    try {
+      const res = await api('POST', '/api/azure-studio/cli/execute', { command: cmd });
+      if (res.json_data) {
+        appendCliOutput(JSON.stringify(res.json_data, null, 2));
+      } else {
+        appendCliOutput(res.stdout || res.stderr || 'Command executed (no output).');
+      }
+    } catch (e) {
+      appendCliOutput(`Error: ${e.message}`);
+    }
+  };
+
+  function appendCliOutput(str) {
+    const out = document.getElementById('cliOutput');
+    out.textContent += '\n' + str;
+    out.scrollTop = out.scrollHeight;
+  }
+
+  window.clearCliOutput = function() {
+    document.getElementById('cliOutput').textContent = 'Console cleared.';
+  };
+
+  // Modal helpers
+  function openModal(id) { document.getElementById(id).classList.add('show'); }
+  window.closeModal = function(id) { document.getElementById(id).classList.remove('show'); };
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  // Initialize
+  initStudio();
+})();
+</script>
+</body>
+</html>

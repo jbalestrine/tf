@@ -47,6 +47,7 @@ data/echo_operator_audit.jsonl
 data/script_index_repo.json
 data/scripts/*.stdout
 data/scripts/*.stderr
+data/cloud_studio.json
 data/backups/
 
 tools/grafana/

@@ -173,6 +173,13 @@ def about_page():
     return send_file('about.html')
 
 
+@ui_pages_bp.route('/enterprise-layout')
+def enterprise_layout_page():
+    """Interactive Enterprise Layout preview and options explorer."""
+    page = _root() / 'enterprise_layout.html'
+    return send_file(page)
+
+
 @ui_pages_bp.route('/favicon.ico')
 def favicon():
     """Serve a minimal inline SVG favicon to stop 404 noise in logs."""

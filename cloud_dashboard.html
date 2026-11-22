@@ -121,15 +121,21 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#4CAF50;}
 <body>
 
 <header>
-  <div class="container">
-    <h1>&#9729; Multi-Cloud Dashboard</h1>
-    <p class="subtitle">Manage resources across Azure, AWS, and GCP from a single pane of glass</p>
+  <div class="container" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+    <div>
+      <h1>&#9729; Multi-Cloud Dashboard</h1>
+      <p class="subtitle">Manage resources across Azure, AWS, and GCP from a single pane of glass</p>
+    </div>
+    <div>
+      <a href="/enterprise-layout" class="btn" style="background:#0078d4;color:#fff;text-decoration:none;font-weight:700;font-size:0.84rem;padding:7px 14px;">&#127915; Enterprise Shell</a>
+    </div>
   </div>
 </header>
 
 <div class="container">
   <nav>
     <a href="/">Dashboard</a>
+    <a href="/enterprise-layout">&#127915; Enterprise Hub</a>
     <a href="/echo-chat">&#127769; Echo Chat</a>
     <a href="/scripts">Scripts</a>
     <a href="/processes">Processes</a>
@@ -138,6 +144,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#4CAF50;}
     <a href="/echo-train">Training</a>
     <a href="/pipelines">Pipelines</a>
     <a href="/cloud" class="active">Cloud</a>
+    <a href="/azure-studio">&#9729; Azure Studio</a>
     <a href="/secrets">Secrets</a>
     <a href="/echo-memory">Memory</a>
     <a href="/marketplace">Marketplace</a>
@@ -177,6 +184,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#4CAF50;}
   <div class="section-header">
     <h2>Connected Accounts</h2>
     <div>
+      <a href="/azure-studio" class="btn btn-info">&#9729; Open Azure Studio</a>
       <button class="btn" onclick="openAddAccountModal()">+ Add Account</button>
       <button class="btn btn-info" onclick="refreshAll()">&#8635; Refresh All</button>
     </div>

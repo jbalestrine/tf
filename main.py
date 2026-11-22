@@ -2016,6 +2016,7 @@ app.config['_rbac_mgr'] = rbac_mgr
 # Register blueprints
 from blueprints import (
     azure,
+    azure_studio,
     chatserv_routes,
     core_scripts,
     diagnostics_routes,
@@ -2046,6 +2047,7 @@ app.register_blueprint(mock.mock_bp)
 app.register_blueprint(observability_routes.observability_bp)
 app.register_blueprint(mailcal_routes.mailcal_bp)
 app.register_blueprint(azure.azure_bp)
+app.register_blueprint(azure_studio.azure_studio_bp)
 app.register_blueprint(manager.manager_bp)
 app.register_blueprint(core_scripts.core_scripts_bp)
 app.register_blueprint(ui_pages.ui_pages_bp)

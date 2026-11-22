@@ -152,16 +152,16 @@ code{color:#4CAF50;}
 <div class="container">
 <header id="masterchief-site-brand" role="banner" style="position:relative;display:flex;align-items:center;min-height:92px;">
 <a href="/" aria-label="MasterChief home" style="display:inline-flex;align-items:center;"><img src="/static/masterchief-logo.svg" alt="MasterChief - Echo Starlite DevOps Suite" style="display:block;width:min(360px,75vw);height:auto;"></a>
-<div style="position:absolute;right:20px;top:24px;">
-
+<div style="position:absolute;right:20px;top:24px;display:flex;align-items:center;gap:12px;">
+    <a href="/enterprise-layout" class="btn btn-sm" style="background:#0078d4;color:#fff;text-decoration:none;font-weight:700;padding:6px 12px;border-radius:6px;font-size:0.82rem;display:inline-flex;align-items:center;gap:6px;" title="Switch to Enterprise Studio Shell">&#127915; Enterprise Layout</a>
     <label style="color:#ccc;font-size:0.9em;">Language: <select id="langSelect" style="background:#1a1a1a;color:#eee;border:1px solid #333;padding:6px;border-radius:6px;"><option value="en">English</option><option value="es">Español</option></select></label>
-
     </div>
 
 </header>
 
 <nav class="main-navigation" aria-label="Main navigation">
   <a href="/" class="{{ 'active' if request.path=='/' else '' }}">Dashboard</a>
+  <a href="/enterprise-layout" class="{{ 'active' if request.path=='/enterprise-layout' else '' }}">&#127915; Enterprise Hub</a>
   <a href="/static/git-workflow-guide.html#activity-status">Git File Ecosystem</a>
   <label class="nav-search"><span class="sr-only">Search pages</span><input id="nav-search" type="search" placeholder="Find a page…  Ctrl+K" autocomplete="off" aria-label="Find a page"><span id="nav-search-status" class="nav-search-status" aria-live="polite"></span></label>
 
@@ -175,6 +175,7 @@ code{color:#4CAF50;}
       <a href="/sys/scm" class="{{ 'active' if '/sys/scm' in request.path else '' }}">🗂 SCM</a>
       <a href="/sys/ops" class="{{ 'active' if '/sys/ops' in request.path else '' }}">🧭 Ops Center</a>
       <a href="/cloud" class="{{ 'active' if '/cloud' in request.path else '' }}">☁️ Cloud</a>
+      <a href="/azure-studio" class="{{ 'active' if '/azure-studio' in request.path else '' }}">☁️ Azure Studio</a>
       <a href="/notifications" class="{{ 'active' if '/notifications' in request.path else '' }}">🔔 Notifications</a>
       <a href="/scripts" class="{{ 'active' if '/scripts' in request.path else '' }}">📝 Scripts</a>
       <a href="/page-editor" class="{{ 'active' if '/page-editor' in request.path else '' }}">✏️ Page Editor</a>
@@ -200,6 +201,7 @@ code{color:#4CAF50;}
       <a href="/blueprint-wizard" class="{{ 'active' if '/blueprint-wizard' in request.path else '' }}">🧩 Blueprint Wizard</a>
       <a href="/tf_wizard" class="{{ 'active' if request.path.startswith('/tf_wizard') else '' }}">🏗 Terraform Wizard</a>
       <a href="/arm_creator" class="{{ 'active' if '/arm_creator' in request.path else '' }}">🧱 ARM Creator</a>
+      <a href="/azure-studio" class="{{ 'active' if '/azure-studio' in request.path else '' }}">☁️ Azure Studio</a>
       <a href="/iac_manager" class="{{ 'active' if '/iac_manager' in request.path else '' }}">🏗 IaC Manager</a>
       <a href="/archetypes?return={{ request.path|urlencode }}" class="{{ 'active' if '/archetypes' in request.path else '' }}">🧭 Code Archetypes</a>
       <a href="/features" class="{{ 'active' if '/features' in request.path else '' }}">⚡ Features</a>
