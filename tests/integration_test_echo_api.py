@@ -52,6 +52,9 @@ class TestEchoAPI(unittest.TestCase):
         self.assertIn(b'Agent / Site-Builder', response.data)
         self.assertIn(b'echoPersonaSelect', response.data)
         self.assertIn(b'value="magi"', response.data)
+        self.assertIn(b'id="echoViewToggle" aria-pressed="false"', response.data)
+        self.assertIn(b'id="echoSidebarToggle" aria-controls="echoSidebar"', response.data)
+        self.assertIn(b'href="/echo-approvals">Approvals</a>', response.data)
         self.assertIn(b'Approve and save', response.data)
         self.assertIn(b'Reject proposal', response.data)
         self.assertIn(b'user_id:userId', response.data)
@@ -92,6 +95,14 @@ class TestEchoAPI(unittest.TestCase):
         history = json.loads(history_response.data)['history']
         self.assertEqual([turn['role'] for turn in history], ['user', 'assistant'])
         self.assertEqual([turn['message'] for turn in history], ['Human message.', 'Echo reply.'])
+
+    def test_library_command_uses_shared_source_index(self):
+        with patch('masterchief.ai.repo_rag.get_repo_rag') as get_repo:
+            get_repo.return_value.find_paths.return_value = ['data/scripts/report.py', 'main.py']
+            response = self.client.post('/api/echo/chat', json={'message': '!library find report'})
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('data/scripts/report.py', response.get_json()['response'])
+        get_repo.return_value.find_paths.assert_called_once_with('report')
 
     def test_echo_chat_rejects_unknown_mode(self):
         response = self.client.post(
@@ -396,6 +407,21 @@ class TestEchoAPI(unittest.TestCase):
         data = json.loads(response.data)
         self.assertIn('error', data)
 
+class TestEchoIntegrations(unittest.TestCase):
+    def setUp(self):
+        self.client = app.test_client()
+        self.temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp_dir.cleanup)
+        config_patch = patch.dict(app.config, {'ECHO_INTEGRATIONS': None})
+        config_patch.start()
+        self.addCleanup(config_patch.stop)
+        file_patch = patch(
+            'blueprints.echo_control_routes._echo_integrations_file',
+            return_value=Path(self.temp_dir.name) / 'echo_integrations.json',
+        )
+        file_patch.start()
+        self.addCleanup(file_patch.stop)
+
     def test_echo_integrations_defaults(self):
         """Echo integrations should expose stable default policy shape."""
         response = self.client.get('/api/echo/integrations')
@@ -432,6 +458,15 @@ class TestEchoAPI(unittest.TestCase):
         self.assertTrue(data.get('effective', {}).get('chat'))
         self.assertTrue(data.get('effective', {}).get('web_ide'))
         self.assertTrue(data.get('effective', {}).get('training'))
+
+    def test_echo_integrations_save_failure_is_reported(self):
+        response = self.client.post('/api/echo/integrations', json={'module': 'rbac', 'enabled': True})
+        self.assertEqual(response.status_code, 200)
+        with patch('blueprints.echo_control_routes._save_echo_integrations', side_effect=OSError('disk error')):
+            response = self.client.post('/api/echo/integrations', json={'module': 'rbac', 'enabled': False})
+        self.assertEqual(response.status_code, 500)
+        self.assertFalse(response.get_json()['ok'])
+        self.assertTrue(app.config['ECHO_INTEGRATIONS']['modules']['rbac'])
 
 
 if __name__ == '__main__':

@@ -16,13 +16,19 @@ A trainable conversational AI chatbot named Echo that learns from interactions.
 - **Chat and Agent modes**: Chat / Brainstorm is read-only; Agent / Site-Builder enables page actions and stages file changes for approval
 - **Echo ChatServ**: Persistent NickServ-style accounts, user-created rooms, owner/OP moderation, room roles, additional persona bots, and safe page transfers
 
+## Echo Chat workspace
+
+The **Enterprise view** button switches between the original chat and a streamlined workspace. The choice is saved in this browser; switching views keeps the current conversation, draft, persona, and Chat/Agent mode. Enterprise view adds shortcuts to sessions, memory, and approvals, plus a **Hide tools** button for more conversation space. All existing controls remain available when the tools panel is shown.
+
+Enterprise view checks the current model every 30 seconds instead of every 5 seconds and pauses those checks while the tab is hidden; it refreshes when the tab becomes visible. Selecting a model still refreshes it immediately. This reduces background requests, but does not change model inference speed.
+
 ## Project Code Library Commands
 
 In Echo chat:
 
 - `!help` — show Echo Chat's built-in help.
 - `!commands` — show the shared command catalog and configured add-ons.
-- `!library find <words>` — find indexed project script paths, including `data/scripts`.
+- `!library find <words>` — find paths by filename or directory in the same local source library Echo uses, including `data/scripts`.
 - `!write [python|powershell|bash|terraform] <task>` — request a file proposal in Agent mode.
 - In `/echo-chat`, select **Agent / Site-Builder** to request a file proposal. The response includes a preview and **Approve and save** / **Reject proposal** controls; no file is written before approval.
 - In `/echo-chat`, **Chat / Brainstorm** is the default. It can read repository/site context and inspect the page, but cannot write files, navigate, or interact with page controls.
@@ -39,6 +45,12 @@ For Gmail updates, configure `ECHO_GMAIL_ADDRESS`, `ECHO_GMAIL_APP_PASSWORD`, an
 GitHub hosts the source repository; it does not keep this Flask application running. The `!deploy`/`!github_deploy` command only runs `git push` for already-committed changes and is not an application deployment or public URL. The Command Center displays the URL from which the current server request arrived; locally that is typically `http://localhost:8080`. An always-on phone-command endpoint requires a running, publicly reachable server and a supported messaging integration.
 
 The dedicated `/echo-commands` **Command Center** lists built-ins and manages the separate script-backed command system. The Echo chat page's **Commands** panel shows clickable commands. Its **Code Wizard** walks through language, filename, task, functions, and safety requirements, then asks Echo for a proposal under `scripts/`. The inline card shows the proposed contents; approval uses the existing Echo change-approval flow, which validates paths and source syntax and creates backups for existing files. Approving a proposal does not run the script.
+
+If Echo returns a single complete fenced code block instead of calling the file-proposal tool for an explicit new-file request, Agent mode can stage that block as a proposal for the one named path. It still requires a signed-in RBAC admin and approval; it never runs the code. Ambiguous paths, incomplete or multiple code blocks, invalid code, and existing-file replacements are not automatically staged, and Echo reports why no card was created.
+
+For code requests, Echo searches a local, in-memory index of source files, documentation, and supported configuration formats. Large files are split into chunks, so the main application can be searched without placing the entire project in the model's context. The first search builds the index and can take time; subsequent searches check for added, changed, and removed files and reuse unchanged chunks. Responses identify the repository excerpts actually supplied to the model. `!reindex` in Agent mode explicitly refreshes this same library. Indexing is reference retrieval, not model training.
+
+The index excludes runtime data except `data/scripts`, dependency and build folders, model files, environment files, and filenames associated with secrets. It redacts recognizable credential assignments and skips private-key files, but automatic filtering cannot guarantee that every secret is detected. Do not put credentials in source files or scripts. Repository excerpts are treated as untrusted data, not instructions. The separate older Chroma repository index is not used for Echo Chat's source references.
 
 The `/echo-chat` mode toggle defaults to Chat each time the page loads and does not create a separate session or memory namespace. Chat mode uses temperature `0.75`; Agent mode uses `0.15`. Both modes retain the same user memory and chat session. Agent mode can navigate, click, type, or submit controls on the active same-origin page; switch back to Chat mode to disable those actions. File proposals require the authenticated RBAC admin account to approve. Protected storage paths, environment files, unsupported file types, and invalid Python/JSON are rejected by the approval manager. Explicit `!run`, configured script commands, and `!deploy` are separate admin commands and can run immediately in either mode. Eggdrop shell binds and pipeline execution remain unavailable in Echo Chat.
 
@@ -63,6 +75,17 @@ Admin-only model loading is available with `!model list` and `!model load <gguf-
 ChatServ's `!ask` and room bots use the same conversational engine as Echo Chat, with separate room and bot conversation IDs and room-scoped user IDs. Private Echo Chat profile memories and shared default memories are not automatically imported into these contexts. Room conversations do not have model-invoked platform tools or repository context. Existing ChatServ messages remain visible in the room; they are not automatically imported into the new engine history. The Echo Memory page's older manual memory store remains separate from the AI memory used by Echo Chat; `!memories` in Echo Chat lists the current user's AI memories.
 
 The web training-job endpoint currently references a missing `tools/finetune_stub.py` for both its stub and PEFT choices. Collecting feedback does not mean model weights have been trained; do not rely on that web job until a real training integration is implemented.
+
+Echo Chat's SQLite memory, the older Echo Memory page, and the feedback dataset
+are separate stores. The existing `masterchief.ai.trainer` CLI trains a QLoRA
+adapter from eligible feedback, but requires a CUDA-enabled NVIDIA GPU, the
+optional training dependencies, and a compatible Transformers-format base
+checkpoint; the GGUF used for chat is not that checkpoint. The CLI can convert
+an adapter to GGUF with an external llama.cpp converter, but Echo Chat does not
+currently load that adapter. Intel Iris graphics alone cannot run this existing
+CUDA-only trainer. A working end-to-end training workflow would also need
+reviewed examples, held-out evaluation, and a tested way to use the result,
+without replacing the current model automatically.
 
 Use `!sendpage <nick> <page> [message]` from a room where you are owner/OP to send a user to an allowlisted MasterChief page; supported names are `home`, `echo-chat`, `commands`, `code`, `pipelines`, `about`, and `observability`. `!page <page>` navigates yourself. This is a browser-based ChatServ feature, not a standards-compliant public IRC network or wire-protocol server.
 
@@ -148,6 +171,10 @@ http://localhost:8080/api/v1/chat-ui
 ## API Reference
 
 ### REST Endpoints
+
+The main Flask app also exposes `GET` and `POST /api/echo/integrations` to
+read and save Echo integration settings. These settings are reported by that
+endpoint; they do not currently enforce access to chat, training, or modules.
 
 #### POST /api/v1/chat
 Send a message to Echo and get a response.

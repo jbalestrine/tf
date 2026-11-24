@@ -31,6 +31,128 @@ from managers.echo_eggdrop import EchoEggdropBot
 
 
 class EchoAICoreTests(unittest.TestCase):
+    def test_source_library_indexes_large_files_and_refreshes_changes(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            source = root / "main.py"
+            source.write_text("padding = 1\n" * 25000 + "\ndef heliograph_worker():\n    return 'original'\n", encoding="utf-8")
+            repo = RepoRAG(root, use_vector=False)
+            self.assertGreater(source.stat().st_size, 250000)
+            self.assertIn("heliograph_worker", repo.retrieve_context("heliograph_worker"))
+            with patch.object(Path, "read_text", side_effect=AssertionError("unchanged file reread")):
+                self.assertIn("heliograph_worker", repo.retrieve_context("heliograph_worker"))
+            source.write_text("def heliograph_worker():\n    return 'updated'\n", encoding="utf-8")
+            self.assertIn("updated", repo.retrieve_context("heliograph_worker"))
+            added = root / "added.py"
+            added.write_text("def zirconium_job(): pass\n", encoding="utf-8")
+            self.assertIn("added.py", repo.retrieve_context("zirconium_job"))
+            added.unlink()
+            self.assertEqual(repo.retrieve("zirconium_job"), [])
+
+    def test_source_library_excludes_private_data_and_redacts_recognizable_secrets(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / "data" / "scripts").mkdir(parents=True)
+            (root / ".venv-extra").mkdir()
+            (root / ".venv-extra" / "quartz.py").write_text("def quartz_report(): pass\n", encoding="utf-8")
+            (root / "data" / "scripts" / "report.py").write_text("def quartz_report(): pass\n", encoding="utf-8")
+            (root / "data" / "private.json").write_text('{"quartz_report":"private"}', encoding="utf-8")
+            (root / ".env").write_text("QUARTZ_REPORT=hidden\n", encoding="utf-8")
+            (root / "credentials.py").write_text("quartz_report = 'hidden'\n", encoding="utf-8")
+            (root / "service.py").write_text(
+                'def quartz_report():\n'
+                '    password = "fake\\\"value"\n'
+                '    api_key = """fake\nmultiline"""\n'
+                '    return True\n',
+                encoding="utf-8",
+            )
+            repo = RepoRAG(root, use_vector=False)
+            results = repo.retrieve("quartz_report", top_k=10)
+            paths = {result["path"] for result in results}
+            self.assertEqual(paths, {"service.py", "data/scripts/report.py"})
+            self.assertEqual(repo.find_paths("report"), ["data/scripts/report.py"])
+            service = next(item["content"] for item in results if item["path"] == "service.py")
+            self.assertNotIn("fake", service)
+            self.assertNotIn("multiline", service)
+            self.assertIn("[REDACTED]", service)
+
+    def test_source_library_prefers_matching_definition_over_repeated_mentions(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / "guide.md").write_text(
+                '"anchor": "def harbor_worker"\n' + "harbor_worker " * 25, encoding="utf-8"
+            )
+            (root / "app.py").write_text(
+                "# Other text\n\ndef harbor_worker():\n    return 'ready'\n", encoding="utf-8"
+            )
+            repo = RepoRAG(root, use_vector=False)
+            results = repo.retrieve("write a script using harbor_worker")
+            self.assertEqual(results[0]["path"], "app.py")
+            self.assertIn("def harbor_worker()", repo.retrieve_context("write a script using harbor_worker"))
+            self.assertEqual(repo.retrieve(r"write scripts\report.py using harbor_worker")[0]["path"], "app.py")
+
+    def test_chat_reports_only_repository_excerpts_supplied_to_the_model(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / "report.py").write_text("def heliograph_report():\n    return 'ready'\n", encoding="utf-8")
+            prompts = []
+
+            def generator(**kwargs):
+                prompts.append(kwargs["prompt"])
+                return '{"response":"Here is the draft.","tool_calls":[]}'
+
+            memory = AIMemory(root, use_chroma=False)
+            engine = EchoAIEngine(
+                root, generator, start_heartbeat=False, memory=memory,
+                repo=RepoRAG(root, use_vector=False),
+            )
+            result = engine.respond("Write a script using heliograph_report", session_id="test")
+            self.assertIn("heliograph_report", prompts[0])
+            self.assertIn("Repository excerpts supplied to Echo:\n- report.py", result["response"])
+            self.assertEqual(memory.recent_turns("web_user", "test")[-1]["content"], result["response"])
+
+    def test_chat_reports_repository_search_tool_results(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / "worker.py").write_text("def moonstone_worker(): pass\n", encoding="utf-8")
+            replies = iter([
+                '{"response":"","tool_calls":[{"name":"query_repo","arguments":{"search_term":"moonstone_worker"}}]}',
+                '{"response":"Found the worker.","tool_calls":[]}',
+            ])
+            engine = EchoAIEngine(
+                root, lambda **kwargs: next(replies), start_heartbeat=False,
+                memory=AIMemory(root, use_chroma=False), repo=RepoRAG(root, use_vector=False),
+            )
+            result = engine.respond("Look for moonstone_worker", session_id="test")
+            self.assertIn("Repository excerpts supplied to Echo:\n- worker.py", result["response"])
+
+    def test_write_command_uses_source_references_and_still_requires_approval(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / "worker.py").write_text("def harbor_worker():\n    return 'ready'\n", encoding="utf-8")
+            observed = {}
+
+            def generator(**kwargs):
+                observed.update(kwargs)
+                return json.dumps({"tool_calls": [{
+                    "name": "write_or_edit_file",
+                    "arguments": {"path": "scripts/report.py", "code": "print('ready')\n"},
+                }]})
+
+            engine = EchoAIEngine(
+                root, generator, start_heartbeat=False,
+                memory=AIMemory(root, use_chroma=False), repo=RepoRAG(root, use_vector=False),
+            )
+            with patch("masterchief.ai.engine.get_ai_engine", return_value=engine):
+                result = EchoEggdropBot(root).execute(
+                    "!write python Create scripts/report.py using harbor_worker",
+                    session_id="test", mode="agent", approval_user_id="admin",
+                )
+            self.assertIn("def harbor_worker()", observed["prompt"])
+            self.assertIn("- worker.py", result["response"])
+            self.assertEqual(result["action_card"]["type"], "file_change_proposal")
+            self.assertFalse((root / "scripts" / "report.py").exists())
+
     def test_file_requests_are_not_mistaken_for_navigation(self):
         requests = [
             r"Create scripts\echo_capability_demo.py containing Python code. Show me the proposal; don't run it.",
@@ -646,6 +768,96 @@ class EchoAICoreTests(unittest.TestCase):
             self.assertEqual(pending["files"][0]["content"], code)
             manager.confirm_pending("shared", "admin-id")
             self.assertEqual(target.read_text(encoding="utf-8"), code)
+
+    def test_agent_stages_single_fenced_new_file_when_model_omits_tool_call(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            answer = (
+                "Here's a proposal. I will not run it.\n\n"
+                "```python\nprint('Echo is ready')\n```"
+            )
+            engine = EchoAIEngine(
+                temp_dir,
+                lambda **kwargs: json.dumps({"response": answer, "tool_calls": []}),
+                start_heartbeat=False,
+                memory=AIMemory(temp_dir, use_chroma=False),
+                repo=RepoRAG(temp_dir, use_vector=False),
+            )
+            result = engine.respond(
+                "Create scripts/echo_smoke_test.py containing Python code that prints Echo is ready. "
+                "Show me the proposal. Do not run it.",
+                session_id="shared", mode="agent", approval_user_id="admin-id",
+            )
+            self.assertEqual(result["action_card"]["type"], "file_change_proposal")
+            self.assertFalse(Path(temp_dir, "scripts", "echo_smoke_test.py").exists())
+            manager = EchoChangeApprovalManager(Path(temp_dir, "data", "echo_change_approvals.sqlite3"), temp_dir)
+            pending = manager.get_pending("shared", "admin-id")
+            self.assertEqual(pending["files"][0]["content"], "print('Echo is ready')\n")
+            self.assertIn("nothing has been saved", result["response"])
+
+    def test_text_proposal_fallback_rejects_ambiguous_or_unauthorized_drafts(self):
+        cases = [
+            ("Create scripts/a.py", "```python\nprint(1)\n```", None, "Sign in"),
+            ("Create scripts/a.py and scripts/b.py", "```python\nprint(1)\n```", "admin", "one target"),
+            ("Create scripts/a.py", "```python\nprint(1)", "admin", "complete code block"),
+            ("Create scripts/a.py", "```python\nprint(1)\n```\n```python\nprint(2)\n```", "admin", "complete code block"),
+            ("Create scripts/a.py", "```javascript\nconsole.log(1)\n```", "admin", "does not match"),
+        ]
+        for request, answer, identity, expected in cases:
+            with self.subTest(request=request, expected=expected), tempfile.TemporaryDirectory() as temp_dir:
+                engine = EchoAIEngine(
+                    temp_dir, lambda **kwargs: json.dumps({"response": answer, "tool_calls": []}),
+                    start_heartbeat=False, memory=AIMemory(temp_dir, use_chroma=False),
+                    repo=RepoRAG(temp_dir, use_vector=False),
+                )
+                result = engine.respond(request, session_id="test", mode="agent", approval_user_id=identity)
+                self.assertNotIn("action_card", result)
+                self.assertIn(expected, result["response"])
+                self.assertFalse(Path(temp_dir, "scripts", "a.py").exists())
+
+    def test_text_proposal_fallback_does_not_replace_existing_files_or_run_in_chat(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            target = Path(temp_dir, "existing.py")
+            target.write_text("value = 1\n", encoding="utf-8")
+            answer = '```python\nvalue = 2\n```'
+            engine = EchoAIEngine(
+                temp_dir, lambda **kwargs: json.dumps({"response": answer, "tool_calls": []}),
+                start_heartbeat=False, memory=AIMemory(temp_dir, use_chroma=False),
+                repo=RepoRAG(temp_dir, use_vector=False),
+            )
+            agent = engine.respond("Create existing.py", session_id="agent", mode="agent", approval_user_id="admin")
+            self.assertNotIn("action_card", agent)
+            self.assertIn("already exists", agent["response"])
+            edit = engine.respond("Edit existing.py", session_id="edit", mode="agent", approval_user_id="admin")
+            self.assertNotIn("action_card", edit)
+            self.assertIn("cannot safely apply an existing-file edit", edit["response"])
+            chat = engine.respond("Create new.py", session_id="chat", mode="chat", approval_user_id="admin")
+            self.assertNotIn("action_card", chat)
+            self.assertEqual(target.read_text(encoding="utf-8"), "value = 1\n")
+            self.assertFalse(Path(temp_dir, "new.py").exists())
+
+    def test_text_proposal_fallback_preserves_pending_proposal_and_rejects_bad_code(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            responses = iter([
+                '```python\nprint(1)\n```',
+                '```python\nprint(2)\n```',
+                '```python\ndef broken(:\n```',
+            ])
+            engine = EchoAIEngine(
+                temp_dir, lambda **kwargs: json.dumps({"response": next(responses), "tool_calls": []}),
+                start_heartbeat=False, memory=AIMemory(temp_dir, use_chroma=False),
+                repo=RepoRAG(temp_dir, use_vector=False),
+            )
+            first = engine.respond("Create first.py", session_id="shared", mode="agent", approval_user_id="admin")
+            second = engine.respond("Create second.py", session_id="shared", mode="agent", approval_user_id="admin")
+            invalid = engine.respond("Create invalid.py", session_id="other", mode="agent", approval_user_id="admin")
+            self.assertIn("action_card", first)
+            self.assertNotIn("action_card", second)
+            self.assertIn("already an unconfirmed proposal", second["response"])
+            self.assertIn("syntax check failed", invalid["response"])
+            manager = EchoChangeApprovalManager(Path(temp_dir, "data", "echo_change_approvals.sqlite3"), temp_dir)
+            self.assertEqual(manager.get_pending("shared", "admin")["proposal_id"], first["action_card"]["proposal_id"])
+            self.assertFalse(Path(temp_dir, "first.py").exists())
+            self.assertIsNone(manager.get_pending("other", "admin"))
 
     def test_agent_browser_followup_stages_file_change_for_approval(self):
         with tempfile.TemporaryDirectory() as temp_dir:

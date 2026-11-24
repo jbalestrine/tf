@@ -206,6 +206,8 @@ class EchoChangeApprovalManager:
         user_id: str,
         summary: str,
         files: list[dict],
+        *,
+        require_new: bool = False,
     ) -> dict:
         session_id = str(session_id or "").strip()
         user_id = str(user_id or "").strip()
@@ -216,6 +218,13 @@ class EchoChangeApprovalManager:
             raise EchoChangeError("The change summary is too long.")
 
         normalized_files = self._normalize_files(files)
+        if require_new:
+            for item in normalized_files:
+                if not item["is_new"]:
+                    raise EchoChangeError(
+                        f"The target already exists: {item['path']}. "
+                        "A text draft cannot safely replace an existing file."
+                    )
         with self._connection() as db:
             existing = db.execute(
                 """

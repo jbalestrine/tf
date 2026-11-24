@@ -51,7 +51,7 @@
 
 .chat-message.user{flex-direction:row-reverse;}
 
-.chat-bubble{max-width:70%;padding:12px 16px;border-radius:15px;position:relative;}
+.chat-bubble{max-width:70%;padding:12px 16px;border-radius:15px;position:relative;white-space:pre-wrap;overflow-wrap:anywhere;}
 
 .chat-message.echo .chat-bubble{background:#4a148c;color:#fff;border-bottom-left-radius:5px;}
 
@@ -101,15 +101,67 @@
 
 @media(max-width:768px){.echo-container{grid-template-columns:1fr;}.echo-sidebar{max-height:300px;}}
 
+.echo-view-toggle{background:#39265f;color:#fff;border:1px solid #d5c6ff;border-radius:6px;padding:6px 10px;font-size:.75rem;cursor:pointer;}
+.echo-view-toggle:focus-visible,.echo-enterprise-toolbar button:focus-visible,.echo-enterprise-toolbar a:focus-visible{outline:2px solid #8cc9ff;outline-offset:2px;}
+.echo-enterprise-toolbar,.echo-enterprise-kicker{display:none;}
+.echo-container.enterprise-view{grid-template-columns:minmax(260px,310px) minmax(0,1fr);gap:14px;height:calc(100vh - 220px);min-height:580px;font-family:"Segoe UI",system-ui,sans-serif;}
+.echo-container.enterprise-view.sidebar-collapsed{grid-template-columns:minmax(0,1fr);}
+.echo-container.enterprise-view.sidebar-collapsed .echo-sidebar{display:none;}
+.enterprise-view .echo-sidebar,.enterprise-view .echo-main{min-width:0;background:#111c2c;border:1px solid #2b3c53;border-radius:12px;box-shadow:0 12px 30px rgba(0,0,0,.2);}
+.enterprise-view .echo-sidebar{padding:18px;color:#d9e3f0;}
+.enterprise-view .echo-art{color:#8abde5;margin-bottom:12px;}
+.enterprise-view .echo-workspace-section{padding:14px 0;margin-top:0!important;border-top:1px solid #26384e;}
+.enterprise-view .echo-workspace-section h4{margin:0 0 10px;color:#e3edf8;font-size:.83rem;letter-spacing:.03em;}
+.enterprise-view .echo-stats .stat-item{background:#18283b;border:1px solid #293d54;color:#c5d4e4;font-size:.8rem;gap:12px;}
+.enterprise-view #current-model{overflow-wrap:anywhere;text-align:right;}
+.enterprise-view .echo-model-actions,.enterprise-view .echo-training-settings{flex-wrap:wrap;}
+.enterprise-view .echo-training-settings input{flex:1 1 78px;min-width:0;width:auto!important;}
+.enterprise-view .echo-sidebar select,.enterprise-view .echo-sidebar input{max-width:100%;box-sizing:border-box;}
+.enterprise-view .chat-header{background:#17273a;border-bottom:1px solid #2b3c53;border-radius:12px 12px 0 0;padding:16px 20px;gap:12px;color:#f2f7fc;font-size:1rem;}
+.enterprise-view .echo-header-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.enterprise-view .echo-header-title a,.enterprise-view .echo-header-title button{margin-left:0!important;white-space:nowrap;}
+.enterprise-view .echo-enterprise-kicker{display:block;color:#86bfe8;font-size:.65rem;letter-spacing:.12em;font-weight:700;margin-bottom:4px;}
+.enterprise-view .echo-header-title .echo-enterprise-kicker{flex-basis:100%;}
+.enterprise-view .echo-mode-control{color:#d2deeb;}
+.enterprise-view .echo-mode-control .mode-label{color:#afc2d6;}
+.enterprise-view .echo-mode-control .mode-label.active{color:#fff;}
+.enterprise-view .echo-persona-control select{background:#102033;border-color:#41617f;}
+.enterprise-view .echo-mode-slider{background:#46627d;}
+.enterprise-view .echo-view-toggle{background:#214b6d;border-color:#548bb1;}
+.enterprise-view .echo-enterprise-toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:10px 20px;background:#142236;border-bottom:1px solid #273a50;}
+.enterprise-view .echo-enterprise-toolbar button,.enterprise-view .echo-enterprise-toolbar a{display:inline-flex;align-items:center;padding:6px 10px;background:#1c3045;border:1px solid #36516b;border-radius:6px;color:#dceaf6;font:600 .75rem "Segoe UI",system-ui,sans-serif;text-decoration:none;cursor:pointer;}
+.enterprise-view .echo-enterprise-toolbar button:hover,.enterprise-view .echo-enterprise-toolbar a:hover{background:#29465f;}
+.enterprise-view .chat-messages{min-height:0;background:#0d1827;padding:24px;gap:18px;}
+.enterprise-view .chat-message{align-items:flex-start;}
+.enterprise-view .chat-message>div:not(.chat-icon){max-width:min(80%,760px);min-width:0;}
+.enterprise-view .chat-icon{display:flex;align-items:center;justify-content:center;width:34px;height:34px;background:#213a50;border:1px solid #36536b;border-radius:10px;font-size:18px;}
+.enterprise-view .chat-bubble{max-width:none;padding:14px 16px;border:1px solid #30445a;border-radius:10px;overflow-wrap:anywhere;line-height:1.55;}
+.enterprise-view .chat-message.echo .chat-bubble{background:#1b2b3f;color:#e8f1fa;}
+.enterprise-view .chat-message.user .chat-bubble{background:#21496b;border-color:#396d91;color:#fff;}
+.enterprise-view .chat-timestamp{color:#a5b6c8;}
+.enterprise-view .typing-indicator{background:#0d1827;color:#9ccae8;}
+.enterprise-view .chat-input-area{position:relative;background:#142236;border-top:1px solid #30445a;border-radius:0 0 12px 12px;padding:14px 20px;}
+.enterprise-view .chat-input{background:#0c1928;border:1px solid #3c5974;border-radius:9px;color:#f0f6fc;}
+.enterprise-view .chat-input:focus{border-color:#78bced;box-shadow:0 0 0 2px rgba(120,188,237,.18);}
+.enterprise-view .send-btn{background:#236998;border-radius:8px;padding:10px 22px;}
+.enterprise-view .send-btn:hover{background:#2c7bad;transform:none;}
+@media(max-width:768px){
+  .echo-container.enterprise-view,.echo-container.enterprise-view.sidebar-collapsed{grid-template-columns:minmax(0,1fr);height:auto;min-height:0;}
+  .enterprise-view .echo-main{order:1;min-height:65vh;}
+  .enterprise-view .echo-sidebar{order:2;max-height:320px;}
+  .enterprise-view .chat-message>div:not(.chat-icon){max-width:85%;}
+  .enterprise-view .chat-header,.enterprise-view .chat-messages,.enterprise-view .chat-input-area{padding-left:14px;padding-right:14px;}
+}
+
 </style>
 
 <div class="echo-container">
 
-<div class="echo-sidebar">
+<div class="echo-sidebar" id="echoSidebar">
 
 <div class="echo-art">{{ echo_art }}</div>
 
-<div class="echo-stats">
+<div class="echo-stats echo-workspace-section">
 
 <h4>✨ Training Stats</h4>
 
@@ -125,7 +177,7 @@
 
 <select id="modelSelect" style="width:100%;padding:6px;border-radius:6px;background:#111;color:#eee;border:1px solid #333;"></select>
 
-<div style="display:flex;gap:6px;margin-top:6px;">
+<div class="echo-model-actions" style="display:flex;gap:6px;margin-top:6px;">
 
 <button class="btn btn-sm btn-primary" onclick="selectModel()">Load Model</button>
 
@@ -145,7 +197,7 @@
 
 </div>
 
-<div style="margin-top:15px;">
+<div class="echo-workspace-section" style="margin-top:15px;">
 
 <h4>💬 Chat History</h4>
 
@@ -161,7 +213,7 @@
 
 </div>
 
-<div style="margin-top:15px;">
+<div class="echo-workspace-section" style="margin-top:15px;">
 
 <h4>⚙️ Fine-tune Model</h4>
 
@@ -175,7 +227,7 @@
 
 </div>
 
-<div style="display:flex;gap:8px;">
+<div class="echo-training-settings" style="display:flex;gap:8px;">
 
 <input id="tf_epochs" type="number" value="1" style="width:100px" />
 
@@ -195,7 +247,7 @@
 
 </div>
 
-<div style="margin-top:15px;">
+<div class="echo-workspace-section" style="margin-top:15px;">
 
 <h4>📚 Resources</h4>
 
@@ -230,7 +282,8 @@
 <div class="echo-main">
 
 <div class="chat-header">
-  <span>🌙 Echo Starlite - Chat <a href="/echo-commands" class="btn btn-sm" style="margin-left:8px;color:#fff;">⌨ Command Center</a><button class="btn btn-sm" style="margin-left:8px;" onclick="openImagePrompt()">Generate Image</button></span>
+  <span class="echo-header-title"><span class="echo-enterprise-kicker">ASSISTANT WORKSPACE</span><span>🌙 Echo Starlite - Chat</span> <a href="/echo-commands" class="btn btn-sm" style="margin-left:8px;color:#fff;">⌨ Command Center</a><button class="btn btn-sm" style="margin-left:8px;" onclick="openImagePrompt()">Generate Image</button></span>
+  <button type="button" class="echo-view-toggle" id="echoViewToggle" aria-pressed="false">Enterprise view</button>
   <div class="echo-mode-control" aria-label="Assistant settings">
     <label class="echo-persona-control" for="echoPersonaSelect">Assistant
       <select id="echoPersonaSelect" aria-label="Assistant persona">
@@ -247,6 +300,13 @@
     <span id="echoAgentModeLabel" class="mode-label">Agent / Site-Builder</span>
     <span id="echoModeDescription" class="echo-mode-description">Read-only assistance; explicit admin commands can run scripts.</span>
   </div>
+</div>
+
+<div class="echo-enterprise-toolbar" role="group" aria-label="Workspace shortcuts">
+  <button type="button" id="echoSidebarToggle" aria-controls="echoSidebar" aria-expanded="true">Hide tools</button>
+  <button type="button" onclick="createSession()">New session</button>
+  <button type="button" onclick="searchMemory()">Search memory</button>
+  <a href="/echo-approvals">Approvals</a>
 </div>
 
 <div class="chat-messages" id="chatMessages">
@@ -411,6 +471,36 @@ let sessionId='web_'+Date.now();
 let messageCount=0;
 let echoWizardStep=1;
 let echoMode='chat';
+const echoContainer=document.querySelector('.echo-container');
+const echoViewToggle=document.getElementById('echoViewToggle');
+const echoSidebarToggle=document.getElementById('echoSidebarToggle');
+let echoEnterpriseView=false;
+let echoToolsCollapsed=false;
+try{
+    echoEnterpriseView=localStorage.getItem('echo_chat_view')==='enterprise';
+}catch(error){
+    console.warn('Echo view preference could not be loaded:',error);
+}
+
+function updateEchoView(){
+    echoContainer.classList.toggle('enterprise-view',echoEnterpriseView);
+    echoContainer.classList.toggle('sidebar-collapsed',echoEnterpriseView && echoToolsCollapsed);
+    echoViewToggle.setAttribute('aria-pressed',String(echoEnterpriseView));
+    echoSidebarToggle.setAttribute('aria-expanded',String(!echoToolsCollapsed));
+    echoSidebarToggle.textContent=echoToolsCollapsed?'Show tools':'Hide tools';
+}
+echoViewToggle.addEventListener('click',()=>{
+    echoEnterpriseView=!echoEnterpriseView;
+    updateEchoView();
+    try{localStorage.setItem('echo_chat_view',echoEnterpriseView?'enterprise':'classic');}
+    catch(error){console.warn('Echo view preference could not be saved:',error);}
+});
+echoSidebarToggle.addEventListener('click',()=>{
+    echoToolsCollapsed=!echoToolsCollapsed;
+    updateEchoView();
+});
+updateEchoView();
+
 const echoPersonas=['echo','masterchief','magi'];
 let echoPersona='echo';
 async function loadEchoCommandCatalog(){
@@ -2318,11 +2408,21 @@ return div.innerHTML;
 
 }
 
-// fetch once immediately and then poll periodically to avoid stale cached JS
-
-fetchModel();
-
-setInterval(fetchModel, 5000);
+// Enterprise view reduces background polling while keeping model changes visible.
+let lastModelPoll=0;
+function pollCurrentModel(){
+    if(echoEnterpriseView && (document.hidden || Date.now()-lastModelPoll<30000))return;
+    lastModelPoll=Date.now();
+    fetchModel();
+}
+pollCurrentModel();
+setInterval(pollCurrentModel,5000);
+document.addEventListener('visibilitychange',()=>{
+    if(echoEnterpriseView && !document.hidden){
+        lastModelPoll=0;
+        pollCurrentModel();
+    }
+});
 
 updateStats();
 

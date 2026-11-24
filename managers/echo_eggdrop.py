@@ -84,11 +84,11 @@ class EchoEggdropBot:
 
     def _cmd_reindex(self, args: List[str], raw: str) -> str:
         try:
-            from managers.rag_engine import get_rag_engine
-            eng = get_rag_engine(self.root_dir)
-            t = threading.Thread(target=eng.reindex_repo, daemon=True)
+            from masterchief.ai.repo_rag import get_repo_rag
+            eng = get_repo_rag(self.root_dir)
+            t = threading.Thread(target=eng.reindex, daemon=True)
             t.start()
-            return "✦ **Repository RAG reindexing started** in background. All code, markdown, and config files are being indexed into ChromaDB."
+            return "✦ **Repository source library refresh started** in the background."
         except Exception as exc:
             return f"⚠️ Reindexing failed: {exc}"
 

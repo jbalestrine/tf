@@ -391,6 +391,7 @@ IMAGE_JOBS  = {}   # job_id   -> {'status', 'progress', 'path', 'error'}
 
 
 ENABLED_MODULES = load_enabled_modules()
+app.config['ECHO_ENABLED_MODULES'] = ENABLED_MODULES
 
 @app.context_processor
 def inject_ui_modules():
@@ -1978,6 +1979,8 @@ from blueprints import (
 )
 from renderers import render_resources_page, render_addons_modules_page, render_module_manager_page, render_addons_module_config_page, render_echo_training_page
 from blueprints import deploy_routes
+from blueprints.echo_control_routes import api_echo_integrations
+app.add_url_rule('/api/echo/integrations', view_func=api_echo_integrations, methods=['GET', 'POST'])
 app.register_blueprint(deploy_routes.deploy_bp)
 app.register_blueprint(ide.ide_bp)
 app.register_blueprint(terraform.terraform_bp)
@@ -7718,7 +7721,15 @@ app.config['CHAT_SERV_PLATFORM_COMMAND_HANDLER'] = _chatserv_platform_command
 
 
 def _echo_library_command(command, session_id):
-    return get_chat_bot()._handle_workspace_command(command, 512, 0.7, str(session_id))
+    match = re.fullmatch(r'!library\s+find\s+(.+)', command.strip(), re.IGNORECASE)
+    if not match:
+        return 'Command format: `!library find <words>`.'
+    from masterchief.ai.repo_rag import get_repo_rag
+    query = match.group(1).strip()
+    paths = get_repo_rag(app.root_path).find_paths(query)
+    if not paths:
+        return f'No indexed source files matched {query!r}.'
+    return 'Matching project files:\n' + '\n'.join(f'- `{path}`' for path in paths)
 
 
 def _chatserv_llm_handler(prompt, session_id):
@@ -8048,7 +8059,7 @@ def api_echo_reindex():
         from masterchief.ai.repo_rag import get_repo_rag
         import threading
         rag = get_repo_rag(app.root_path)
-        t = threading.Thread(target=lambda: rag.reindex(use_embeddings=True), daemon=True)
+        t = threading.Thread(target=rag.reindex, daemon=True)
         t.start()
         return jsonify({'ok': True, 'message': 'RAG repository reindexing started in background'})
     except Exception as e:

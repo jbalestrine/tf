@@ -1,5 +1,6 @@
 import json
 import uuid
+from copy import deepcopy
 from pathlib import Path
 
 from flask import Blueprint, current_app, jsonify, request
@@ -71,12 +72,9 @@ def _load_echo_integrations() -> dict:
 
 
 def _save_echo_integrations(cfg: dict):
-    try:
-        cfg_file = _echo_integrations_file()
-        cfg_file.parent.mkdir(parents=True, exist_ok=True)
-        cfg_file.write_text(json.dumps(cfg, indent=2), encoding='utf-8')
-    except Exception:
-        current_app.logger.exception('Failed to save echo integrations config')
+    cfg_file = _echo_integrations_file()
+    cfg_file.parent.mkdir(parents=True, exist_ok=True)
+    cfg_file.write_text(json.dumps(cfg, indent=2), encoding='utf-8')
 
 
 def _echo_integration_enabled(scope: str, module_name: str = None, default_for_module: bool = False) -> bool:
@@ -163,7 +161,7 @@ def api_echo_action_handlers():
 @echo_control_bp.route('/api/echo/integrations', methods=['GET', 'POST'])
 def api_echo_integrations():
     try:
-        cfg = current_app.config.get('ECHO_INTEGRATIONS') or _load_echo_integrations()
+        cfg = deepcopy(current_app.config.get('ECHO_INTEGRATIONS') or _load_echo_integrations())
         warnings = []
 
         if request.method == 'POST':
@@ -198,10 +196,10 @@ def api_echo_integrations():
                     cfg.setdefault('modules', {})
                     cfg['modules'][mod_name] = bool(body.get('enabled', True))
 
-            current_app.config['ECHO_INTEGRATIONS'] = cfg
             _save_echo_integrations(cfg)
+            current_app.config['ECHO_INTEGRATIONS'] = cfg
 
-        enabled_modules = current_app.config.get('ENABLED_MODULES') or {}
+        enabled_modules = current_app.config.get('ECHO_ENABLED_MODULES') or current_app.config.get('ENABLED_MODULES') or {}
         effective_modules = {}
         for mod_name in enabled_modules.keys():
             effective_modules[mod_name] = _echo_integration_enabled('module', module_name=mod_name, default_for_module=False)
