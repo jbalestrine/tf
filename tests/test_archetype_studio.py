@@ -48,6 +48,23 @@ def test_whiteboard_rejects_invalid_documents_and_names(tmp_path):
     assert client.put(endpoint, data="x" * (4 * 1024 * 1024 + 1), content_type="application/json").status_code == 413
 
 
+def test_whiteboard_validates_reference_image_before_persisting(tmp_path):
+    import base64
+
+    client = make_client(tmp_path)
+    endpoint = "/ext/archetype_studio/api/diagrams/Trace"
+    image = {"data": "data:image/png;base64," + base64.b64encode(b"\x89PNG\r\n\x1a\n").decode(),
+             "width": 100, "height": 80, "opacity": 35}
+    document = {"version": 1, "title": "Trace", "nodes": [], "edges": [], "referenceImage": image}
+    assert client.put(endpoint, json=document).status_code == 200
+    assert client.get(endpoint).get_json()["diagram"]["referenceImage"] == image
+
+    document["referenceImage"] = {**image, "data": "data:image/png;base64,not-base64"}
+    assert client.put(endpoint + "?overwrite=1", json=document).status_code == 400
+    document["referenceImage"] = {**image, "width": 8192, "height": 8192}
+    assert client.put(endpoint + "?overwrite=1", json=document).status_code == 400
+
+
 def test_whiteboard_routes_require_access(tmp_path):
     client = make_client(tmp_path, allow=False)
     assert client.get("/ext/archetype_studio/").status_code == 403
@@ -64,10 +81,13 @@ def test_whiteboard_is_discovered_and_loaded():
     response = app.test_client().get("/ext/archetype_studio/")
     assert response.status_code == 200
     assert b"Archetype Studio" in response.data
+    assert b"MasterChief hub-and-spoke" in response.data
+    assert b"Detailed capability map" in response.data
+    assert b"Download Visio-ready SVG" in response.data
 
 
 def configured_diagram():
-    return {"version": 1, "nodes": [
+    return {"version": 1, "purpose": "azure-resource-plan", "nodes": [
         {"id": "rg", "kind": "resource-group", "label": "RG", "iac": {"name": "rg-prod", "location": "eastus"}},
         {"id": "vnet", "kind": "network", "label": "VNet", "iac": {"name": "vnet-prod", "location": "eastus", "resource_group": "rg", "address": "10.0.0.0/16"}},
         {"id": "sub", "kind": "subnet", "label": "Subnet", "iac": {"name": "subnet-prod", "vnet": "vnet", "address": "10.0.1.0/24"}},
@@ -89,6 +109,135 @@ def test_iac_validated_export_contains_only_configured_resources(tmp_path):
         assert tf["resource"]["azurerm_subnet"]["shape_sub"]["address_prefixes"] == ["10.0.1.0/24"]
         assert tf["resource"]["azurerm_storage_account"]["shape_storage"]["public_network_access_enabled"] is False
         assert json.loads(archive.read("review-report.json"))["issues"] == []
+
+
+def application_plan_diagram():
+    return {"version": 1, "purpose": "azure-resource-plan", "nodes": [
+        {"id": "rg", "kind": "resource-group", "label": "RG",
+         "iac": {"name": "rg-plan", "location": "eastus"}},
+        {"id": "plan", "kind": "app-service-plan", "label": "Linux plan",
+         "iac": {"name": "asp-plan", "location": "eastus", "resource_group": "rg", "sku": "B1"}},
+        {"id": "app", "kind": "app-service", "label": "Web app",
+         "iac": {"name": "web-plan", "location": "eastus", "resource_group": "rg",
+                 "plan": "plan", "runtime": "PYTHON|3.12"}},
+        {"id": "law", "kind": "log-analytics", "label": "Workspace",
+         "iac": {"name": "law-plan", "location": "eastus", "resource_group": "rg",
+                 "retention_days": "30"}},
+        {"id": "insights", "kind": "application-insights", "label": "Insights",
+         "iac": {"name": "appi-plan", "location": "eastus", "resource_group": "rg",
+                 "workspace": "law"}},
+        {"id": "apim", "kind": "api-management", "label": "API Management",
+         "iac": {"name": "apim-plan", "location": "eastus", "resource_group": "rg",
+                 "sku": "Standard_1", "publisher_name": "Example Publisher",
+                 "publisher_email": "publisher@example.com"}},
+    ], "edges": []}
+
+
+def test_iac_requires_explicit_resource_plan_purpose(tmp_path):
+    client = make_client(tmp_path)
+    diagram = configured_diagram()
+    diagram["purpose"] = "architecture"
+    response = client.post("/ext/archetype_studio/api/iac/preview",
+                           json={"diagram": diagram, "mode": "validated"})
+    assert response.status_code == 400
+    assert "Select Azure resource plan" in response.get_json()["error"]
+
+
+def test_iac_rejects_malformed_target_and_mode_values(tmp_path):
+    client = make_client(tmp_path)
+    diagram = configured_diagram()
+    for payload in [
+        {"diagram": diagram, "mode": [], "target": "terraform"},
+        {"diagram": diagram, "mode": "validated", "target": {}},
+    ]:
+        assert client.post("/ext/archetype_studio/api/iac/preview", json=payload).status_code == 400
+
+
+def test_arm_export_includes_supported_app_and_monitoring_resources(tmp_path):
+    client = make_client(tmp_path)
+    payload = {"diagram": application_plan_diagram(), "mode": "validated", "target": "arm"}
+    preview = client.post("/ext/archetype_studio/api/iac/preview", json=payload).get_json()["report"]
+    assert preview["can_export"], preview["issues"]
+    resources = preview["arm_template"]["template"]["resources"]
+    assert {resource["type"] for resource in resources} == {
+        "Microsoft.Web/serverfarms", "Microsoft.Web/sites",
+        "Microsoft.OperationalInsights/workspaces", "Microsoft.Insights/components",
+        "Microsoft.ApiManagement/service",
+    }
+    app = next(resource for resource in resources if resource["type"] == "Microsoft.Web/sites")
+    assert app["properties"]["serverFarmId"] == "[resourceId('Microsoft.Web/serverfarms', 'asp-plan')]"
+    apim = next(resource for resource in resources if resource["type"] == "Microsoft.ApiManagement/service")
+    assert apim["sku"] == {"name": "Standard", "capacity": 1}
+    response = client.post("/ext/archetype_studio/api/iac/export", json=payload)
+    assert response.status_code == 200
+    with zipfile.ZipFile(io.BytesIO(response.data)) as archive:
+        assert "azuredeploy.json" in archive.namelist()
+        assert "main.tf.json" not in archive.namelist()
+        template = json.loads(archive.read("azuredeploy.json"))
+        assert template["outputs"]["plannedResourceGroupName"]["value"] == "rg-plan"
+        assert json.loads(archive.read("review-report.json"))["target"] == "arm"
+
+
+def test_app_service_location_must_match_its_plan(tmp_path):
+    diagram = application_plan_diagram()
+    next(node for node in diagram["nodes"] if node["id"] == "app")["iac"]["location"] = "westus"
+    report = make_client(tmp_path).post(
+        "/ext/archetype_studio/api/iac/preview",
+        json={"diagram": diagram, "mode": "validated"},
+    ).get_json()["report"]
+    app_issue = next(issue for issue in report["issues"] if issue["id"] == "app")
+    assert any("same region" in message for message in app_issue["messages"])
+    assert not report["can_export"]
+
+
+def test_arm_export_blocks_multiple_resource_group_scope(tmp_path):
+    diagram = configured_diagram()
+    diagram["nodes"].append({"id": "other-rg", "kind": "resource-group", "label": "Other RG",
+                             "iac": {"name": "rg-other", "location": "eastus"}})
+    report = make_client(tmp_path).post(
+        "/ext/archetype_studio/api/iac/preview",
+        json={"diagram": diagram, "mode": "validated", "target": "arm"},
+    ).get_json()["report"]
+    assert not report["can_export"]
+    assert any("exactly one" in " ".join(issue["messages"]) for issue in report["issues"])
+
+
+def test_arm_export_includes_network_and_private_endpoint_dependencies(tmp_path):
+    diagram = network_security_diagram()
+    report = make_client(tmp_path).post(
+        "/ext/archetype_studio/api/iac/preview",
+        json={"diagram": diagram, "mode": "validated", "target": "arm"},
+    ).get_json()["report"]
+    assert report["can_export"], report["issues"]
+    resources = report["arm_template"]["template"]["resources"]
+    subnet = next(resource for resource in resources
+                  if resource["type"] == "Microsoft.Network/virtualNetworks/subnets")
+    assert subnet["properties"]["networkSecurityGroup"]["id"] == (
+        "[resourceId('Microsoft.Network/networkSecurityGroups', 'nsg-prod')]"
+    )
+    endpoint = next(resource for resource in resources if resource["type"] == "Microsoft.Network/privateEndpoints")
+    assert endpoint["properties"]["privateLinkServiceConnections"][0]["properties"]["groupIds"] == ["blob"]
+    assert any(resource["type"] == "Microsoft.Network/privateEndpoints/privateDnsZoneGroups"
+               for resource in resources)
+
+
+def test_architecture_shapes_are_ignored_by_iac_translation(tmp_path):
+    diagram = configured_diagram()
+    diagram["nodes"].extend([
+        {"id": "component", "kind": "component", "label": "Pipeline Studio"},
+        {"id": "data", "kind": "data-store", "label": "Pipeline run history"},
+        {"id": "integration", "kind": "integration", "label": "GitHub"},
+        {"id": "workflow", "kind": "workflow", "label": "Build and validate"},
+    ])
+
+    report = make_client(tmp_path).post(
+        "/ext/archetype_studio/api/iac/preview",
+        json={"diagram": diagram, "mode": "validated"},
+    ).get_json()["report"]
+
+    assert report["can_export"]
+    assert len(report["resources"]) == 5
+    assert report["issues"] == []
 
 
 def test_iac_draft_reports_omissions_and_validated_blocks(tmp_path):

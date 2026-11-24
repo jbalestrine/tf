@@ -623,53 +623,10 @@ except Exception:
 
     app.logger.exception('Failed to set forced default model')
 
-# If user explicitly requests an immediate forced GGUF load, do it now.
-
-# This bypasses the test-time guard and will load the model into memory.
-
-try:
-
-    if os.environ.get('ECHO_FORCE_LOAD') == '1':
-
-        # determine model path: prefer explicit env, then persisted config
-
-        model_path = os.environ.get('ECHO_FORCE_MODEL')
-
-        if not model_path:
-
-            cfg = Path(__file__).parent / 'data' / 'echo_model.json'
-
-            if cfg.exists():
-
-                try:
-
-                    model_path = json.loads(cfg.read_text(encoding='utf-8')).get('model')
-
-                except Exception:
-
-                    model_path = None
-
-        if model_path:
-
-            try:
-
-                from echo.runtime import model_runtime
-
-                model_runtime.load_model(model_path, force=True)
-
-                app.logger.info(f'Force-loaded GGUF model at startup: {model_path}')
-
-            except Exception:
-
-                app.logger.exception('Failed to force-load GGUF model')
-
-        else:
-
-            app.logger.warning('ECHO_FORCE_LOAD=1 but no model path found')
-
-except Exception:
-
-    app.logger.exception('Force model load check failed')
+if os.environ.get('ECHO_FORCE_LOAD') == '1':
+    app.logger.info(
+        'ECHO_FORCE_LOAD uses the persistent Echo worker; startup warmup is scheduled when the server starts.'
+    )
 
 # Sessions index file (persistent metadata for chat sessions)
 
@@ -702,12 +659,7 @@ def get_default_model_path():
 
 def init_chat():
 
-    """Initialize the Echo chat bot and (optionally) load the GGUF at runtime.
-
-
-    Loading the heavy GGUF model is performed here so pytest collection
-
-    and import-time operations never import native bindings.
+    """Initialize legacy Echo state without loading a second in-process GGUF.
 
     """
 
@@ -716,8 +668,6 @@ def init_chat():
     try:
 
         from echo.chat_bot import get_chat_bot
-
-        from echo.runtime import model_runtime
 
         from echo.conversation_storage import get_storage as _get_storage
 
@@ -747,17 +697,7 @@ def init_chat():
 
                 pass
 
-            # perform explicit runtime load of the model
-
-            try:
-
-                model_runtime.load_model(model_path)
-
-                app.logger.info(f'Runtime model loaded: {model_path}')
-
-            except Exception:
-
-                app.logger.exception('Failed to runtime-load model')
+            app.logger.info('Configured legacy Echo to use the shared persistent model worker: %s', model_path)
 
     except Exception:
 
@@ -7232,7 +7172,8 @@ def _ach_handle_echo_image(params, message, um_low, storage, session_id, upsert_
         'This is what I look like right now \U0001f49c',
         "Here's a picture of me \U0001f319",
     ])
-    prompt = ('Echo Starlite, a beautiful angel with large soft purple wings, '
+    prompt = ('An illustration of Echo Starlite, the AI assistant persona (Echo, she/her), '
+              'a beautiful angel with large soft purple wings, '
               'gentle face, soft smile, silver hair, glowing violet eyes, '
               'golden halo, crescent moon symbol, ethereal purple and blue glow, '
               'floating in a night sky with stars, digital art, fantasy illustration')
@@ -7975,746 +7916,167 @@ def api_echo_remote_twilio():
     return twiml, 200, {'Content-Type': 'application/xml; charset=utf-8'}
 
 
-@app.route('/api/echo/chat',methods=['POST'])
-
+@app.route('/api/echo/chat', methods=['POST'])
 def api_echo_chat():
-
     try:
+        data = request.get_json(silent=True) or {}
+        message = data.get('message', '')
+        session_id = data.get('session_id', 'default')
+        mode = data.get('mode', 'chat')
+        persona = data.get('persona', 'echo')
+        if not isinstance(mode, str) or mode not in {'chat', 'agent'}:
+            return jsonify({'ok': False, 'error': 'Mode must be chat or agent.'}), 400
+        if not isinstance(persona, str) or persona not in {'echo', 'masterchief', 'magi'}:
+            return jsonify({'ok': False, 'error': 'Persona must be echo, masterchief, or magi.'}), 400
+        user = _echo_chat_user_id(data)
+        approval_user_id = str(current_user.get_id()) if _echo_operator_account_authorized() else None
 
-        data = request.get_json() or {}
-
-        message = data.get('message','')
-
-        session_id = data.get('session_id','default')
-
-        temperature = float(data.get('temperature', 0.7))
-
-        max_tokens = int(data.get('max_tokens', 1024))
+        if data.get('tool_results') and not message:
+            from masterchief.ai.engine import get_ai_engine
+            result = get_ai_engine(app.root_path).continue_with_tool_results(
+                session_id=str(session_id),
+                user_id=user,
+                results=data['tool_results'],
+                mode=mode,
+                approval_user_id=approval_user_id,
+                persona=persona,
+            )
+            return jsonify(result)
 
         if not message:
-
-            return jsonify({'error':'Message is required'}), 400
-
-        message_text = str(message).strip()
-        if message_text.casefold().startswith('!team'):
-            if not _echo_operator_request_is_same_origin() or not _echo_operator_is_active():
-                return jsonify({'error': 'Model-team commands require same-origin Echo chat and authenticated RBAC admin operator mode.'}), 403
-            parts = message_text.split(maxsplit=2)
-            if len(parts) == 3 and parts[1].casefold() == 'approve':
-                from addons.echo_model_team.addon import approve_candidate
-                if approve_candidate(parts[2]):
-                    response_text = f"Candidate {parts[2]} approved for offline fine-tuning."
-                else:
-                    response_text = "Candidate was not found or has already been approved."
-                return jsonify({
-                    'response': response_text,
-                    'session_id': session_id,
-                    'timestamp': time.time(),
-                    'message_id': f"bot_{int(time.time()*1000)}",
-                })
-            if len(parts) < 2 or parts[1].casefold() == 'approve':
-                return jsonify({'error': 'Usage: !team <prompt> or !team approve <candidate-id>'}), 400
-            prompt = message_text[len(parts[0]):].strip()
-            try:
-                from addons.echo_model_team.addon import run_team_chat
-                team_result = run_team_chat(prompt)
-            except Exception as exc:
-                app.logger.exception('Echo local model-team turn failed')
-                return jsonify({'error': f'Model-team request failed: {exc}'}), 503
-            return jsonify({
-                'response': (
-                    f"{team_result['response']}\n\n"
-                    f"Review candidate: `{team_result['candidate_id']}`. "
-                    f"Approve it for offline training with `!team approve {team_result['candidate_id']}`."
-                ),
-                'candidate_id': team_result['candidate_id'],
-                'models': team_result['models'],
-                'session_id': session_id,
-                'timestamp': time.time(),
-                'message_id': f"bot_{int(time.time()*1000)}",
-            })
-
-        if str(message).strip().startswith('!'):
-            operator_response = _echo_operator_command(str(message))
-            if operator_response is not None:
-                return jsonify({
-                    'response': operator_response,
-                    'session_id': session_id,
-                    'timestamp': time.time(),
-                    'message_id': f"bot_{int(time.time()*1000)}",
-                })
-
-        session_id = str(session_id or 'default').strip()[:128] or 'default'
-        change_command = message_text.casefold()
-        if change_command in {'!confirmed', '!cancelchange'}:
-            if not _echo_operator_request_is_same_origin() or not _echo_operator_account_authorized():
-                return jsonify({
-                    'error': 'App changes require the authenticated RBAC admin account from the same-origin Echo Chat page.'
-                }), 403
-            user_id = str(current_user.get_id())
-            try:
-                if change_command == '!cancelchange':
-                    response_text = _echo_cancel_pending_change(session_id, user_id)
-                else:
-                    response_text = _echo_apply_pending_change(session_id, user_id)
-                return jsonify({
-                    'response': response_text,
-                    'session_id': session_id,
-                    'timestamp': time.time(),
-                    'message_id': f"bot_{int(time.time()*1000)}",
-                })
-            except _EchoApprovalAuditError:
-                return jsonify({'error': 'The app change was not applied because its approval could not be audited.'}), 500
-            except Exception as exc:
-                from managers.echo_change_approvals import EchoChangeError
-                if isinstance(exc, EchoChangeError):
-                    return jsonify({'error': str(exc)}), 409
-                app.logger.exception('Echo app-change approval operation failed')
-                return jsonify({'error': 'Echo could not complete the app-change approval operation.'}), 500
-
-        bot = get_chat_bot()
-        if bot.should_handle_app_change_message(message_text, session_id):
-            if not _echo_operator_request_is_same_origin() or not _echo_operator_account_authorized():
-                return jsonify({
-                    'error': 'App-change orders require the authenticated RBAC admin account from the same-origin Echo Chat page.'
-                }), 403
-            try:
-                response = bot.chat(
-                    message_text,
-                    session_id=session_id,
-                    temperature=temperature,
-                    max_tokens=max_tokens,
-                    workspace_user_id=str(current_user.get_id()),
-                    change_manager=_echo_change_approval_manager(),
-                )
-                return jsonify(response)
-            except Exception:
-                app.logger.exception('Echo app-change request failed')
-                return jsonify({'error': 'Echo could not process the app-change request. No changes were applied.'}), 500
-
-        if bot.should_handle_script_message(message_text, session_id):
-            if not _echo_operator_request_is_same_origin():
-                return jsonify({'error': 'Local project script references are available only from the MasterChief Echo Chat page.'}), 403
-            try:
-                response = bot.chat(message_text, session_id=session_id, temperature=temperature, max_tokens=max_tokens)
-                return jsonify(response)
-            except Exception:
-                app.logger.exception('Echo local script request failed')
-                return jsonify({'error': 'Echo could not process the local script request.'}), 500
-
-        storage = get_storage()
-
-        try:
-
-            meta = storage.get_session_meta(session_id) or {}
-
-        except Exception:
-
-            meta = {}
-
-
-        # Ensure a persona is applied for this session if none exists
-
-        try:
-
-            def _ensure_session_personality(sid: str):
-
-                """
-
-                Only auto-apply persona files when explicitly enabled via the
-
-                `ECHO_AUTO_APPLY_PERSONA` environment variable. This prevents
-
-                accidental persona injection that can override LLM behavior.
-
-                """
-
-                # Auto-apply is opt-in to avoid unexpected canned responses
-
-                if os.environ.get('ECHO_AUTO_APPLY_PERSONA') != '1':
-
-                    return
-
-                try:
-
-                    smeta = storage.get_session_meta(sid) or {}
-
-                    if smeta.get('personality'):
-
-                        return
-
-                    # Look for persona files under echo/data/personality
-
-                    pdir = Path(__file__).resolve().parent / 'echo' / 'data' / 'personality'
-
-                    if not pdir.exists():
-
-                        pdir = Path(__file__).resolve().parent / 'data' / 'personality'
-
-                    if pdir.exists():
-
-                        for p in sorted(pdir.glob('*.txt')):
-
-                            try:
-
-                                text = p.read_text(encoding='utf-8')
-
-                                pname = p.name
-
-                                smeta['personality'] = {'id': pname, 'enabled': True, 'name': pname, 'text': text}
-
-                                storage.set_session_meta(sid, smeta)
-
-                                try:
-
-                                    storage.store_message(user='system', message=f'Persona {pname} auto-applied to session', echo_response='', channel=sid)
-
-                                except Exception:
-
-                                    pass
-
-                                break
-
-                            except Exception:
-
-                                # skip files that can't be read
-
-                                continue
-
-                except Exception:
-
-                    app.logger.exception('Failed to ensure session personality')
-
-            _ensure_session_personality(session_id)
-
-            # refresh meta after potential change
-
-            try:
-
-                meta = storage.get_session_meta(session_id) or {}
-
-            except Exception:
-
-                meta = {}
-
-        except Exception:
-
-            app.logger.exception('Auto-apply persona step failed')
-
-
-        um_low = message.lower()
-
-        # ---- Unified action registry (echo_image, youtube_play, … ) ----
-        _action_resp = _echo_action_registry.dispatch(
-            message, um_low, storage, session_id, _upsert_session_meta)
-        if _action_resp is not None:
-            return _action_resp
-        # ---- End action registry dispatch ----
-
-
-        # New topic
-
-        if any(p in um_low for p in ['i want ', 'i need ', 'can you help', 'help me', "let's", 'let us', 'task:', 'project:']):
-
-            topic = message.strip()[:200]
-
-            topic_state = {'topic': topic, 'stage': 'exploration', 'key_points':[message.strip()], 'turns': 1, 'last_alignment': time.time()}
-
-            try:
-
-                meta['topic_state'] = topic_state
-
-                storage.set_session_meta(session_id, meta)
-
-            except Exception:
-
-                pass
-
-            storage.store_message(user='web_user', message=message, echo_response=f"Got it — I'll explore that: {topic}. Can you provide any important details or constraints?", channel=session_id)
-
-            _upsert_session_meta(session_id, title=topic)
-
-            return jsonify({'response': f"Got it — I'll explore that: {topic}. Can you provide any important details or constraints?", 'session_id': session_id, 'timestamp': time.time(), 'message_id': f"bot_{int(time.time()*1000)}"})
-
-
-        # Refinement
-
-        if any(p in um_low for p in ['also', 'add', 'update', 'refine', 'change', 'instead', 'correction', 'fix', 'detail', 'more']):
-
-            topic_state = meta.get('topic_state') or {}
-
-            if topic_state and topic_state.get('stage') in ('exploration','refinement'):
-
-                kp = topic_state.get('key_points', [])
-
-                kp.append(message.strip())
-
-                topic_state['key_points'] = kp
-
-                topic_state['stage'] = 'refinement'
-
-                topic_state['turns'] = topic_state.get('turns',0) + 1
-
-                try:
-
-                    meta['topic_state'] = topic_state
-
-                    storage.set_session_meta(session_id, meta)
-
-                except Exception:
-
-                    pass
-
-                storage.store_message(user='web_user', message=message, echo_response="Thanks — I've updated the plan with that detail. Anything else to refine?", channel=session_id)
-
-                _upsert_session_meta(session_id)
-
-                return jsonify({'response': "Thanks — I've updated the plan with that detail. Anything else to refine?", 'session_id': session_id, 'timestamp': time.time(), 'message_id': f"bot_{int(time.time()*1000)}"})
-
-
-        # Validation
-
-        if any(p in um_low for p in ['is this okay', 'does this work', 'is this correct', 'confirm', 'validate', 'looks good', 'agree', 'ok to proceed']):
-
-            topic_state = meta.get('topic_state') or {}
-
-            if topic_state and topic_state.get('key_points'):
-
-                summary = ' ; '.join([kp if isinstance(kp,str) else str(kp) for kp in topic_state.get('key_points', [])])
-
-                topic_state['stage'] = 'validation'
-
-                topic_state['last_alignment'] = time.time()
-
-                try:
-
-                    meta['topic_state'] = topic_state
-
-                    storage.set_session_meta(session_id, meta)
-
-                except Exception:
-
-                    pass
-
-                resp_text = f"Here's what I have so far: {summary}. Shall I proceed or would you like to refine further?"
-
-                storage.store_message(user='web_user', message=message, echo_response=resp_text, channel=session_id)
-
-                _upsert_session_meta(session_id)
-
-                return jsonify({'response': resp_text, 'session_id': session_id, 'timestamp': time.time(), 'message_id': f"bot_{int(time.time()*1000)}"})
-
-
-        # Completion
-
-        if any(p in um_low for p in ["done","finished","complete","that's all",'thats all',"that's it","that's it, thanks",'thank you','thanks']):
-
-            topic_state = meta.get('topic_state') or {}
-
-            if topic_state and topic_state.get('key_points'):
-
-                summary = ' ; '.join([kp if isinstance(kp,str) else str(kp) for kp in topic_state.get('key_points', [])])
-
-                topic_state['stage'] = 'complete'
-
-                topic_state['completed_at'] = time.time()
-
-                try:
-
-                    meta['topic_state'] = topic_state
-
-                    storage.set_session_meta(session_id, meta)
-
-                except Exception:
-
-                    pass
-
-                resp_text = f"Done — summary: {summary}. If you'd like to start something new, tell me and we'll begin a new topic."
-
-                storage.store_message(user='web_user', message=message, echo_response=resp_text, channel=session_id)
-
-                _upsert_session_meta(session_id)
-
-                return jsonify({'response': resp_text, 'session_id': session_id, 'timestamp': time.time(), 'message_id': f"bot_{int(time.time()*1000)}"})
-
-
-        # Fallback to bot
-
-        bot = get_chat_bot()
-
-        # Persona injection is handled in chat_bot.py
-
-        message_for_bot = message
-
-        response = bot.chat(message_for_bot, session_id=session_id, temperature=temperature, max_tokens=max_tokens)
-
-        # Sanitize obviously-garbled responses (long repeated characters, repeated "A: A: A:" patterns, etc.)
-
-        def _is_garbled_text(t: str) -> bool:
-
-            # Return True if text looks like garbage; include reasons for logging.
-
-            if not t or not isinstance(t, str):
-
-                return False
-
-            # ignore short replies
-
-            if len(t) < 20:
-
-                return False
-
-            # don't sanitize code blocks or JSON-like outputs
-
-            if '```' in t or t.strip().startswith('{') or t.strip().startswith('['):
-
-                return False
-
-            # remove whitespace for some checks
-
-            no_ws = ''.join(t.split())
-
-            if not no_ws:
-
-                return False
-
-            reasons = []
-
-            ctr = Counter(ch for ch in no_ws)
-
-            most_char, most_count = ctr.most_common(1)[0]
-
-            # very high concentration on a single non-alphanumeric char
-
-            if most_count / max(1, len(no_ws)) > 0.75 and most_count > 30:
-
-                if not most_char.isalnum():
-
-                    reasons.append('high_non_alnum_concentration')
-
-            # very long single-char runs (likely repeated garbage)
-
-            max_run = 1
-
-            cur = 1
-
-            for i in range(1, len(no_ws)):
-
-                if no_ws[i] == no_ws[i-1]:
-
-                    cur += 1
-
-                    if cur > max_run:
-
-                        max_run = cur
-
-                else:
-
-                    cur = 1
-
-            if max_run >= 40:
-
-                reasons.append('long_run')
-
-            # repeated labelled pattern like "A: A: A: A:" many times
-
-            if re.search(r'(?:[A-Za-z]:\s*){10,}', t):
-
-                reasons.append('repeated_label_pattern')
-
-            # if we detected at least two independent signals, mark garbled
-
-            if len(reasons) >= 2:
-
-                # store reasons on function object for logging
-
-                _is_garbled_text._last_reasons = reasons
-
-                return True
-
-            # otherwise not garbled
-
-            return False
-
-
-        # apply sanitizer and preserve original for debugging when possible
-
-        try:
-
-            orig_text = response.get('response') if isinstance(response, dict) else str(response)
-
-            if _is_garbled_text(orig_text):
-
-                reasons = getattr(_is_garbled_text, '_last_reasons', None)
-
-                app.logger.warning('Sanitized garbled response for session %s, reasons=%s', session_id, reasons)
-
-                # persist a debug record to disk for later analysis
-
-                try:
-
-                    dbg_dir = os.path.join(os.getcwd(), 'data')
-
-                    os.makedirs(dbg_dir, exist_ok=True)
-
-                    logfile = os.path.join(dbg_dir, 'echo_sanitizer_logs.jsonl')
-
-                    entry = {'ts': time.time(), 'session_id': session_id, 'reasons': reasons, 'original': orig_text}
-
-                    try:
-
-                        with open(logfile, 'a', encoding='utf-8') as fh:
-
-                            fh.write(json.dumps(entry, ensure_ascii=False) + '\n')
-
-                    except Exception:
-
-                        app.logger.exception('Failed to write sanitizer log')
-
-                except Exception:
-
-                    pass
-
-                fallback = "I'm sorry — I couldn't generate a proper reply. Could you rephrase?"
-
-                if isinstance(response, dict):
-
-                    response['_original_response'] = orig_text
-
-                    response['response'] = fallback
-
-                else:
-
-                    response = {'response': fallback, '_original_response': orig_text}
-
-        except Exception:
-
-            # never let sanitizer crash the endpoint
-
-            app.logger.exception('Response sanitizer failed')
-
-        # if client requested debug, include LLM debug output if available
-
-        try:
-
-            if data.get('debug'):
-
-                debug_info = getattr(bot, '_last_llm_debug', None)
-
-                if isinstance(response, dict):
-
-                    response['_llm_debug'] = debug_info
-
-                else:
-
-                    response = {'response': str(response), '_llm_debug': debug_info}
-
-        except Exception:
-
-            pass
-
-        # --- New: support saving long responses to a txt file and auto-continue when truncated ---
-
-        # full_text holds the authoritative reply text we persist and/or save
-
-        full_text = response.get('response') if isinstance(response, dict) else str(response)
-
-        # Request flags: save_to_file (bool) and auto_continue (bool). If auto_continue is omitted, fall back to app config.
-
-        save_to_file = _parse_bool_val(data.get('save_to_file'), default=False)
-
-        auto_continue = _parse_bool_val(data.get('auto_continue'), default=bool(app.config.get('ECHO_AUTO_CONTINUE', False)))
-
-
-        def _looks_truncated(t: str) -> bool:
-
-            if not t or len(t) < 200:
-
-                return False
-
-            ts = t.rstrip()
-
-            if ts.endswith('...'):
-
-                return True
-
-            # if it doesn't end in typical sentence terminator, assume it may be cut off
-
-            if ts[-1] not in '.?!':
-
-                return True
-
-            return False
-
-
-            # If requested (or configured) attempt to auto-continue when the reply looks cut off,
-
-            # but guard against off-topic or rambling continuations by checking similarity
-
-            # between the continuation and the user's original message.
-
-            if auto_continue:
-
-                max_retries = int(app.config.get('ECHO_CONTINUE_MAX_RETRIES', 1))
-
-                min_sim = float(app.config.get('ECHO_CONTINUE_MIN_SIMILARITY', 0.12))
-
-                retries = 0
-
-                def _should_accept_continuation(prev_text: str, cont_text: str, user_msg: str) -> bool:
-
-                    try:
-
-                        if not cont_text or not isinstance(cont_text, str):
-
-                            return False
-
-                        # very short continuations are not useful
-
-                        if len(cont_text.strip()) < 30:
-
-                            return False
-
-                        # similarity between user message and continuation (simple heuristic)
-
-                        sim = difflib.SequenceMatcher(None, (user_msg or '').lower(), cont_text.lower()).ratio()
-
-                        # token overlap on longer words
-
-                        import re
-
-                        user_words = set(w for w in re.findall(r"\w{4,}", (user_msg or '').lower()))
-
-                        cont_words = set(w for w in re.findall(r"\w{4,}", cont_text.lower()))
-
-                        overlap = 0.0
-
-                        if user_words:
-
-                            overlap = len(user_words & cont_words) / max(1, len(user_words))
-
-                        # reject if continuation appears extremely similar to previous text (repeat) or clearly off-topic
-
-                        if cont_text.strip() in (prev_text or ''):
-
-                            return False
-
-                        # accept only when similarity or overlap meets thresholds
-
-                        if sim >= min_sim or overlap >= 0.05:
-
-                            return True
-
-                        return False
-
-                    except Exception:
-
-                        return False
-
-
-                while retries < max_retries and _looks_truncated(full_text):
-
-                    try:
-
-                        cont_prompt = app.config.get('ECHO_CONTINUE_PROMPT', 'Please continue the previous response.')
-
-                        cont_resp = bot.chat(cont_prompt, session_id=session_id)
-
-                        cont_text = cont_resp.get('response') if isinstance(cont_resp, dict) else str(cont_resp)
-
-                        if not cont_text:
-
-                            break
-
-                        # decide whether to accept this continuation
-
-                        if not _should_accept_continuation(full_text, cont_text, message):
-
-                            # mark on the response that continuation was halted due to divergence
-
-                            if isinstance(response, dict):
-
-                                response['continued_halted_due_to_divergence'] = True
-
-                            else:
-
-                                response = {'response': full_text, 'continued_halted_due_to_divergence': True}
-
-                            break
-
-                        # append accepted continuation
-
-                        full_text = full_text + "\n" + cont_text
-
-                        if isinstance(response, dict):
-
-                            response['response'] = full_text
-
-                            response['continued_count'] = response.get('continued_count', 0) + 1
-
-                        else:
-
-                            response = {'response': full_text, 'continued_count': 1}
-
-                    except Exception:
-
-                        app.logger.exception('Auto-continue failed')
-
-                        break
-
-                    retries += 1
-
-
-        # Optionally save the full response to a file so very long replies are available un-truncated
-
-        if save_to_file:
-
-            try:
-
-                outdir = Path(__file__).parent / 'data' / 'echo_chat_outputs'
-
-                outdir.mkdir(parents=True, exist_ok=True)
-
-                fname = f"{session_id}_{int(time.time()*1000)}_{uuid.uuid4().hex}.txt"
-
-                fpath = outdir / fname
-
-                fpath.write_text(full_text, encoding='utf-8')
-
-                rel = str(fpath.relative_to(Path(__file__).parent))
-
-                if isinstance(response, dict):
-
-                    response['saved_to'] = rel
-
-                else:
-
-                    response = {'response': full_text, 'saved_to': rel}
-
-            except Exception:
-
-                app.logger.exception('Failed to save echo response to file')
-
-
-        # persist session metadata so it appears in chat history list
-
-        try:
-
-            _upsert_session_meta(session_id)
-
-        except Exception:
-
-            pass
-
-        storage = get_storage()
-
-        storage.store_message(user='web_user', message=message, echo_response=full_text, channel=session_id)
-
-        return jsonify(response)
-
+            return jsonify({'ok': False, 'error': 'Message is required', 'response': 'Please type a message.'}), 400
+
+        from managers.echo_eggdrop import EchoEggdropBot
+        bot = EchoEggdropBot(app.root_path)
+        result = bot.execute(
+            message,
+            user=user,
+            session_id=session_id,
+            page_summary=data.get('page_summary'),
+            mode=mode,
+            approval_user_id=approval_user_id,
+            persona=persona,
+        )
+        if data.get('debug'):
+            result['_path'] = result.get('source', 'command_bind')
+            result['_session_has_topic'] = bool(session_id)
+        return jsonify(result)
     except Exception as e:
+        app.logger.exception('Echo chat processing failed')
+        return jsonify({'ok': False, 'error': str(e), 'response': f'Echo encountered an issue: {e}'}), 500
 
-        return jsonify({'error':str(e)}),500
+
+def _echo_chat_user_id(payload=None):
+    if getattr(current_user, 'is_authenticated', False):
+        return str(
+            getattr(current_user, 'username', None)
+            or current_user.get_id()
+            or 'web_user'
+        )[:128]
+
+    supplied = payload.get('user_id') if isinstance(payload, dict) else None
+    if supplied == 'local_profile':
+        return supplied
+    if (
+        isinstance(supplied, str)
+        and supplied.startswith('local:')
+        and len(supplied) == 38
+        and all(character in '0123456789abcdefABCDEF' for character in supplied[6:])
+    ):
+        return supplied
+    return 'local_profile'
+
+
+@app.route('/api/echo/ai_bridge.js')
+def api_echo_ai_bridge():
+    """Serve the packaged browser bridge from the active Flask application."""
+    bridge_path = Path(app.root_path) / 'masterchief' / 'static' / 'ai_bridge.js'
+    return send_file(bridge_path, mimetype='application/javascript')
+
+
+@app.route('/api/echo/reindex', methods=['POST', 'GET'])
+def api_echo_reindex():
+    """Trigger on-demand RAG re-indexing of repository files."""
+    try:
+        from masterchief.ai.repo_rag import get_repo_rag
+        import threading
+        rag = get_repo_rag(app.root_path)
+        t = threading.Thread(target=lambda: rag.reindex(use_embeddings=True), daemon=True)
+        t.start()
+        return jsonify({'ok': True, 'message': 'RAG repository reindexing started in background'})
+    except Exception as e:
+        return jsonify({'ok': False, 'error': str(e)}), 500
+
+
+@app.route('/api/echo/memories', methods=['GET', 'DELETE'])
+def api_echo_memories():
+    """List or clear persistent memories and learned rules."""
+    try:
+        from masterchief.ai.memory import get_memory
+        mm = get_memory(app.root_path)
+        user = _echo_chat_user_id({'user_id': request.args.get('user_id')})
+        if request.method == 'DELETE':
+            deleted = mm.clear_memories(user)
+            return jsonify({'ok': True, 'cleared': deleted})
+        mems = mm.list_memories(user_id=user, limit=50)
+        return jsonify({'ok': True, 'memories': mems, 'count': len(mems)})
+    except Exception as e:
+        return jsonify({'ok': False, 'error': str(e)}), 500
+
+
+@app.route('/api/echo/reflections', methods=['GET'])
+def api_echo_reflections():
+    try:
+        from masterchief.ai.memory import get_memory
+        rows = get_memory(app.root_path).recent_reflections(limit=5)
+        return jsonify({'ok': True, 'reflections': rows})
+    except Exception as e:
+        app.logger.exception('Echo reflection lookup failed')
+        return jsonify({'ok': False, 'error': str(e)}), 500
+
+
+@app.route('/api/echo/feedback', methods=['POST'])
+def api_echo_feedback():
+    try:
+        data = request.get_json(silent=True) or {}
+        user_text = str(data.get('user_message', '')).strip()
+        assistant_text = str(data.get('assistant_response', '')).strip()
+        approved_diff = str(data.get('approved_diff', '')).strip()
+        if approved_diff and not assistant_text:
+            assistant_text = approved_diff
+        if not user_text or not assistant_text:
+            return jsonify({'ok': False, 'error': 'Both conversation messages are required.'}), 400
+        rating = data.get('rating')
+        rating = int(rating) if rating is not None else None
+        approved = bool(data.get('approved', False))
+        correction = str(data.get('correction', '')).strip() or None
+        from masterchief.ai.trainer import TrainingDataset
+        dataset = TrainingDataset(Path(app.root_path) / 'data' / 'training_dataset.jsonl')
+        saved = dataset.append(
+            user_text,
+            assistant_text,
+            approved=approved,
+            rating=rating,
+            correction=correction,
+            metadata={'kind': 'approved_code_diff' if approved_diff else 'approved_feedback'},
+        )
+        return jsonify({'ok': True, 'saved': saved}), (200 if saved else 400)
+    except (TypeError, ValueError) as e:
+        return jsonify({'ok': False, 'error': str(e)}), 400
+    except Exception as e:
+        app.logger.exception('Echo feedback recording failed')
+        return jsonify({'ok': False, 'error': str(e)}), 500
+
+
+@app.route('/api/echo/app-context', methods=['GET'])
+def api_echo_app_context():
+    """Inspect multi-page interaction schema and current application state."""
+    try:
+        from managers.app_tools import get_app_bridge
+        bridge = get_app_bridge(app.root_path)
+        return jsonify({'ok': True, 'app_context': bridge.get_current_page_state(), 'tools': bridge.get_tool_definitions()})
+    except Exception as e:
+        return jsonify({'ok': False, 'error': str(e)}), 500
 
 
 @app.route('/api/echo/outputs')
@@ -9042,6 +8404,14 @@ def api_echo_train():
         bot=get_chat_bot()
 
         success=bot.train(user_message,bot_response,quality)
+        if success and quality_str in ('excellent', 'good'):
+            from masterchief.ai.trainer import TrainingDataset
+            TrainingDataset(Path(app.root_path) / 'data' / 'training_dataset.jsonl').append(
+                user_message,
+                bot_response,
+                rating=5 if quality_str == 'excellent' else 4,
+                metadata={'kind': 'rated_conversation'},
+            )
 
         return jsonify({'success':success})
 
@@ -9075,11 +8445,18 @@ def api_echo_history():
 
         limit=int(request.args.get('limit',50))
 
-        storage=get_storage()
-
-        # Retrieve persisted conversation history for the session
-
-        history = storage.get_conversation_history(user='web_user', limit=limit, channel=session_id)
+        from masterchief.ai.memory import get_memory
+        user = _echo_chat_user_id({'user_id': request.args.get('user_id')})
+        turns = get_memory(app.root_path).recent_turns(user, session_id, limit=min(max(limit, 1), 200))
+        history = [
+            {
+                'role': turn['role'],
+                'user': 'web_user' if turn['role'] == 'user' else 'echo',
+                'message': turn['content'],
+            }
+            for turn in turns
+            if turn['role'] in {'user', 'assistant'}
+        ]
 
         return jsonify({'history':history})
 
@@ -9955,6 +9332,12 @@ def api_echo_approval_decision(session_id, action):
 
     user_id = str(current_user.get_id())
     try:
+        payload = request.get_json(silent=True)
+        requested_proposal_id = payload.get('proposal_id') if isinstance(payload, dict) else None
+        if requested_proposal_id:
+            pending = _echo_change_approval_manager().get_pending(session_id, user_id)
+            if not pending or pending['proposal_id'] != str(requested_proposal_id):
+                return jsonify({'ok': False, 'error': 'This proposal is no longer pending for this chat.'}), 409
         if action == 'confirm':
             message = _echo_apply_pending_change(session_id, user_id)
         else:
@@ -10455,8 +9838,6 @@ def _select_echo_model_path(model):
         bot = get_chat_bot()
         if not bot.set_local_model(str(p)):
             return {'ok': False, 'error': 'Echo rejected the selected local model path.'}, 500
-        from echo.runtime import model_runtime
-        model_runtime.unload_model()
         cfg = base / 'data' / 'echo_model.json'
         cfg.parent.mkdir(parents=True, exist_ok=True)
         relative_model = p.relative_to(base).as_posix()
@@ -13071,6 +12452,13 @@ if __name__=='__main__':
     except Exception:
 
         app.logger.exception('Startup chat initialization failed')
+
+    try:
+        from masterchief.ai.engine import start_echo_ai_worker_warmup
+
+        start_echo_ai_worker_warmup(app.root_path)
+    except Exception:
+        app.logger.exception('Failed to schedule persistent Echo AI worker warmup')
 
     # Auto-load addon modules registered for startup
     try:

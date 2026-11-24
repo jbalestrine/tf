@@ -11,7 +11,9 @@ A trainable conversational AI chatbot named Echo that learns from interactions.
 - **Conversation History**: Track and recall conversations
 - **Pattern Learning**: Automatically improves responses based on training data
 - **DevOps Focus**: Built-in knowledge of DevOps concepts and tools
+- **Assistant Personas**: Echo Starlite by default, with MasterChief and Magi selectable in `/echo-chat`
 - **Project Code Library**: Local project scripts can be searched and used as private examples for script drafting
+- **Chat and Agent modes**: Chat / Brainstorm is read-only; Agent / Site-Builder enables page actions and stages file changes for approval
 - **Echo ChatServ**: Persistent NickServ-style accounts, user-created rooms, owner/OP moderation, room roles, additional persona bots, and safe page transfers
 
 ## Project Code Library Commands
@@ -22,12 +24,14 @@ In Echo chat:
 - `!commands` — show the full chat/operator command list.
 - `!library find <words>` — find indexed project script paths, including `data/scripts`.
 - `!write [python|powershell|bash|terraform] <task>` — draft a script using up to three matching local examples.
+- In `/echo-chat`, select **Agent / Site-Builder** to request a file proposal. The response includes a preview and **Approve and save** / **Reject proposal** controls; no file is written before approval.
+- In `/echo-chat`, **Chat / Brainstorm** is the default. It can read repository/site context and inspect the page, but cannot write files, navigate, or interact with page controls.
 - `!OP` or `!masterchief` — request 15-minute operator mode in this browser session. Requires a signed-in RBAC user whose role is `admin` and whose permission list includes `*`.
 - `!team <prompt>` — have configured local Ollama models answer in sequence, with each model seeing earlier replies. Requires authenticated RBAC admin operator mode.
 - `!team approve <candidate-id>` — approve a model-team response for optional offline LoRA adapter training. This does not start training.
 - `!status` — show the signed-in account and operator-mode state.
 - `!deop` — turn operator mode off.
-- `!run <project-relative-script>` — explicitly run a `.py`, `.ps1`, `.sh`, or `.bash` script after operator mode is enabled.
+- Scripts are not executed from `/echo-chat`. Review and run them separately using the appropriate MasterChief tool.
 - `!deploy` or `!github_deploy` — push already committed changes to the repository's configured Git upstream. This does not create a commit or deploy a public website.
 
 Remote SMS commands are disabled by default. The ordinary AT&T/Google Voice consumer phone service does not provide an inbound webhook to run this app's commands. The optional Twilio receiver also requires a public HTTPS server and may incur number/message charges. Do not enable it for a no-cost setup. It responds only if `ECHO_ENABLE_TWILIO_COMMANDS=1` and the Twilio auth token, exact public webhook URL, and sender allowlist are all configured. The webhook validates Twilio's signature and the sender allowlist before accepting commands.
@@ -36,9 +40,19 @@ For Gmail updates, configure `ECHO_GMAIL_ADDRESS`, `ECHO_GMAIL_APP_PASSWORD`, an
 
 GitHub hosts the source repository; it does not keep this Flask application running. The `!deploy`/`!github_deploy` command only runs `git push` for already-committed changes and is not an application deployment or public URL. The Command Center displays the URL from which the current server request arrived; locally that is typically `http://localhost:8080`. An always-on phone-command endpoint requires a running, publicly reachable server and a supported messaging integration.
 
-The dedicated `/echo-commands` **Command Center** lists built-ins and lets an RBAC admin add, edit, enable/disable, and remove script-backed `!commands`. The Echo chat page's **Commands** panel shows clickable commands (clicking fills the message box; the user must press Send). The **Code Wizard** walks through language, filename, task, functions, and safety requirements. It asks Echo for a draft, then offers an explicit Save button to `data/scripts/`; an existing file requires confirmation before overwrite.
+The dedicated `/echo-commands` **Command Center** lists built-ins and manages the separate script-backed command system. The Echo chat page's **Commands** panel shows clickable commands. Its **Code Wizard** walks through language, filename, task, functions, and safety requirements, then asks Echo for a proposal under `scripts/`. The inline card shows the proposed contents; approval uses the existing Echo change-approval flow, which validates paths and source syntax and creates backups for existing files. Approving a proposal does not run the script.
 
-The code index refreshes periodically. Script drafting sends example source only to the configured local Echo model or a loopback Ollama endpoint; it does not use the remote-model fallback. Generated drafts are never run automatically. `!run` is a separate, explicit action; it runs with the same operating-system permissions as the MasterChief server, is limited to project-relative script files, times out after two minutes, and is recorded in `data/echo_operator_audit.jsonl`. Operator mode expires after 15 minutes or when disabled with `!deop`. It requires the same-origin Echo chat page and a signed-in RBAC admin account; the text `I am GOD` is not authentication. Unknown `!` inputs are not treated as shell commands.
+The `/echo-chat` mode toggle defaults to Chat each time the page loads and does not create a separate session or memory namespace. Chat mode uses temperature `0.75`; Agent mode uses `0.15`. Both modes retain the same user memory and chat session. Agent mode can navigate, click, type, or submit controls on the active same-origin page; switch back to Chat mode to disable those actions. File proposals require the authenticated RBAC admin account to approve. Protected storage paths, environment files, unsupported file types, and invalid Python/JSON are rejected by the approval manager. Scripts, shell commands, pipeline runs, and custom command binds are not executable through Echo chat.
+
+## Assistant personas and identity
+
+The `/echo-chat` Assistant selector offers **Echo Starlite** (`echo`, the default), **MasterChief**, and **Magi**. The selection is saved in browser local storage and is sent with chat and browser-tool follow-up requests. All personas share the same user ID, session history, and SQLite memory; changing persona does not create a separate memory namespace. Signed-in users use their server-side account identity, while anonymous local use keeps a stable browser profile ID.
+
+MasterChief is the platform. Echo Starlite (Echo, she/her) is the default assistant persona, and Magi is the AI's analytical/reflection subsystem. Prompts keep those identities separate from the human user; stored turns use `user` for human messages and `assistant` for AI replies. Explicit human facts, such as a stated name, are stored in the shared user profile and supplied under a clearly labeled `USER PROFILE` block.
+
+## Echo Chat local model worker
+
+The Echo AI core keeps one `echo/llm_worker.py --serve` subprocess per cached engine/model path. That process loads the GGUF once and handles later inference requests over its input stream; it is recreated only after a worker failure or a configured model-path change. Legacy generation through the main app's `echo.chat_bot` delegates to this same worker, and `main.py` no longer loads a second in-process GGUF. When `main.py` starts the web server directly, it schedules a daemon-thread warmup so loading and a short initial inference do not block server startup. Worker readiness and inference use `ECHO_LLM_TIMEOUT`; the default is 180 seconds, and configured values below 120 seconds are raised to 120. Standalone Echo bot variants outside the main app may retain their separate legacy runtime behavior.
 
 ## Echo ChatServ
 

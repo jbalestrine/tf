@@ -6,13 +6,17 @@ import os
 import sys
 import unittest
 import json
+import tempfile
 from pathlib import Path
+from unittest.mock import Mock, patch
 
 # Add parent directory to path
 sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 # Import after path is set
-from main import app
+import main
+
+app = main.app
 
 
 class TestEchoAPI(unittest.TestCase):
@@ -23,6 +27,19 @@ class TestEchoAPI(unittest.TestCase):
         self.app = app
         self.app.config['TESTING'] = True
         self.client = self.app.test_client()
+
+    def test_legacy_startup_configures_bot_without_loading_in_process_model(self):
+        previous_chatbot = main.chatbot
+        try:
+            with patch('main.get_default_model_path', return_value='models/test.gguf'):
+                with patch('echo.chat_bot.get_chat_bot') as get_bot:
+                    with patch('echo.conversation_storage.get_storage'):
+                        with patch('echo.runtime.model_runtime.load_model') as load_model:
+                            main.init_chat()
+            get_bot.return_value.set_local_model.assert_called_once_with('models/test.gguf')
+            load_model.assert_not_called()
+        finally:
+            main.chatbot = previous_chatbot
     
     def test_echo_chat_page_loads(self):
         """Test that Echo chat page loads successfully."""
@@ -30,6 +47,136 @@ class TestEchoAPI(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn(b'Echo Starlite - Chat', response.data)
         self.assertIn(b'Training Stats', response.data)
+        self.assertIn(b'echoModeToggle', response.data)
+        self.assertIn(b'Chat / Brainstorm', response.data)
+        self.assertIn(b'Agent / Site-Builder', response.data)
+        self.assertIn(b'echoPersonaSelect', response.data)
+        self.assertIn(b'value="magi"', response.data)
+        self.assertIn(b'Approve and save', response.data)
+        self.assertIn(b'Reject proposal', response.data)
+        self.assertIn(b'user_id:userId', response.data)
+        self.assertIn(b'persona:persona', response.data)
+        self.assertNotIn(b'/api/ide/save', response.data)
+
+    def test_anonymous_chat_profile_id_is_shared_with_history(self):
+        from masterchief.ai.memory import AIMemory
+
+        user_id = 'local:' + 'b' * 32
+        session_id = 'profile-id-session'
+        with patch('managers.echo_eggdrop.EchoEggdropBot') as bot_type:
+            bot_type.return_value.execute.return_value = {
+                'ok': True,
+                'response': 'Hello.',
+            }
+            response = self.client.post(
+                '/api/echo/chat',
+                json={
+                    'message': 'Hello',
+                    'session_id': session_id,
+                    'user_id': user_id,
+                    'mode': 'chat',
+                },
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(bot_type.return_value.execute.call_args.kwargs['user'], user_id)
+        self.assertEqual(bot_type.return_value.execute.call_args.kwargs['persona'], 'echo')
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            memory = AIMemory(temp_dir, use_chroma=False)
+            memory.remember_turn(user_id, session_id, 'Human message.', 'Echo reply.')
+            with patch('masterchief.ai.memory.get_memory', return_value=memory):
+                history_response = self.client.get(
+                    '/api/echo/history',
+                    query_string={'session_id': session_id, 'user_id': user_id},
+                )
+        history = json.loads(history_response.data)['history']
+        self.assertEqual([turn['role'] for turn in history], ['user', 'assistant'])
+        self.assertEqual([turn['message'] for turn in history], ['Human message.', 'Echo reply.'])
+
+    def test_echo_chat_rejects_unknown_mode(self):
+        response = self.client.post(
+            '/api/echo/chat',
+            json={'message': 'Hello', 'session_id': 'invalid-mode', 'mode': 'execute'},
+        )
+        self.assertEqual(response.status_code, 400)
+
+    def test_echo_chat_rejects_unknown_persona(self):
+        response = self.client.post(
+            '/api/echo/chat',
+            json={
+                'message': 'Hello',
+                'session_id': 'invalid-persona',
+                'persona': 'unknown',
+            },
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.get_json()['error'], 'Persona must be echo, masterchief, or magi.')
+
+    def test_echo_chat_forwards_mode_to_agent_and_tool_followup(self):
+        with patch('managers.echo_eggdrop.EchoEggdropBot') as bot_class:
+            bot_class.return_value.execute.return_value = {
+                'ok': True,
+                'response': 'Agent response.',
+                'session_id': 'mode-forwarding',
+            }
+            response = self.client.post(
+                '/api/echo/chat',
+                json={
+                    'message': 'Inspect the page',
+                    'session_id': 'mode-forwarding',
+                    'mode': 'agent',
+                    'persona': 'magi',
+                },
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(bot_class.return_value.execute.call_args.kwargs['mode'], 'agent')
+        self.assertEqual(bot_class.return_value.execute.call_args.kwargs['persona'], 'magi')
+        self.assertEqual(bot_class.return_value.execute.call_args.kwargs['approval_user_id'], None)
+
+        with patch('masterchief.ai.engine.get_ai_engine') as get_engine:
+            get_engine.return_value.continue_with_tool_results.return_value = {
+                'ok': True,
+                'response': 'Follow-up response.',
+            }
+            response = self.client.post(
+                '/api/echo/chat',
+                json={
+                    'session_id': 'mode-forwarding',
+                    'mode': 'agent',
+                    'persona': 'masterchief',
+                    'tool_results': [{'tool': 'read_page_dom', 'result': {'ok': True}}],
+                },
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            get_engine.return_value.continue_with_tool_results.call_args.kwargs['mode'],
+            'agent',
+        )
+        self.assertEqual(
+            get_engine.return_value.continue_with_tool_results.call_args.kwargs['persona'],
+            'masterchief',
+        )
+
+    def test_echo_chat_keeps_memory_and_approval_identities_distinct(self):
+        user = Mock()
+        user.username = 'echo-admin'
+        user.get_id.return_value = 'rbac:42'
+        with patch('main.current_user', user):
+            with patch('main._echo_operator_account_authorized', return_value=True):
+                with patch('managers.echo_eggdrop.EchoEggdropBot') as bot_class:
+                    bot_class.return_value.execute.return_value = {
+                        'ok': True,
+                        'response': 'Agent response.',
+                        'session_id': 'identity-test',
+                    }
+                    response = self.client.post(
+                        '/api/echo/chat',
+                        json={'message': 'Create a file', 'session_id': 'identity-test', 'mode': 'agent'},
+                    )
+        self.assertEqual(response.status_code, 200)
+        call = bot_class.return_value.execute.call_args.kwargs
+        self.assertEqual(call['user'], 'echo-admin')
+        self.assertEqual(call['approval_user_id'], 'rbac:42')
 
     def test_chatserv_page_and_public_room_state_load(self):
         page = self.client.get('/chatserv')

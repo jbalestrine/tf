@@ -115,6 +115,36 @@ class TestTrainingDataStore(unittest.TestCase):
 
 class TestEchoChatBot(unittest.TestCase):
     """Test Echo chat bot."""
+
+    def test_legacy_generation_uses_the_shared_persistent_worker(self):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            model_path = Path(tmpdir, 'model.gguf')
+            model_path.touch()
+            bot = EchoChatBot(training_store=TrainingDataStore(storage_path=tmpdir))
+            bot.set_local_model(str(model_path))
+
+            with patch('masterchief.ai.engine.get_ai_engine') as get_engine:
+                with patch('echo.chat_bot.subprocess.Popen') as popen:
+                    get_engine.return_value.generate_text.return_value = 'A legacy Echo answer.'
+                    result = bot._generate_with_local_llm(
+                        'Legacy prompt.',
+                        n_ctx=4096,
+                        timeout=600,
+                        force_subprocess=True,
+                    )
+
+            self.assertEqual(result, 'A legacy Echo answer.')
+            get_engine.assert_called_once_with(bot._workspace_root)
+            get_engine.return_value.generate_text.assert_called_once_with(
+                'Legacy prompt.',
+                max_tokens=256,
+                temperature=0.7,
+                model_path=str(model_path),
+                timeout=600,
+            )
+            popen.assert_not_called()
     
     def test_init(self):
         """Test initialization."""
@@ -380,6 +410,47 @@ class TestEchoChatBot(unittest.TestCase):
             assert 'Active conversation focus (clarifying)' in prompt
             assert 'Known requirements' in prompt
             assert prompt.count('User: It should be a button') == 1
+
+    def test_hydrated_history_keeps_human_and_assistant_roles_distinct(self):
+        from unittest.mock import patch
+        from masterchief.ai.memory import AIMemory
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bot = EchoChatBot(training_store=TrainingDataStore(storage_path=tmpdir))
+            bot._workspace_root = Path(tmpdir)
+            memory = AIMemory(tmpdir, use_chroma=False)
+            memory.add_memory(
+                "web_user",
+                "My name is Marsh Warthog",
+                "profile",
+            )
+            with patch('echo.conversation_storage.get_storage') as get_storage:
+                get_storage.return_value.get_conversation_history.return_value = [{
+                    'id': 42,
+                    'timestamp': '2025-01-02T03:04:05',
+                    'message': 'I am the human user.',
+                    'echo_response': 'I am Echo, the assistant.',
+                }]
+                bot._hydrate_session_history('identity-session')
+
+            turns = bot.conversation_history['identity-session']
+            self.assertEqual([turn.role for turn in turns], ['user', 'assistant'])
+            prompt = bot._build_context_prompt(
+                'identity-session',
+                'What is my name?',
+                user_id='web_user',
+            )
+            self.assertIn('Your default assistant persona is Echo Starlite', prompt)
+            self.assertIn('User: I am the human user.', prompt)
+            self.assertIn('Echo: I am Echo, the assistant.', prompt)
+            self.assertIn(
+                'USER PROFILE (Facts about the human user, NOT Echo):\n- [profile] My name is Marsh Warthog',
+                prompt,
+            )
+            self.assertLess(
+                prompt.index('USER PROFILE (Facts about the human user, NOT Echo):'),
+                prompt.rindex('User: What is my name?'),
+            )
 
     def test_library_command_finds_user_script_folder(self):
         with tempfile.TemporaryDirectory() as tmpdir:

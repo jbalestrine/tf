@@ -14,6 +14,7 @@ This short guide covers practical, immediate best practices for running local GG
 3) CPU-only usage
 - Models will run on CPU but are slower; prefer smaller quantized GGUF models for responsiveness (4-bit quantized models like `*_q4_*` are common).
 - Use `ECHO_MODEL_PATH` environment var to point at a specific GGUF file to avoid automatic discovery if desired.
+- Echo defaults to an 8K context to limit CPU-only memory use; set `ECHO_LLM_CTX=16384` before starting the server to request 16K when available. The worker falls back to 4K if the requested context cannot be allocated.
 
 4) Running the server (example)
 - Start inside the project root with venv activated:

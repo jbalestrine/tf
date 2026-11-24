@@ -1,402 +1,61 @@
-# Platform Architecture
+# MasterChief Architecture: Current Runtime
 
-## Overview
+Updated: 2026-11-23
 
-MasterChief is a modular DevOps automation platform designed around a plugin-based architecture that enables extensibility and maintainability.
+This is a current-state orientation, not a claim that every route or integration has been independently tested. For the maintainer workflow and evidence labels, see the [Platform and Maintainer Guide](masterchief-platform-guide.md). For live route/file evidence, use the app's [Source Map](/source-map) and [Site Map](/site-map).
 
-## Core Components
+## Product shape
 
-### 1. Module Loader
+MasterChief is a broad Flask web application and DevOps workbench. It is best understood as a **modular monolith with extensions**, not as a uniform service platform or operating-system kernel. Some subsystems have explicit boundaries; others remain legacy routes, standalone pages, or integrations with different runtime assumptions.
 
-**Location**: `core/module_loader/`
+The normal request path is:
 
-The module loader provides dynamic discovery and loading of platform modules.
-
-**Key Features**:
-- Automatic module discovery from the modules directory
-- Manifest-based module registration (module.yaml)
-- Dependency resolution and validation
-- Type-specific module loading (Terraform, Ansible, DSC)
-
-**Module Discovery Process**:
-1. Scan modules directory for subdirectories
-2. Look for module.yaml manifest files
-3. Parse and validate manifest
-4. Register module with the platform
-5. Resolve dependencies
-
-### 2. Configuration Manager
-
-**Location**: `core/config/`
-
-Hierarchical configuration system with environment-based settings.
-
-**Key Features**:
-- Global configuration (applies to all environments)
-- Environment-specific configuration (dev, staging, prod)
-- Configuration inheritance (child inherits from parent)
-- Secret management integration
-- Variable override system
-
-**Configuration Hierarchy**:
-```
-Global Config (global.yaml)
-    ↓
-Environment Config (dev.yaml)
-    ↓
-Child Environment (staging.yaml) → inherits from dev
+```text
+Browser page or API client
+    -> Flask route (main.py or a registered blueprint)
+    -> subsystem manager/core service where present
+    -> local state store, cloud/provider API, or operating-system tool
+    -> response to the page/client
 ```
 
-### 3. Logging System
+Not every route follows every layer in this diagram. Confirm the real route with the live route map before changing code.
 
-**Location**: `core/logging/`
+## Main runtime layers
 
-Centralized logging with multiple output targets.
+| Layer | Locations | Responsibility |
+|---|---|---|
+| App startup and compatibility routes | [main.py](../main.py) | Flask application setup, shared configuration, and some legacy or inline page/API handlers |
+| Route groups | [blueprints/](../blueprints/) | Feature-specific pages and APIs registered with the Flask app |
+| Browser interfaces | [templates/](../templates/), root-level HTML, [static/](../static/), [app_features/](../app_features/) | Shared layout, standalone screens, scripts, styles, and extension UIs |
+| Shared services | [core/](../core/), [managers/](../managers/) | Reusable state, configuration, validation, orchestration, integrations, and helpers |
+| Extension packages | [app_features/](../app_features/) | Manifest-based packages discovered by [managers/feature_loader.py](../managers/feature_loader.py) |
+| Configured feature handlers | [features/](../features/) | A separate handler/configuration system with create, enable, disable, and export operations |
+| Add-ons, IaC, and pipelines | [addons/](../addons/), [modules/](../modules/), [pipelines/](../pipelines/) | Optional automation, reusable infrastructure/configuration content, and delivery workflows |
+| State and user content | [data/](../data/) | Runtime settings and state, generated output, and imported/uploaded material; inspect the specific store before editing |
+| Verification | [tests/](../tests/), [.github/workflows/](../.github/workflows/) | Automated checks with subsystem-dependent coverage |
 
-**Key Features**:
-- Structured logging with log levels
-- Console and file output
-- Module lifecycle event logging
-- Deployment event tracking
-- Dynamic log level adjustment
+### Extension systems are distinct
 
-### 4. Module API
+`app_features/` packages, the `features/manager.py` handler system, uploaded add-ons, and the IaC modules do not share one universal load/permission/deployment contract. A new component should follow the mechanism used by its closest maintained peer, and its route, configuration, permissions, and tests should be documented.
 
-**Location**: `core/api/`
+### Data and integrations
 
-Internal API for inter-module communication.
+The repository uses multiple state mechanisms, including JSON files and SQLite-backed stores. Some operations also call cloud APIs, external identity providers, local executables, or services such as Prometheus/Grafana/Loki. Consequently, source code alone does not establish whether an integration is usable: credentials, roles, feature flags, local dependencies, network access, and provider-side resources must be checked separately.
 
-**Key Features**:
-- Module registration and lifecycle management
-- Message passing between modules
-- Event system for module events
-- State management
-- Interface definition and validation
+Treat imported project files under `data/uploads/` and generated artifacts as user/runtime content unless a maintained manifest and route prove otherwise. Do not count those files as first-party features or commit secrets from runtime data.
 
-## Module System
+## Find the authoritative implementation
 
-### Module Types
+1. Open [Features](/features#capability-catalog) for the curated component list and configured feature handlers.
+2. Search the [Source Map](/source-map) by page URL or component; it connects selected UI areas to code and tests.
+3. Use the [Site Map](/site-map) to search the current Flask route table and workspace files.
+4. Inspect the owning implementation and focused tests before changing behavior.
+5. Use [Manager](/manager) to understand planned work, dependencies, blockers, and completion evidence.
 
-#### Terraform Modules
-- Infrastructure as Code for cloud resources
-- Provider-agnostic (Azure focus)
-- Standard structure: main.tf, variables.tf, outputs.tf
-- Module manifest defines inputs/outputs
+The curated page-to-file index is [docs/source_map.json](source_map.json). It is intentionally not a copy of every workspace file; the running site map supplies the broad inventory, including legacy and imported content.
 
-#### Ansible Modules
-- Configuration management and orchestration
-- Role-based organization
-- Dynamic inventory support
-- Integration with Terraform outputs
+## Change boundary
 
-#### PowerShell DSC Modules
-- Windows server configuration
-- Declarative configuration
-- MOF compilation and deployment
-- Integration with CI/CD
+Prefer a focused change within the owning subsystem. Do not move code into a new service, make every module use a new abstraction, or rewrite `main.py` as a prerequisite to ordinary feature work. First add traceability and tests at a real boundary, then refactor only where a specific change or operational need justifies it.
 
-### Module Manifest
-
-Every module includes a `module.yaml` manifest:
-
-```yaml
-name: "module-name"
-version: "1.0.0"
-type: "terraform|ansible|powershell-dsc"
-description: "Module description"
-author: "Author name"
-dependencies: []  # Other modules required
-inputs: {}        # Expected inputs
-outputs: {}       # Provided outputs
-metadata: {}      # Additional metadata
-```
-
-### Module Lifecycle
-
-1. **Discovery**: Module loader scans directory
-2. **Registration**: Module registered with API
-3. **Validation**: Dependencies validated
-4. **Loading**: Module loaded into memory
-5. **Execution**: Module deployed/applied
-6. **Monitoring**: State tracked via API
-
-## Data Flow
-
-### Configuration Flow
-
-```
-User Input
-    ↓
-Environment Config (YAML)
-    ↓
-ConfigManager (merge with global)
-    ↓
-Module Execution
-    ↓
-Infrastructure/Config Change
-```
-
-### Module Communication Flow
-
-```
-Module A
-    ↓
-ModuleAPI.send_message()
-    ↓
-Message Handler
-    ↓
-Module B.handle_message()
-    ↓
-Response
-```
-
-## Integration Points
-
-### Terraform ↔ Ansible
-
-Terraform outputs can be consumed by Ansible:
-
-```hcl
-# Terraform output
-output "vm_ips" {
-  value = { for k, v in azurerm_virtual_machine.vms : k => v.private_ip_address }
-}
-```
-
-```yaml
-# Ansible playbook
-- name: Configure VMs
-  hosts: localhost
-  tasks:
-    - name: Add hosts from Terraform
-      add_host:
-        name: "{{ item.value }}"
-        groups: vms
-      loop: "{{ terraform_outputs.vm_ips | dict2items }}"
-```
-
-### Ansible ↔ PowerShell DSC
-
-Ansible can trigger DSC configuration:
-
-```yaml
-- name: Apply DSC configuration
-  win_dsc:
-    resource_name: File
-    Ensure: Present
-    DestinationPath: C:\Config\app.config
-```
-
-### Module API Integration
-
-Modules communicate via the Module API:
-
-```python
-from core.api import get_module_api
-
-api = get_module_api()
-
-# Register module
-api.register_module("my-module", "terraform", {
-    "deploy": deploy_function,
-    "destroy": destroy_function
-})
-
-# Send message to another module
-api.send_message(ModuleMessage(
-    source="my-module",
-    target="other-module",
-    action="get_config",
-    payload={}
-))
-```
-
-## Security Considerations
-
-### Secret Management
-
-Secrets are handled through:
-1. Environment variables (default)
-2. Azure Key Vault integration
-3. GitHub Secrets for CI/CD
-
-Secrets are never stored in code or configuration files.
-
-### Access Control
-
-- Module-level permissions
-- Environment-based access
-- RBAC through Azure AD (for Azure resources)
-- SSH key-based authentication (Ansible)
-
-### Network Security
-
-- Network segmentation via NSGs
-- Private endpoints for Azure services
-- Firewall rules managed by modules
-- Bastion hosts for secure access
-
-## Extensibility
-
-### Adding New Module Types
-
-1. Create module type directory: `modules/new-type/`
-2. Define module template
-3. Implement loader in `ModuleLoader._load_newtype_module()`
-4. Add validation in CLI
-5. Create CI/CD workflow
-
-### Custom Hooks
-
-Implement hooks for module lifecycle events:
-
-```python
-api.register_event_handler("module.*.deploy", pre_deploy_hook)
-api.register_event_handler("module.*.deployed", post_deploy_hook)
-```
-
-### Plugin Architecture
-
-Extend platform functionality with plugins:
-
-```python
-class MyPlugin:
-    def on_load(self):
-        # Plugin initialization
-        pass
-    
-    def on_module_deploy(self, module):
-        # Hook into deployment
-        pass
-```
-
-## CI/CD Pipeline
-
-### Validation Pipeline
-
-```
-Code Push
-    ↓
-Syntax Validation (format, lint)
-    ↓
-Module Validation (structure, manifest)
-    ↓
-Security Scan (checkov, ansible-lint)
-    ↓
-Unit Tests
-    ↓
-✓ Pass / ✗ Fail
-```
-
-### Deployment Pipeline
-
-```
-Manual Trigger / PR Merge
-    ↓
-Load Environment Config
-    ↓
-Validate Dependencies
-    ↓
-Plan Changes (Terraform)
-    ↓
-Manual Approval (prod only)
-    ↓
-Apply Changes
-    ↓
-Verify Deployment
-    ↓
-Update State
-```
-
-## Performance Considerations
-
-### Module Loading
-
-- Lazy loading: Modules loaded only when needed
-- Caching: Loaded modules cached in memory
-- Parallel discovery: Multiple modules discovered concurrently
-
-### Configuration Management
-
-- Config inheritance reduces duplication
-- Merged configs cached per environment
-- Lazy secret loading
-
-### Deployment
-
-- Parallel deployment option for independent modules
-- Resource tagging for tracking
-- State management for idempotency
-
-## Monitoring and Observability
-
-### Logging Levels
-
-- **DEBUG**: Detailed execution information
-- **INFO**: General informational messages
-- **WARNING**: Warning messages
-- **ERROR**: Error messages
-- **CRITICAL**: Critical failures
-
-### Event Tracking
-
-Platform tracks:
-- Module lifecycle events (load, deploy, destroy)
-- Configuration changes
-- Deployment events
-- API calls
-- Errors and failures
-
-### Metrics
-
-Key metrics collected:
-- Module deployment time
-- Success/failure rates
-- Resource counts
-- Configuration drift
-
-## Best Practices
-
-### Module Development
-
-1. Keep modules focused and single-purpose
-2. Define clear inputs and outputs
-3. Support standard tags and labels
-4. Make modules composable
-5. Include comprehensive documentation
-
-### Configuration Management
-
-1. Use environment inheritance
-2. Keep secrets out of configuration files
-3. Validate configuration before use
-4. Version control all configuration
-5. Document configuration options
-
-### Deployment
-
-1. Always plan before apply
-2. Use manual approval for production
-3. Implement rollback procedures
-4. Monitor deployment progress
-5. Verify after deployment
-
-## Future Enhancements
-
-### Planned Features
-
-- Webhook support for external integrations
-- GUI dashboard for platform management
-- Advanced dependency graph visualization
-- Multi-cloud support (AWS, GCP)
-- Cost estimation and tracking
-- Drift detection and remediation
-- Automated testing framework
-- Module marketplace
-
-### Roadmap
-
-**Phase 1** (Current): Core platform and Azure modules
-**Phase 2**: Advanced orchestration and GUI
-**Phase 3**: Multi-cloud expansion
-**Phase 4**: Enterprise features (SSO, audit, compliance)
+The earlier versions of this document described a more uniform module API and lifecycle as design intent. They should not be read as proof that all current pages and workflows use those mechanisms.

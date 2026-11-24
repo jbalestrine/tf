@@ -100,7 +100,7 @@
           "role": "Page content"
         },
         {
-          "path": "main.py",
+          "path": "blueprints/ui_pages.py",
           "role": "Route that serves it",
           "anchor": "def about_page"
         }
@@ -109,6 +109,67 @@
         "/about"
       ],
       "warning": ""
+    },
+    {
+      "id": "feature-management",
+      "title": "Feature Management and Capability Catalog",
+      "category": "Admin tools",
+      "summary": "The Features page shows configured feature handlers and the curated platform capability/source reference.",
+      "how_to_edit": "Page: features/templates/feature_manager.html. Page route: blueprints/feature_routes.py. Configured handler logic: features/manager.py. Curated page-to-source references: docs/source_map.json.",
+      "files": [
+        {
+          "path": "features/templates/feature_manager.html",
+          "role": "Feature manager UI and capability catalog"
+        },
+        {
+          "path": "blueprints/feature_routes.py",
+          "role": "Route that serves the Features page",
+          "anchor": "def features_page"
+        },
+        {
+          "path": "features/manager.py",
+          "role": "Configured feature-handler lifecycle"
+        },
+        {
+          "path": "docs/source_map.json",
+          "role": "Curated capability and source references"
+        }
+      ],
+      "urls": [
+        "/features",
+        "/source-map",
+        "/site-map"
+      ],
+      "warning": "The configured feature-handler system and app_features extension loader are separate mechanisms."
+    },
+    {
+      "id": "platform-handbook",
+      "title": "Platform and Maintainer Guide",
+      "category": "Documentation",
+      "summary": "Human-readable map of platform layers, evidence labels, and the repeatable work-completion workflow.",
+      "how_to_edit": "Edit docs/masterchief-platform-guide.md. Keep the guide aligned with the live route/source maps and Manager work status.",
+      "files": [
+        {
+          "path": "docs/masterchief-platform-guide.md",
+          "role": "Platform and maintenance guide"
+        },
+        {
+          "path": "about.html",
+          "role": "About page reference links and workflow summary"
+        },
+        {
+          "path": "features/templates/feature_manager.html",
+          "role": "Interactive capability catalog"
+        }
+      ],
+      "urls": [
+        "/about",
+        "/features#capability-catalog",
+        "/manager",
+        "/source-map",
+        "/site-map"
+      ],
+      "warning": "The guide is an index, not proof that each external integration or deployment path has been tested."
     },
     {
       "id": "diagnostics",

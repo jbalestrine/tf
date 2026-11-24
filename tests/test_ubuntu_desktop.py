@@ -1,3 +1,4 @@
+import json
 import subprocess
 import threading
 
@@ -15,6 +16,7 @@ def client(monkeypatch):
     app.config['SCM_ADMIN_POST_GUARD'] = lambda: None
     app.register_blueprint(desktop.ubuntu_desktop_bp)
     monkeypatch.setattr(desktop, '_vm_state', lambda: 'running')
+    monkeypatch.setattr(desktop, '_vm_name', lambda: 'MasterChief Ubuntu Test')
     return app.test_client()
 
 
@@ -168,6 +170,50 @@ def test_ssh_is_fixed_to_local_guest_vnc(tmp_path, monkeypatch):
         desktop._ssh_command()
 
 
+def test_portable_vm_uses_project_credentials_and_linux_commands(tmp_path, monkeypatch):
+    vm_name = 'MasterChief Portable Ubuntu'
+    vm_dir = tmp_path / vm_name
+    vm_dir.mkdir()
+    (vm_dir / f'{vm_name}.vbox').touch()
+    (tmp_path / 'ubuntu-test-ed25519').touch()
+    (tmp_path / 'ubuntu-known-hosts').touch()
+    monkeypatch.setattr(desktop, '_portable_dir', lambda: tmp_path)
+    monkeypatch.setattr(desktop.sys, 'platform', 'linux')
+    monkeypatch.setattr(desktop.shutil, 'which', lambda executable: '/usr/bin/VBoxManage')
+    assert desktop._vm_name() == vm_name
+    assert desktop._credential_dir() == tmp_path
+    assert desktop._vbox() == '/usr/bin/VBoxManage'
+    assert desktop._ssh_base()[0] == 'ssh'
+
+
+def test_portable_vm_registers_copy_and_rejects_different_vm(tmp_path, monkeypatch):
+    vm_name = 'MasterChief Portable Ubuntu'
+    vm_dir = tmp_path / vm_name
+    vm_dir.mkdir()
+    vm_file = vm_dir / f'{vm_name}.vbox'
+    vm_file.touch()
+    monkeypatch.setattr(desktop, '_portable_dir', lambda: tmp_path)
+    monkeypatch.setattr(desktop, '_vbox', lambda: 'VBoxManage')
+    commands = []
+
+    def run(command, **kwargs):
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0, '', '')
+
+    monkeypatch.setattr(desktop.subprocess, 'run', run)
+    desktop._ensure_portable_vm()
+    assert commands[-1] == ['VBoxManage', 'registervm', str(vm_file)]
+
+    def different_vm(command, **kwargs):
+        if command[1:3] == ['list', 'vms']:
+            return subprocess.CompletedProcess(command, 0, f'"{vm_name}" {{uuid}}\n', '')
+        return subprocess.CompletedProcess(command, 0, 'CfgFile=' + json.dumps(str(tmp_path / 'other.vbox')), '')
+
+    monkeypatch.setattr(desktop.subprocess, 'run', different_vm)
+    with pytest.raises(RuntimeError, match='different portable Ubuntu VM'):
+        desktop._ensure_portable_vm()
+
+
 def test_source_switch_validates_and_runs_only_fixed_commands(client, monkeypatch):
     calls = []
     def fake(*args):
@@ -192,6 +238,9 @@ def test_source_switch_surfaces_guest_failure(client, monkeypatch):
     def failed(*args):
         raise subprocess.CalledProcessError(1, args, stderr='Switch failed; previous app restored.')
     monkeypatch.setattr(desktop, '_source_command', failed)
+    status = client.get('/api/ubuntu-desktop/source')
+    assert status.status_code == 503
+    assert 'previous app restored' in status.json['error']
     response = client.post('/api/ubuntu-desktop/source', json={'source': 'github', 'confirm': True})
     assert response.status_code == 503
     assert 'previous app restored' in response.json['error']

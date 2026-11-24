@@ -209,6 +209,7 @@ setup(
             "peft>=0.6.0",
             "safetensors>=0.4.0",
             "sentence-transformers>=2.2.0",
+            "chromadb>=0.4.0",
             "faiss-cpu>=1.7.4",
             "huggingface-hub>=0.19.0",
             "tokenizers>=0.15.0",
@@ -217,6 +218,14 @@ setup(
             "numpy>=1.24.0",
             "scipy>=1.10.0",
             "scikit-learn>=1.3.0",
+        ],
+        "train": [
+            "torch>=2.0.0",
+            "transformers>=4.40.0",
+            "datasets>=2.18.0",
+            "accelerate>=0.28.0",
+            "peft>=0.10.0",
+            "bitsandbytes>=0.43.0",
         ],
         "audio": [
             "pyttsx3>=2.90",
@@ -356,6 +365,7 @@ setup(
     },
     include_package_data=True,
     package_data={
+        "masterchief": ["static/*.js"],
         # Catch-all: ship every non-.py data file found inside any package
         "": [
             "*.html", "*.css", "*.js", "*.json", "*.yaml", "*.yml",
