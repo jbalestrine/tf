@@ -92,11 +92,10 @@ class EchoEggdropBot:
         except Exception as exc:
             return f"⚠️ Reindexing failed: {exc}"
 
-    def _cmd_memories(self, args: List[str], raw: str) -> str:
+    def _cmd_memories(self, args: List[str], raw: str, user: str = "web_user") -> str:
         try:
-            from managers.memory_manager import get_memory_manager
-            mm = get_memory_manager()
-            mems = mm.list_memories(limit=10)
+            from masterchief.ai.memory import get_memory
+            mems = get_memory(self.root_dir).list_memories(user_id=user, limit=10)
             if not mems:
                 return "No persistent memories saved yet. Echo automatically learns rules, preferences, and facts as you chat."
             lines = [f"### 🧠 Persistent Memories & Learned Rules ({len(mems)})"]
@@ -116,7 +115,7 @@ class EchoEggdropBot:
             "- `!pipe [list|runs]` — Inspect configured pipelines and recent runs.",
             "- `!git [status|branch]` — Inspect active repository branch and worktree status.",
             "- `!write <lang> <file name and task>` — In Agent mode, draft a file proposal that requires approval before saving.",
-            "- Scripts and pipelines cannot be executed from Echo chat; use their dedicated MasterChief tools.",
+            "- Authenticated admins can run explicit script commands from Echo chat.",
             "- `!status` — Inspect platform authentication and system health.",
             "- `!time` — Return current server time and date.",
             "- Custom command binds are not executable from Echo chat.\n",
@@ -368,7 +367,10 @@ class EchoEggdropBot:
                         "response": f"`{cmd_token}` is disabled in read-only Chat / Brainstorm mode.",
                         "session_id": session_id,
                     }
-                res = self._system_binds[cmd_token](args, text)
+                if cmd_token in {"!memories", "!memory"}:
+                    res = self._cmd_memories(args, text, user)
+                else:
+                    res = self._system_binds[cmd_token](args, text)
                 dur = round((time.perf_counter() - start_time) * 1000, 1)
                 reply = res.get("text", res) if isinstance(res, dict) else res
                 payload = {
@@ -389,6 +391,12 @@ class EchoEggdropBot:
                 return {
                     "ok": True,
                     "response": "Custom command binds can run local shell commands and are not executable from Echo chat.",
+                    "session_id": session_id,
+                }
+            if cmd_token:
+                return {
+                    "ok": False,
+                    "response": f"Unknown Echo command: `{cmd_token}`. Send `!commands` to see available commands.",
                     "session_id": session_id,
                 }
 

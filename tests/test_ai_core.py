@@ -31,6 +31,84 @@ from managers.echo_eggdrop import EchoEggdropBot
 
 
 class EchoAICoreTests(unittest.TestCase):
+    def test_file_requests_are_not_mistaken_for_navigation(self):
+        requests = [
+            r"Create scripts\echo_capability_demo.py containing Python code. Show me the proposal; don't run it.",
+            "!write python Create scripts/demo.py and show me the proposed contents",
+            r"Open scripts\demo.py and explain it",
+        ]
+        with tempfile.TemporaryDirectory() as temp_dir:
+            bot = EchoEggdropBot(temp_dir)
+            with patch("masterchief.ai.engine.get_ai_engine") as get_engine:
+                get_engine.return_value.respond.return_value = {"ok": True, "response": "Draft response"}
+                for message in requests:
+                    with self.subTest(message=message):
+                        result = bot.execute(message, session_id="test", mode="agent")
+                        self.assertEqual(result["response"], "Draft response")
+                        self.assertNotIn("tool_calls", result)
+                self.assertEqual(get_engine.return_value.respond.call_count, len(requests))
+
+    def test_room_memory_can_exclude_default_profile_and_facts(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            memory = AIMemory(temp_dir, use_chroma=False)
+            memory.add_memory("default", "Private default profile", "profile")
+            memory.add_memory("default", "Private default fact")
+            memory.add_memory("chatserv:room", "Room-specific fact")
+            prompt = memory.memory_prompt("chatserv:room", "fact", include_default=False)
+            self.assertIn("Room-specific fact", prompt)
+            self.assertNotIn("Private default profile", prompt)
+            self.assertNotIn("Private default fact", prompt)
+            self.assertIn("Private default profile", memory.memory_prompt("other", "fact"))
+
+    def test_room_conversation_excludes_private_context_and_blocks_tools(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            memory = AIMemory(temp_dir, use_chroma=False)
+            memory.add_memory("default", "A private profile", "profile")
+            memory.add_memory("chatserv:room", "Room-specific fact")
+            prompts = []
+
+            def generator(**kwargs):
+                prompts.append(kwargs["prompt"])
+                if len(prompts) == 1:
+                    return '{"response":"","tool_calls":[{"name":"read_file","arguments":{"path":"private.py"}}]}'
+                return '{"response":"Room response","tool_calls":[]}'
+
+            engine = EchoAIEngine(
+                temp_dir, generator, start_heartbeat=False, memory=memory,
+                repo=RepoRAG(temp_dir, use_vector=False),
+            )
+            with patch.object(engine.repo, "retrieve_context") as retrieve, patch.object(
+                engine.tools, "execute"
+            ) as execute:
+                result = engine.respond(
+                    "Inspect the code", session_id="room", user_id="chatserv:room", room=True
+                )
+            self.assertEqual(result["response"], "Room response")
+            self.assertIn("Room-specific fact", prompts[0])
+            self.assertNotIn("A private profile", prompts[0])
+            retrieve.assert_not_called()
+            execute.assert_not_called()
+            self.assertIn("not available in a ChatServ room", prompts[1])
+
+    def test_eggdrop_memories_use_current_chat_identity(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            memory = AIMemory(temp_dir, use_chroma=False)
+            memory.add_memory("alice", "Alice's chat fact")
+            memory.add_memory("bob", "Bob's chat fact")
+            with patch("masterchief.ai.memory.get_memory", return_value=memory):
+                response = EchoEggdropBot(temp_dir).execute("!memories", user="alice")
+            self.assertIn("Alice's chat fact", response["response"])
+            self.assertNotIn("Bob's chat fact", response["response"])
+
+    def test_unknown_command_does_not_fall_through_to_conversation(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            bot = EchoEggdropBot(temp_dir)
+            with patch("masterchief.ai.engine.get_ai_engine") as get_engine:
+                response = bot.execute("!not-a-command")
+            self.assertFalse(response["ok"])
+            self.assertIn("Unknown Echo command", response["response"])
+            get_engine.assert_not_called()
+
     def test_explicit_user_name_is_saved_before_generation_and_labeled_in_prompt(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             user_id = "local:" + "a" * 32

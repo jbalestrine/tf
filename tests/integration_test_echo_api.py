@@ -178,6 +178,93 @@ class TestEchoAPI(unittest.TestCase):
         self.assertEqual(call['user'], 'echo-admin')
         self.assertEqual(call['approval_user_id'], 'rbac:42')
 
+    def test_chat_catalog_and_custom_commands_use_shared_dispatcher(self):
+        configured = [
+            {'name': 'maintenance', 'description': 'Maintenance', 'script': 'scripts/job.py', 'enabled': True},
+            {'name': 'paused', 'description': 'Paused', 'script': 'scripts/job.py', 'enabled': False},
+        ]
+        headers = {'Origin': 'http://localhost'}
+        with patch('main._load_echo_command_config', return_value=configured):
+            with patch('main._echo_operator_account_authorized', return_value=True):
+                with patch('main.current_user', new=Mock()) as user:
+                    user.is_authenticated = True
+                    user.get_id.return_value = 'admin'
+                    with patch('main._echo_execute_script', return_value='script complete') as run:
+                        catalog = self.client.post('/api/echo/chat', json={'message': '!commands'})
+                        self.assertIn('!maintenance', catalog.get_json()['response'])
+                        response = self.client.post(
+                            '/api/echo/chat',
+                            json={'message': '!maintenance "two words"', 'mode': 'chat'},
+                            headers=headers,
+                        )
+                        self.assertEqual(response.get_json()['response'], 'script complete')
+                        run.assert_called_once_with('scripts/job.py', ['two words'], None)
+                        response = self.client.post(
+                            '/api/echo/chat', json={'message': '!paused'}, headers=headers
+                        )
+                        self.assertIn('disabled', response.get_json()['response'])
+                        self.assertEqual(run.call_count, 1)
+
+    def test_chat_script_command_requires_admin_and_same_origin(self):
+        with patch('main._load_echo_command_config', return_value=[]):
+            with patch('main._echo_operator_account_authorized', return_value=False):
+                with patch('main._echo_execute_script') as run:
+                    response = self.client.post(
+                        '/api/echo/chat', json={'message': '!run scripts/job.py'},
+                        headers={'Origin': 'http://localhost'},
+                    )
+                    self.assertIn('denied', response.get_json()['response'])
+                    run.assert_not_called()
+            with patch('main._echo_operator_account_authorized', return_value=True):
+                with patch('main.current_user', new=Mock()) as user:
+                    user.is_authenticated = True
+                    user.get_id.return_value = 'admin'
+                    with patch('main._echo_execute_script') as run:
+                        response = self.client.post(
+                            '/api/echo/chat', json={'message': '!run scripts/job.py'},
+                            headers={'Origin': 'https://other.example'},
+                        )
+                        self.assertIn('denied', response.get_json()['response'])
+                        run.assert_not_called()
+
+    def test_chat_custom_command_executes_temporary_script(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            (root / 'scripts').mkdir()
+            (root / 'scripts' / 'hello.py').write_text(
+                'import sys\nprint("Hello " + sys.argv[1])\n', encoding='utf-8'
+            )
+            configured = [{
+                'name': 'greet', 'description': 'Greet',
+                'script': 'scripts/hello.py', 'enabled': True,
+            }]
+            with patch('main.__file__', str(root / 'main.py')):
+                with patch('main._load_echo_command_config', return_value=configured):
+                    with patch('main._echo_operator_account_authorized', return_value=True):
+                        with patch('main.current_user', new=Mock()) as user:
+                            user.is_authenticated = True
+                            user.username = 'admin'
+                            user.get_id.return_value = 'admin'
+                            with patch('main._echo_operator_audit'), patch(
+                                'main._echo_send_email_update', return_value=(False, 'email not configured')
+                            ):
+                                response = self.client.post(
+                                    '/api/echo/chat',
+                                    json={'message': '!greet "Echo user"'},
+                                    headers={'Origin': 'http://localhost'},
+                                )
+            self.assertIn('exited with code 0', response.get_json()['response'])
+            self.assertIn('Hello Echo user', response.get_json()['response'])
+
+    def test_chatserv_model_context_uses_separate_room_identity(self):
+        with patch('masterchief.ai.engine.get_ai_engine') as get_engine:
+            main._chatserv_llm_handler('hello', 'chatserv-#Room')
+        self.assertEqual(
+            get_engine.return_value.respond.call_args.kwargs['user_id'],
+            'chatserv:chatserv-#room',
+        )
+        self.assertTrue(get_engine.return_value.respond.call_args.kwargs['room'])
+
     def test_chatserv_page_and_public_room_state_load(self):
         page = self.client.get('/chatserv')
         self.assertEqual(page.status_code, 200)

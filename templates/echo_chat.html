@@ -245,7 +245,7 @@
       <span class="echo-mode-slider" aria-hidden="true"></span>
     </label>
     <span id="echoAgentModeLabel" class="mode-label">Agent / Site-Builder</span>
-    <span id="echoModeDescription" class="echo-mode-description">Read-only inspection only. Navigation and file changes are disabled.</span>
+    <span id="echoModeDescription" class="echo-mode-description">Read-only assistance; explicit admin commands can run scripts.</span>
   </div>
 </div>
 
@@ -353,16 +353,9 @@
   <div style="margin-top:10px;font-size:0.78em;color:#666;">💡 Tip: click the 🎤 mic button then speak a phrase to execute it, or just chat naturally.</div>
   <div style="border-top:1px solid #333;padding-top:12px;margin-top:12px;">
     <strong style="color:#c9b0ff;">Echo Code &amp; Admin Commands</strong>
-    <div style="font-size:0.78em;color:#aaa;margin:6px 0 10px;">Chat mode is read-only. Agent mode can interact with the current page; file proposals require approval and scripts are never run from Echo chat.</div>
+    <div style="font-size:0.78em;color:#aaa;margin:6px 0 10px;">Ordinary Chat mode is read-only. Explicit admin script commands run immediately as the server account; file proposals still require approval.</div>
     <div id="echoCommandCatalog" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px;">
-      <button type="button" onclick="insertEchoCommand('!help')" class="btn btn-sm">!help — script-writing help</button>
-      <button type="button" onclick="insertEchoCommand('!commands')" class="btn btn-sm">!commands — full command list</button>
-      <button type="button" onclick="insertEchoCommand('!OP')" class="btn btn-sm">!OP — request admin operator mode</button>
-      <button type="button" onclick="insertEchoCommand('!masterchief')" class="btn btn-sm">!masterchief — operator alias</button>
-      <button type="button" onclick="insertEchoCommand('!deop')" class="btn btn-sm">!deop — leave operator mode</button>
-      <button type="button" onclick="insertEchoCommand('!status')" class="btn btn-sm">!status — auth and operator status</button>
-      <button type="button" onclick="insertEchoCommand('!library find ')" class="btn btn-sm">!library find — locate source</button>
-      <button type="button" onclick="openEchoScriptWizard()" class="btn btn-sm">!write — open function-by-function wizard</button>
+      Loading command catalog…
     </div>
   </div>
 </div>
@@ -420,6 +413,30 @@ let echoWizardStep=1;
 let echoMode='chat';
 const echoPersonas=['echo','masterchief','magi'];
 let echoPersona='echo';
+async function loadEchoCommandCatalog(){
+    const catalog=document.getElementById('echoCommandCatalog');
+    try{
+        const response=await fetch('/api/echo/commands');
+        const data=await response.json();
+        if(!response.ok||!data.ok)throw new Error(data.error||'Unable to load commands');
+        catalog.replaceChildren();
+        [...data.builtins,...data.commands].forEach(command=>{
+            const button=document.createElement('button');
+            button.type='button';
+            button.className='btn btn-sm';
+            button.textContent='!'+command.name+' — '+command.description+(command.enabled===false?' (disabled)':'');
+            button.disabled=command.enabled===false;
+            button.addEventListener('click',()=>{
+                if(command.name==='write')openEchoScriptWizard();
+                else insertEchoCommand('!'+command.name+(command.name==='library'?' find ':''));
+            });
+            catalog.appendChild(button);
+        });
+    }catch(error){
+        catalog.textContent='Command catalog could not be loaded: '+error.message;
+    }
+}
+loadEchoCommandCatalog();
 try{
     const savedPersona=localStorage.getItem('echo_persona');
     if(echoPersonas.includes(savedPersona))echoPersona=savedPersona;
@@ -455,7 +472,7 @@ function updateEchoModeUI(){
     if(agentLabel)agentLabel.classList.toggle('active',echoMode==='agent');
     if(description)description.textContent=echoMode==='agent'
         ?'Site actions enabled. File changes stay pending until you approve them.'
-        :'Read-only assistance: repository and page inspection are allowed; navigation and mutations are blocked.';
+        :'Read-only assistance; explicit admin commands can run scripts immediately.';
 }
 
 updateEchoModeUI();
@@ -651,7 +668,7 @@ body:JSON.stringify({message:message,session_id:sessionId,user_id:userId,mode:mo
 
 hideTyping();
 
-addEchoMessage(data.response || 'No response', data.message_id, data.action_card);
+addEchoMessage(data.response || data.error || 'No response', data.message_id, data.action_card);
 
 updateStats();
 

@@ -112,12 +112,9 @@ class AppInteractionBridge:
     def detect_navigation_intent(self, message: str) -> Optional[Dict[str, Any]]:
         """Check if user message requests opening or navigating to a specific page."""
         low = message.strip().casefold()
-        nav_verbs = r"\b(?:open|go to|take me to|navigate to|show me|switch to|launch|view)\b"
-        if not re.search(nav_verbs, low):
-            return None
-
+        nav_prefix = r"\b(?:open|go to|take me to|navigate to|show me|switch to|launch|view)\s+(?:(?:the|my)\s+)?"
         for key, (route, desc) in APP_PAGES.items():
-            pattern = rf"\b{re.escape(key.replace('_', ' '))}\b"
+            pattern = rf"{nav_prefix}{re.escape(key.replace('_', ' '))}(?![\w/\\]|\.[a-z0-9_])"
             if re.search(pattern, low):
                 return {
                     "tool": "navigate_to_page",

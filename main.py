@@ -7226,24 +7226,32 @@ _ECHO_COMMAND_CONFIG_FILE = Path(__file__).resolve().parent / 'data' / 'echo_com
 _REMOTE_OPERATOR_SESSIONS = {}
 _REMOTE_OPERATOR_LOCK = threading.Lock()
 _ECHO_BUILTIN_COMMANDS = [
-    {'name': 'help', 'description': 'Show Echo code-library help', 'operator_required': False},
-    {'name': 'commands', 'description': 'List built-in and configured commands', 'operator_required': False},
-    {'name': 'library', 'description': 'Find source files: !library find <words>', 'operator_required': False},
-    {'name': 'write', 'description': 'Draft a script from local examples', 'operator_required': False},
-    {'name': 'makeascript', 'description': 'Draft a script using indexed local source references', 'operator_required': False},
-    {'name': 'makechange', 'description': 'Draft an app change for review; apply only after !confirmed', 'operator_required': True},
-    {'name': 'confirmed', 'description': 'Apply the exact pending app-change proposal', 'operator_required': True},
-    {'name': 'cancelchange', 'description': 'Discard an app-change proposal or unfinished request', 'operator_required': False},
-    {'name': 'team', 'description': 'Ask the configured local model team to collaborate', 'operator_required': True},
+    {'name': 'help', 'description': 'Show Echo Chat help', 'operator_required': False},
+    {'name': 'commands', 'description': 'List Echo commands and configured add-ons', 'operator_required': False},
+    {'name': 'library', 'description': 'Find project source files: !library find <words>', 'operator_required': False},
+    {'name': 'status', 'description': 'Show platform status', 'operator_required': False},
+    {'name': 'time', 'description': 'Show server time', 'operator_required': False},
+    {'name': 'az', 'description': 'Inspect Azure resources or resource groups', 'operator_required': False},
+    {'name': 'azure', 'description': 'Alias for !az', 'operator_required': False},
+    {'name': 'pipeline', 'description': 'Inspect pipelines or recent runs', 'operator_required': False},
+    {'name': 'pipe', 'description': 'Alias for !pipeline', 'operator_required': False},
+    {'name': 'git', 'description': 'Inspect repository status', 'operator_required': False},
+    {'name': 'memories', 'description': 'List your Echo Chat memories', 'operator_required': False},
+    {'name': 'memory', 'description': 'Alias for !memories', 'operator_required': False},
+    {'name': 'write', 'description': 'Draft a file proposal in Agent mode', 'operator_required': False},
+    {'name': 'reindex', 'description': 'Reindex the repository in Agent mode', 'operator_required': False},
+    {'name': 'rag', 'description': 'Alias for !reindex', 'operator_required': False},
     {'name': 'op', 'description': 'Enable authenticated operator mode for 15 minutes', 'operator_required': True},
     {'name': 'masterchief', 'description': 'Alias for !OP', 'operator_required': True},
     {'name': 'deop', 'description': 'Disable operator mode', 'operator_required': False},
-    {'name': 'status', 'description': 'Show authentication/operator status', 'operator_required': False},
-    {'name': 'run', 'description': 'Run a project-relative script', 'operator_required': True},
+    {'name': 'run', 'description': 'Run a project-relative script (authenticated admin)', 'operator_required': True},
     {'name': 'deploy', 'description': 'Push committed changes to the configured Git upstream', 'operator_required': True},
-    {'name': 'github_deploy', 'description': 'Alias for !deploy; push committed changes to GitHub upstream', 'operator_required': True},
+    {'name': 'github_deploy', 'description': 'Alias for !deploy', 'operator_required': True},
 ]
-_ECHO_RESERVED_COMMAND_NAMES = {item['name'] for item in _ECHO_BUILTIN_COMMANDS}
+_ECHO_RESERVED_COMMAND_NAMES = {item['name'] for item in _ECHO_BUILTIN_COMMANDS} | {
+    'bind', 'library', 'makeascript', 'makechange', 'confirmed', 'cancelchange',
+    'previewchange', 'team',
+}
 
 
 def _echo_change_approval_manager():
@@ -7505,10 +7513,11 @@ def _echo_execute_script(relative_path, args=(), remote_sender=None):
 
 
 def _echo_deploy(remote_sender=None):
-    if not _echo_operator_is_active(remote_sender):
-        return 'Deploy denied. Enable authenticated operator mode with `!OP` first.'
-    if not remote_sender and not _echo_operator_request_is_same_origin():
-        return 'Deploy denied: send the command from the MasterChief Echo chat page.'
+    if remote_sender:
+        if not _echo_operator_is_active(remote_sender):
+            return 'Deploy denied. Enable authenticated operator mode with `!OP` first.'
+    elif not _echo_operator_account_authorized() or not _echo_operator_request_is_same_origin():
+        return 'Deploy denied. A signed-in RBAC admin and same-origin request are required.'
 
     try:
         _echo_operator_audit('git_push_started', remote_sender)
@@ -7583,7 +7592,7 @@ def _echo_operator_command(message, remote_sender=None):
             'Operator mode enabled',
             f'Authenticated admin {current_user.username} enabled operator mode for 15 minutes.',
         )
-        return f'Operator mode enabled for 15 minutes in this authenticated browser session. Use `!run <project-relative-script>` to explicitly run a project script, `!deploy` to push committed changes, or `!deop` to leave operator mode. ({email_result})'
+        return f'Operator mode enabled for 15 minutes. Web script commands require an authenticated admin, not operator mode; use `!deop` to clear this mode. ({email_result})'
 
     if command_lower in {'!deop', '!op off', '!masterchief off'}:
         if remote_sender:
@@ -7609,12 +7618,12 @@ def _echo_operator_command(message, remote_sender=None):
         session.pop(_ECHO_OPERATOR_SESSION_KEY, None)
         session.pop('echo_operator_enabled_at', None)
         if not operator_was_active:
-            return 'Operator mode is off.'
+            return 'Operator mode is off. Authenticated admins can still run explicit web script commands.'
         _, email_result = _echo_send_email_update(
             'Operator mode disabled',
             f'Authenticated admin {current_user.username} disabled operator mode.',
         )
-        return f'Operator mode is off. ({email_result})'
+        return f'Operator mode is off. Authenticated admins can still run explicit web script commands. ({email_result})'
 
     if command_lower == '!status':
         if remote_sender:
@@ -7630,50 +7639,27 @@ def _echo_operator_command(message, remote_sender=None):
             configured = _load_echo_command_config()
         except (OSError, ValueError, json.JSONDecodeError):
             app.logger.exception('Unable to read Echo command configuration')
-            configured = []
-        user_commands = [
-            f"- `!{item.get('name')}` — {item.get('description', 'user script command')}"
-            for item in configured if item.get('enabled', True)
-        ]
-        return (
-            "Echo commands, grouped by purpose:\n\n"
-            "General:\n"
-            "- `!help` / `!commands` — show this command directory.\n"
-            "- `!status` — show signed-in identity and operator-mode state.\n\n"
-            "Code library:\n"
-            "- `!library find <words>` — find project source/script paths.\n"
-            "- `!makeascript [python|powershell|bash|php|html|javascript|xml|json|terraform] <task>` — draft using matching local project examples.\n"
-            "- `!write [language] <task>` — backward-compatible alias for `!makeascript`.\n\n"
-            "App changes:\n"
-            "- Ask Echo naturally to add or change an app feature, or use `!makechange <request>`.\n"
-            "- Echo asks for missing details, shows a file diff, and waits for `!confirmed` before changing source.\n"
-            "- `!previewchange` — show the pending diff again; `!cancelchange` — discard it.\n\n"
-            "For a precise result, state the language, purpose, OS/runtime, inputs, outputs, constraints, and error behavior. "
-            "Mention a feature or folder to steer the local examples. Do not paste secrets.\n"
-            "Examples:\n"
-            "- `!makeascript powershell create a read-only report of stopped services; accept -ComputerName and export CSV.`\n"
-            "- `!makeascript python find duplicate script names; ignore venv/build and do not modify files.`\n"
-            "- `!makeascript javascript add an accessible search filter to the script library and show an empty state.`\n\n"
-            "Model team (RBAC admin operator mode required):\n"
-            "- `!team <prompt>` — run a bounded discussion with configured local Ollama models; result is queued for explicit training approval.\n"
-            "- `!team approve <candidate-id>` — approve one queued example for offline adapter training.\n\n"
-            "Operator controls:\n"
-            "- `!OP` / `!masterchief` — request 15-minute operator mode (RBAC admin required).\n"
-            "- `!deop` — turn operator mode off.\n"
-            "- `!run <project-relative-script>` — explicitly run a project script while operator mode is on.\n"
-            "- `!deploy` / `!github_deploy` — push committed changes to the configured Git upstream; never force-pushes.\n"
-            + ('\nAdd-on commands:\n' + '\n'.join(user_commands) + '\n' if user_commands else '')
-            + "\nThe local source library is retrieved as reference context, not used to train model weights. Generated drafts and model-team conversations are not run or trained automatically."
-        )
+            return 'Command configuration could not be loaded. Check the server log.'
+        lines = ['Echo Chat commands:']
+        for item in _ECHO_BUILTIN_COMMANDS:
+            suffix = ' (unavailable)' if item.get('available') is False else ''
+            lines.append(f"- `!{item['name']}` — {item['description']}{suffix}")
+        if configured:
+            lines.append('\nConfigured script add-ons (authenticated admin required):')
+            for item in configured:
+                status = 'enabled' if item.get('enabled', True) else 'disabled'
+                lines.append(f"- `!{item.get('name')}` — {item.get('description', 'script add-on')} ({status})")
+        return '\n'.join(lines)
 
     if command_lower in {'!deploy', '!github_deploy'}:
         return _echo_deploy(remote_sender)
 
     if command_lower == '!run' or command_lower.startswith('!run '):
-        if not remote_sender and not _echo_operator_request_is_same_origin():
-            return 'Script execution denied: send the command from the MasterChief Echo chat page.'
-        if not _echo_operator_is_active(remote_sender):
-            return 'Script execution denied. Authenticate as an RBAC admin, send `!OP`, then explicitly send `!run <project-relative-script>`.'
+        if remote_sender:
+            if not _echo_operator_is_active(remote_sender):
+                return 'Script execution denied. Enable SMS operator mode with `!OP` first.'
+        elif not _echo_operator_account_authorized() or not _echo_operator_request_is_same_origin():
+            return 'Script execution denied. A signed-in RBAC admin and same-origin request are required.'
         try:
             parts = shlex.split(command[4:].strip(), posix=True)
         except ValueError as exc:
@@ -7688,12 +7674,15 @@ def _echo_operator_command(message, remote_sender=None):
             name = name_and_args[0].casefold()
             args = name_and_args[1] if len(name_and_args) > 1 else ''
             for configured in _load_echo_command_config():
-                if configured.get('name', '').casefold() != name or not configured.get('enabled', True):
+                if configured.get('name', '').casefold() != name:
                     continue
-                if not remote_sender and not _echo_operator_request_is_same_origin():
-                    return 'Command denied: send it from the MasterChief Echo chat page.'
-                if not _echo_operator_is_active(remote_sender):
-                    return f'Command `!{name}` denied. Authenticate and enable operator mode with `!OP` first.'
+                if not configured.get('enabled', True):
+                    return f'Command `!{name}` is disabled in the Command Center.'
+                if remote_sender:
+                    if not _echo_operator_is_active(remote_sender):
+                        return f'Command `!{name}` denied. Enable SMS operator mode with `!OP` first.'
+                elif not _echo_operator_account_authorized() or not _echo_operator_request_is_same_origin():
+                    return f'Command `!{name}` denied. A signed-in RBAC admin and same-origin request are required.'
                 try:
                     script_args = shlex.split(args, posix=True)
                 except ValueError as exc:
@@ -7714,8 +7703,33 @@ def _echo_operator_command(message, remote_sender=None):
 app.config['CHAT_SERV_COMMAND_HANDLER'] = _echo_operator_command
 
 
+def _chatserv_platform_command(command, channel):
+    if command.split(maxsplit=1)[0].casefold() == '!library':
+        return _echo_library_command(command, f'chatserv-{channel.casefold()}')
+    from managers.echo_eggdrop import EchoEggdropBot
+    result = EchoEggdropBot(app.root_path).execute(
+        command, user=f'chatserv:{channel.casefold()}', session_id=f'chatserv-{channel.casefold()}',
+        mode='chat',
+    )
+    return result['response']
+
+
+app.config['CHAT_SERV_PLATFORM_COMMAND_HANDLER'] = _chatserv_platform_command
+
+
+def _echo_library_command(command, session_id):
+    return get_chat_bot()._handle_workspace_command(command, 512, 0.7, str(session_id))
+
+
 def _chatserv_llm_handler(prompt, session_id):
-    return get_chat_bot().chat(prompt, session_id=session_id, max_tokens=1024)
+    from masterchief.ai.engine import get_ai_engine
+    return get_ai_engine(app.root_path).respond(
+        prompt,
+        session_id=session_id,
+        user_id=f'chatserv:{session_id.casefold()}',
+        mode='chat',
+        room=True,
+    )
 
 
 app.config['CHAT_SERV_LLM_HANDLER'] = _chatserv_llm_handler
@@ -7945,6 +7959,39 @@ def api_echo_chat():
 
         if not message:
             return jsonify({'ok': False, 'error': 'Message is required', 'response': 'Please type a message.'}), 400
+
+        if isinstance(message, str) and message.strip().startswith('!'):
+            command = message.strip()
+            name = command.split(maxsplit=1)[0][1:].casefold()
+            try:
+                configured_names = {
+                    item.get('name', '').casefold() for item in _load_echo_command_config()
+                }
+            except (OSError, ValueError, json.JSONDecodeError):
+                app.logger.exception('Unable to load Echo command configuration')
+                return jsonify({'ok': False, 'error': 'Command configuration could not be loaded.'}), 500
+            if (name in configured_names and name not in _ECHO_RESERVED_COMMAND_NAMES) or name in {
+                'commands', 'op', 'masterchief', 'deop', 'run', 'deploy', 'github_deploy',
+            }:
+                response = _echo_operator_command(command)
+                return jsonify({
+                    'ok': True,
+                    'response': response,
+                    'session_id': session_id,
+                    'timestamp': time.time(),
+                    'message_id': f"bot_{uuid.uuid4().hex}",
+                    'source': 'command',
+                })
+            if name == 'library':
+                response = _echo_library_command(command, session_id)
+                return jsonify({
+                    'ok': True,
+                    'response': response,
+                    'session_id': session_id,
+                    'timestamp': time.time(),
+                    'message_id': f"bot_{uuid.uuid4().hex}",
+                    'source': 'command',
+                })
 
         from managers.echo_eggdrop import EchoEggdropBot
         bot = EchoEggdropBot(app.root_path)

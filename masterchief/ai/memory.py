@@ -170,12 +170,15 @@ class AIMemory:
             ).fetchall()
         return [dict(row) for row in reversed(rows)]
 
-    def relevant_memories(self, user_id: str, query: str, limit: int = 6) -> list[dict[str, Any]]:
+    def relevant_memories(
+        self, user_id: str, query: str, limit: int = 6, *, include_default: bool = True
+    ) -> list[dict[str, Any]]:
         with self._connect() as conn:
             rows = conn.execute(
                 """SELECT id,category,fact,created_at FROM ai_memories
-                   WHERE user_id IN (?, 'default') ORDER BY created_at DESC LIMIT 500""",
-                (user_id,),
+                   WHERE user_id = ? OR (user_id = 'default' AND ?)
+                   ORDER BY created_at DESC LIMIT 500""",
+                (user_id, include_default),
             ).fetchall()
 
         query_tokens = set(_TOKEN_RE.findall(query.casefold()))
@@ -216,18 +219,18 @@ class AIMemory:
         ranked.sort(key=lambda pair: pair[0], reverse=True)
         return [item for _, item in ranked[:limit]]
 
-    def memory_prompt(self, user_id: str, query: str) -> str:
+    def memory_prompt(self, user_id: str, query: str, *, include_default: bool = True) -> str:
         with self._connect() as conn:
             profile_rows = conn.execute(
                 """SELECT category,fact FROM ai_memories
-                   WHERE user_id IN (?, 'default') AND category='profile'
+                   WHERE (user_id = ? OR (user_id = 'default' AND ?)) AND category='profile'
                    ORDER BY created_at DESC LIMIT 10""",
-                (user_id,),
+                (user_id, include_default),
             ).fetchall()
         memories = [dict(row) for row in profile_rows]
         known_facts = {item["fact"].casefold() for item in memories}
         memories.extend(
-            item for item in self.relevant_memories(user_id, query)
+            item for item in self.relevant_memories(user_id, query, include_default=include_default)
             if item["fact"].casefold() not in known_facts
         )
         lines = [

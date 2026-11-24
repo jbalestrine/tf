@@ -283,6 +283,7 @@ class EchoAIEngine:
         approval_user_id: str | None = None,
         max_tool_steps: int = 5,
         persona: str = "echo",
+        room: bool = False,
     ) -> dict[str, Any]:
         if not isinstance(mode, str) or mode not in {"chat", "agent"}:
             raise ValueError("Mode must be chat or agent.")
@@ -306,6 +307,7 @@ class EchoAIEngine:
             tool_results,
             mode,
             persona,
+            room,
         )
         browser_calls: list[dict[str, Any]] = []
         approval_card: dict[str, Any] | None = None
@@ -330,6 +332,9 @@ class EchoAIEngine:
                     args = call.get("arguments") or {}
                     if not isinstance(args, dict):
                         results.append({"tool": name, "error": "Tool arguments must be a JSON object."})
+                        continue
+                    if room:
+                        results.append({"tool": name, "error": "Platform tools are not available in a ChatServ room."})
                         continue
                     if mode == "chat" and name not in _READ_ONLY_TOOLS:
                         results.append({
@@ -383,7 +388,7 @@ class EchoAIEngine:
                 f"{latest_error or 'Check the configured GGUF model and llama-cpp-python worker.'}"
             )
         self.memory.remember_turn(user_id, session_id, text, response)
-        if latest_error is None and re.search(
+        if not room and latest_error is None and re.search(
             r"\b(?:that's wrong|that is wrong|correction:|instead,|don't do that|not just|"
             r"canned response|not responding|you keep)\b",
             text,
@@ -425,13 +430,14 @@ class EchoAIEngine:
         tool_results: Any,
         mode: str,
         persona: str = "echo",
+        room: bool = False,
     ) -> str:
-        user_profile = self.memory.memory_prompt(user_id, message)
+        user_profile = self.memory.memory_prompt(user_id, message, include_default=not room)
         repo_context = ""
-        if _CODE_OR_ACTION.search(message):
+        if not room and _CODE_OR_ACTION.search(message):
             repo_context = self.repo.retrieve_context(message, top_k=3)
         turns = self.memory.recent_turns(user_id, session_id, limit=12)
-        reflections = self.memory.recent_reflections(limit=3)
+        reflections = [] if room else self.memory.recent_reflections(limit=3)
         history_lines = []
         for turn in turns:
             if turn["role"] == "user":
@@ -458,7 +464,13 @@ class EchoAIEngine:
             "Never put executable code in a tool call other than the requested file content.",
             "Available tools:\n" + json.dumps(TOOL_SCHEMAS, ensure_ascii=False),
         ]
-        if mode == "chat":
+        if room:
+            core_parts[-1] = "No platform tools are available in this shared ChatServ room."
+            core_parts.append(
+                "This is a shared room. Respond conversationally to the named participant and "
+                "do not claim to have performed platform actions."
+            )
+        elif mode == "chat":
             core_parts[-1] = "Available read-only tools:\n" + json.dumps(
                 [tool for tool in TOOL_SCHEMAS if tool["name"] in _READ_ONLY_TOOLS],
                 ensure_ascii=False,

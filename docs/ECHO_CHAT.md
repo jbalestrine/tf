@@ -20,18 +20,16 @@ A trainable conversational AI chatbot named Echo that learns from interactions.
 
 In Echo chat:
 
-- `!help` — show the supported code-library commands.
-- `!commands` — show the full chat/operator command list.
+- `!help` — show Echo Chat's built-in help.
+- `!commands` — show the shared command catalog and configured add-ons.
 - `!library find <words>` — find indexed project script paths, including `data/scripts`.
-- `!write [python|powershell|bash|terraform] <task>` — draft a script using up to three matching local examples.
+- `!write [python|powershell|bash|terraform] <task>` — request a file proposal in Agent mode.
 - In `/echo-chat`, select **Agent / Site-Builder** to request a file proposal. The response includes a preview and **Approve and save** / **Reject proposal** controls; no file is written before approval.
 - In `/echo-chat`, **Chat / Brainstorm** is the default. It can read repository/site context and inspect the page, but cannot write files, navigate, or interact with page controls.
-- `!OP` or `!masterchief` — request 15-minute operator mode in this browser session. Requires a signed-in RBAC user whose role is `admin` and whose permission list includes `*`.
-- `!team <prompt>` — have configured local Ollama models answer in sequence, with each model seeing earlier replies. Requires authenticated RBAC admin operator mode.
-- `!team approve <candidate-id>` — approve a model-team response for optional offline LoRA adapter training. This does not start training.
-- `!status` — show the signed-in account and operator-mode state.
+- `!OP` or `!masterchief` — request the legacy 15-minute operator mode. Requires a signed-in RBAC admin. Web script commands now require the admin account but not this mode; SMS still requires operator mode.
+- `!status` — show platform status.
 - `!deop` — turn operator mode off.
-- Scripts are not executed from `/echo-chat`. Review and run them separately using the appropriate MasterChief tool.
+- `!run <project-relative-script> [arguments]` and enabled Command Center add-ons run immediately when explicitly sent by a signed-in RBAC admin from the same origin. They run as the server account, can change files and external systems, and do not produce an approval preview. The same applies in Chat and Agent modes.
 - `!deploy` or `!github_deploy` — push already committed changes to the repository's configured Git upstream. This does not create a commit or deploy a public website.
 
 Remote SMS commands are disabled by default. The ordinary AT&T/Google Voice consumer phone service does not provide an inbound webhook to run this app's commands. The optional Twilio receiver also requires a public HTTPS server and may incur number/message charges. Do not enable it for a no-cost setup. It responds only if `ECHO_ENABLE_TWILIO_COMMANDS=1` and the Twilio auth token, exact public webhook URL, and sender allowlist are all configured. The webhook validates Twilio's signature and the sender allowlist before accepting commands.
@@ -42,7 +40,7 @@ GitHub hosts the source repository; it does not keep this Flask application runn
 
 The dedicated `/echo-commands` **Command Center** lists built-ins and manages the separate script-backed command system. The Echo chat page's **Commands** panel shows clickable commands. Its **Code Wizard** walks through language, filename, task, functions, and safety requirements, then asks Echo for a proposal under `scripts/`. The inline card shows the proposed contents; approval uses the existing Echo change-approval flow, which validates paths and source syntax and creates backups for existing files. Approving a proposal does not run the script.
 
-The `/echo-chat` mode toggle defaults to Chat each time the page loads and does not create a separate session or memory namespace. Chat mode uses temperature `0.75`; Agent mode uses `0.15`. Both modes retain the same user memory and chat session. Agent mode can navigate, click, type, or submit controls on the active same-origin page; switch back to Chat mode to disable those actions. File proposals require the authenticated RBAC admin account to approve. Protected storage paths, environment files, unsupported file types, and invalid Python/JSON are rejected by the approval manager. Scripts, shell commands, pipeline runs, and custom command binds are not executable through Echo chat.
+The `/echo-chat` mode toggle defaults to Chat each time the page loads and does not create a separate session or memory namespace. Chat mode uses temperature `0.75`; Agent mode uses `0.15`. Both modes retain the same user memory and chat session. Agent mode can navigate, click, type, or submit controls on the active same-origin page; switch back to Chat mode to disable those actions. File proposals require the authenticated RBAC admin account to approve. Protected storage paths, environment files, unsupported file types, and invalid Python/JSON are rejected by the approval manager. Explicit `!run`, configured script commands, and `!deploy` are separate admin commands and can run immediately in either mode. Eggdrop shell binds and pipeline execution remain unavailable in Echo Chat.
 
 ## Assistant personas and identity
 
@@ -60,7 +58,11 @@ Open `/chatserv` for the web-based room service. Register with `!register <nick>
 
 The welcome message is read from `commands/MOTD.txt`, shown in the room UI and available with `!motd`; an authenticated RBAC admin can edit it in the Echo Command Center. `!ask <prompt>` explicitly asks Echo using the configured model and room role context. `!bot create <name> <persona>`, `!bot list`, and `!bot say <name> <message>` create room-scoped personas that share Echo's currently configured model; they are not independent model processes. Chats and room configuration are stored locally.
 
-Admin-only model loading is available with `!model list` and `!model load <gguf-filename>` after the GGUF file has been placed in the project's `models` directory. The API only accepts `.gguf` files resolved inside that directory; switching the configured path unloads any cached runtime model, and the newly selected model loads on a subsequent Echo response. Project script commands and `!run` still require the signed-in RBAC admin plus Echo operator mode (`!OP`); ordinary ChatServ accounts cannot run scripts or load models. Generated code remains a draft unless the admin separately issues an approved script command.
+Admin-only model loading is available with `!model list` and `!model load <gguf-filename>` after the GGUF file has been placed in the project's `models` directory. The API only accepts `.gguf` files resolved inside that directory; switching the configured path unloads any cached runtime model, and the newly selected model loads on a subsequent Echo response. `!run` and configured script commands require both an identified ChatServ user and a signed-in RBAC platform admin in the same browser session. They execute immediately without a preview, and their output is visible to room members. ChatServ room OP status alone does not grant platform admin access.
+
+ChatServ's `!ask` and room bots use the same conversational engine as Echo Chat, with separate room and bot conversation IDs and room-scoped user IDs. Private Echo Chat profile memories and shared default memories are not automatically imported into these contexts. Room conversations do not have model-invoked platform tools or repository context. Existing ChatServ messages remain visible in the room; they are not automatically imported into the new engine history. The Echo Memory page's older manual memory store remains separate from the AI memory used by Echo Chat; `!memories` in Echo Chat lists the current user's AI memories.
+
+The web training-job endpoint currently references a missing `tools/finetune_stub.py` for both its stub and PEFT choices. Collecting feedback does not mean model weights have been trained; do not rely on that web job until a real training integration is implemented.
 
 Use `!sendpage <nick> <page> [message]` from a room where you are owner/OP to send a user to an allowlisted MasterChief page; supported names are `home`, `echo-chat`, `commands`, `code`, `pipelines`, `about`, and `observability`. `!page <page>` navigates yourself. This is a browser-based ChatServ feature, not a standards-compliant public IRC network or wire-protocol server.
 
@@ -90,7 +92,7 @@ Set `ECHO_IRC_TOTP_SECRET` in the same local environment before starting the bri
 
 ## Local Model Team and Adapter Training
 
-By default, `!team` uses Echo's already-configured local model. No extra model names are required. To add more later, set `ECHO_TEAM_MODELS` to comma-separated model names installed in local Ollama; the default Echo model remains first. `ECHO_TEAM_MAX_MODELS` sets a bounded limit (default 16, hard maximum 32). Each turn is sequential: later models receive earlier models' replies. Large teams can take a long time or exceed available RAM/VRAM. Team replies are saved in `data/echo_model_team/pending.jsonl` and never change weights automatically. In authenticated Echo web chat operator mode, use `!team <prompt>` and review the returned candidate ID. Only `!team approve <candidate-id>` copies that example into `approved.jsonl`.
+The optional model-team component supports sequential discussions using configured local Ollama models. Echo Chat's current command router does not expose `!team`; do not assume that sending the command starts a team or approves training data. Team replies and approved examples remain separate from normal conversation.
 
 The optional offline trainer creates a LoRA adapter from approved examples; it does not overwrite the base checkpoint, update Ollama models automatically, or modify other models. It requires a local Hugging Face-format checkpoint directory (a GGUF file or an Ollama tag alone is not a training checkpoint), compatible hardware, and packages from `requirements-training.txt`. Install those optional dependencies only after selecting a compatible model and checking the hardware requirements. Example:
 

@@ -59,6 +59,9 @@ class TestEchoAgentSuite(unittest.TestCase):
         nav_pipe = bridge.detect_navigation_intent("open pipeline studio")
         self.assertIsNotNone(nav_pipe)
         self.assertEqual(nav_pipe["arguments"]["route"], "/pipelines")
+        nav_scripts = bridge.detect_navigation_intent("show me the scripts.")
+        self.assertIsNotNone(nav_scripts)
+        self.assertEqual(nav_scripts["arguments"]["route"], "/scripts")
 
     def test_app_tools_page_state(self):
         bridge = get_app_bridge(self.root_dir)

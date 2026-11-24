@@ -139,3 +139,30 @@ def test_chatserv_requires_same_origin_for_post_commands(tmp_path):
         headers={"Origin": "https://attacker.example"},
     )
     assert response.status_code == 403
+
+
+def test_chatserv_shared_platform_commands_require_platform_admin(tmp_path, monkeypatch):
+    app = _make_app(tmp_path)
+    calls = []
+    app.config["CHAT_SERV_PLATFORM_COMMAND_HANDLER"] = lambda command, channel: (
+        calls.append((command, channel)) or "platform response"
+    )
+    client = app.test_client()
+    assert _post(client, f"!register Alice {PASSWORD}").status_code == 200
+    assert _post(client, "!time").json["response"] == "platform response"
+    assert _post(client, "!git").status_code == 403
+    monkeypatch.setattr("blueprints.chatserv_routes._platform_admin", lambda: True)
+    assert _post(client, "!git").json["response"] == "platform response"
+    assert calls == [("!time", "#lobby"), ("!git", "#lobby")]
+
+
+def test_chatserv_script_command_requires_chatserv_identity_and_platform_admin(tmp_path, monkeypatch):
+    app = _make_app(tmp_path)
+    calls = []
+    app.config["CHAT_SERV_COMMAND_HANDLER"] = lambda command: calls.append(command) or "ran"
+    client = app.test_client()
+    monkeypatch.setattr("blueprints.chatserv_routes._platform_admin", lambda: True)
+    assert _post(client, "!run scripts/job.py").status_code == 401
+    assert _post(client, f"!register Alice {PASSWORD}").status_code == 200
+    assert _post(client, "!run scripts/job.py").json["response"] == "ran"
+    assert calls == ["!run scripts/job.py"]

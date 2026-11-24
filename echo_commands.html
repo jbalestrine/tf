@@ -43,7 +43,7 @@
   <main>
     <section>
       <h2>Command catalog</h2>
-      <p class="sub">Built-ins and script add-ons available to Echo. Use buttons to send commands to Echo; actions still require operator authentication.</p>
+      <p class="sub">Built-ins and script add-ons available to Echo. Script execution requires a signed-in RBAC admin.</p>
       <div id="status" class="status">Checking account and remote channel…</div>
       <div id="commands" class="command-list">Loading commands…</div>
       <div id="motdEditor" hidden style="margin-top:18px;border-top:1px solid var(--line);padding-top:14px">
@@ -56,7 +56,7 @@
 
     <section>
       <h2 id="editorTitle">Add script command add-on</h2>
-      <p class="sub">Expose a project script as a named `!command`. Add-on commands always require authenticated operator mode. They run as the MasterChief server account.</p>
+      <p class="sub">Expose a project script as a named `!command`. Authorized admins can execute add-ons immediately as the MasterChief server account, without a change preview.</p>
       <div class="wizard-steps"><span id="stepBadge1" class="active">1 · Command</span><span id="stepBadge2">2 · Script</span><span id="stepBadge3">3 · Review</span></div>
       <form id="commandForm">
         <div id="step1">
@@ -76,7 +76,7 @@
         <div id="step3" hidden>
           <h3>Review command add-on</h3>
           <pre id="preview" style="white-space:pre-wrap;background:#101019;border:1px solid var(--line);padding:12px;border-radius:8px"></pre>
-          <p class="sub">The command will not run during setup. Use !OP first, then explicitly send the command to execute it.</p>
+          <p class="sub">The command will not run during setup. An admin can execute it by explicitly sending the command.</p>
         </div>
         <div class="actions">
           <button id="backButton" type="button" hidden>Back</button>
@@ -127,22 +127,23 @@
         notice(error.message,'error');
       }
 
-      async function loadMotd() {
-        try {
-          const response=await fetch('/api/chatserv/state?channel=%23lobby');
-          const data=await response.json();
-          if(!response.ok||!data.ok)throw new Error(data.error||'Could not load MOTD');
-          byId('motdText').value=data.motd||'';
-        } catch(error) { notice('MOTD could not be loaded: '+error.message,'error'); }
-      }
-
-      byId('saveMotd').addEventListener('click',async()=>{
-        try {
-          await api('/api/chatserv/motd',{method:'POST',body:JSON.stringify({text:byId('motdText').value})});
-          notice('ChatServ MOTD saved to commands/MOTD.txt.','success');
-        } catch(error) { notice('MOTD save failed: '+error.message,'error'); }
-      });
     }
+
+    async function loadMotd() {
+      try {
+        const response=await fetch('/api/chatserv/state?channel=%23lobby');
+        const data=await response.json();
+        if(!response.ok||!data.ok)throw new Error(data.error||'Could not load MOTD');
+        byId('motdText').value=data.motd||'';
+      } catch(error) { notice('MOTD could not be loaded: '+error.message,'error'); }
+    }
+
+    byId('saveMotd').addEventListener('click',async()=>{
+      try {
+        await api('/api/chatserv/motd',{method:'POST',body:JSON.stringify({text:byId('motdText').value})});
+        notice('ChatServ MOTD saved to commands/MOTD.txt.','success');
+      } catch(error) { notice('MOTD save failed: '+error.message,'error'); }
+    });
 
     function renderCommands() {
       const list=byId('commands');
@@ -157,11 +158,12 @@
         description.textContent=command.description||'';
         const metadata=document.createElement('small');
         metadata.className='badge '+(command.operator_required?'admin':'');
-        metadata.textContent=command.operator_required?'Admin operator required':'Available';
+        metadata.textContent=command.enabled===false?'Disabled':(command.operator_required?'RBAC admin required':'Available');
         details.append(title,description,metadata);
         const buttons=document.createElement('div');buttons.className='actions';
         const send=document.createElement('button');
         send.type='button';send.textContent='Send';
+        send.disabled=command.enabled===false;
         send.addEventListener('click',()=>sendCommand('!'+command.name));
         buttons.appendChild(send);
         if(command.script && commandData.admin_authorized) {
@@ -209,7 +211,7 @@
         const name=byId('commandName').value.trim().toLowerCase();
         const description=byId('commandDescription').value.trim();
         const script=byId('scriptPath').value.trim();
-        byId('preview').textContent='Chat command: !'+name+'\nDescription: '+description+'\nScript: '+script+'\nAuthentication: RBAC admin + !OP required\nRun automatically during setup: No';
+        byId('preview').textContent='Chat command: !'+name+'\nDescription: '+description+'\nScript: '+script+'\nAuthentication: RBAC admin required\nRun automatically during setup: No';
         setWizardStep(3);
       }
     });

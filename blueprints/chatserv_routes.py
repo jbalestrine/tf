@@ -297,12 +297,31 @@ def _dispatch_chat_command(text: str, requested_channel: str | None):
         return _system_reply(f"Echo will use {Path(result['model']).name} on the next response.", context["name"])
 
     if command.startswith("!"):
-        safe_draft_commands = {"!help", "!commands", "!write", "!library"}
-        if lowered.split(maxsplit=1)[0] in safe_draft_commands:
+        token = lowered.split(maxsplit=1)[0]
+        if token in {"!time", "!az", "!azure", "!pipeline", "!pipe", "!git", "!status", "!library"}:
+            if token != "!time" and not _platform_admin():
+                raise ChatServError("This platform command requires a signed-in RBAC platform admin.")
+            handler = current_app.config.get("CHAT_SERV_PLATFORM_COMMAND_HANDLER")
+            if not callable(handler):
+                raise RuntimeError("The Echo platform command handler is not configured.")
+            handled = handler(command, context["name"])
+            manager.add_message(context["name"], None, "Echo", "echo", str(handled))
+            return _system_reply(str(handled), context["name"])
+        if token == "!write":
+            return _system_reply(
+                "Open Echo Chat in Agent mode to draft a file proposal for approval.", context["name"]
+            )
+        safe_draft_commands = {"!help", "!commands"}
+        if token in safe_draft_commands:
             handler = current_app.config.get("CHAT_SERV_COMMAND_HANDLER")
             if callable(handler):
                 handled = handler(command)
                 if handled is not None:
+                    if token == "!commands":
+                        handled = (
+                            "ChatServ room commands take precedence; use !help for room controls. "
+                            "Platform commands require a signed-in RBAC admin.\n\n" + str(handled)
+                        )
                     manager.add_message(context["name"], None, "Echo", "echo", str(handled))
                     return _system_reply(str(handled), context["name"])
             if lowered.startswith("!commands") or lowered == "!help":
