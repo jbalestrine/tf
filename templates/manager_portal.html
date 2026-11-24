@@ -1,41 +1,437 @@
 <!doctype html>
-<html><head><meta charset="utf-8"><title>Manager Portal</title>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Manager Portal | MasterChief</title>
 <style>
-body{font-family:Arial,Helvetica,sans-serif;margin:0;padding:0;background:#f5f7fb}
-.top{padding:12px;background:#1f2937;color:#fff;display:flex;align-items:center;justify-content:space-between}
-.container{display:flex;gap:16px;padding:16px}
-.kanban{flex:1;display:flex;gap:12px}
-.col{background:#fff;border-radius:6px;padding:8px;min-width:260px;box-shadow:0 2px 6px rgba(0,0,0,.06)}
-.col h3{margin:6px 0;font-size:14px}
-.card{background:#f8fafc;margin:8px 0;padding:8px;border-radius:4px;cursor:grab}
-.card.dragging{opacity:.5}
-.sidebar{width:360px}
-.section{background:#fff;padding:12px;border-radius:6px;box-shadow:0 2px 6px rgba(0,0,0,.04);margin-bottom:12px}
-.btn{display:inline-block;padding:8px 10px;background:#2563eb;color:#fff;border-radius:4px;text-decoration:none}
-label{display:block;margin-top:8px;font-size:13px}
-input,textarea,select{width:100%;padding:8px;margin-top:4px;border:1px solid #e5e7eb;border-radius:4px}
-</style></head><body>
-<div class="top"><div style="font-weight:700">Manager Portal</div><div><a href="/master-menu" style="color:#fff;text-decoration:none;margin-right:14px">Master Menu</a><a href="/" style="color:#fff;text-decoration:none">Back to Dashboard</a></div></div>
-<div class="container"><div class="kanban"><div class="col" data-status="todo"><h3>To Do</h3><div class="cards" id="col-todo"></div></div><div class="col" data-status="inprogress"><h3>In Progress</h3><div class="cards" id="col-inprogress"></div></div><div class="col" data-status="done"><h3>Done</h3><div class="cards" id="col-done"></div></div></div>
-<div class="sidebar"><div class="section"><h4>Create Task</h4><label>Title<input id="task-title"></label><label>Assignee<input id="task-assignee"></label><label>Module<input id="task-module" placeholder="echo"></label><label>Feature<input id="task-feature" placeholder="chat"></label><label>Workflow Item<input id="task-workflow" placeholder="api parity check"></label><label>Tags (comma-separated)<input id="task-tags" placeholder="llm, blocker, api"></label><label>Description<textarea id="task-desc"></textarea></label><label>Priority<select id="task-priority"><option>low</option><option selected>medium</option><option>high</option></select></label><div style="margin-top:8px"><a id="create-task" class="btn">Create</a></div></div>
-<div class="section"><h4>Workflow Index</h4><div id="workflow-index" style="font-size:13px;color:#334155">No items yet.</div></div>
-<div class="section"><h4>Effort Timeline</h4><div id="effort-timeline" style="max-height:200px;overflow:auto;font-size:12px;color:#334155">No activity yet.</div></div>
-<div class="section"><h4>Model Manager</h4><div id="models-list">Loading models...</div><label>Model path (or filename)<input id="model-input" placeholder="models/Phi-3-mini-4k-instruct-q4.gguf"></label><div style="margin-top:8px"><a id="preload-model" class="btn">Set Default Model</a></div></div>
-<div class="section"><h4>Test Runner</h4><div id="test-status">No test run yet.</div><div style="margin-top:8px"><a id="run-tests" class="btn">Run Tests</a></div><pre id="test-output" style="height:160px;overflow:auto;background:#0f172a;color:#e6eef8;padding:8px;border-radius:4px;margin-top:8px"></pre></div></div></div>
+:root{font-family:Inter,Segoe UI,Arial,sans-serif;color:#172033;background:#f3f6fb;font-synthesis:none}
+*{box-sizing:border-box}
+body{margin:0}
+button,input,textarea,select{font:inherit}
+.top{min-height:62px;padding:12px 24px;background:#172033;color:#fff;display:flex;align-items:center;justify-content:space-between}
+.top strong{font-size:18px}
+.top a{color:#dbeafe;text-decoration:none;margin-left:18px;font-size:13px}
+.top a:hover{text-decoration:underline}
+.page{max-width:1800px;margin:0 auto;padding:20px}
+.intro{display:flex;justify-content:space-between;align-items:end;gap:16px;margin-bottom:16px}
+.intro h1{font-size:24px;margin:0 0 4px}
+.muted{color:#64748b;font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(140px,1fr));gap:12px;margin-bottom:16px}
+.stat,.panel{background:#fff;border:1px solid #e3e9f2;border-radius:10px;box-shadow:0 2px 6px rgba(15,23,42,.04)}
+.stat{padding:14px 16px}
+.stat-label{color:#64748b;font-size:12px}
+.stat-value{font-size:25px;font-weight:700;margin-top:3px}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:16px;align-items:start}
+.main-column,.sidebar{min-width:0}
+.panel{padding:16px;margin-bottom:14px}
+.panel-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px}
+.panel-heading h2,.panel h2{font-size:16px;margin:0}
+.toolbar{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.toolbar input{width:min(300px,55vw)}
+input,textarea,select{width:100%;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;color:#172033}
+textarea{resize:vertical;min-height:72px}
+input:focus,textarea:focus,select:focus{outline:2px solid #bfdbfe;border-color:#60a5fa}
+label{display:block;color:#475569;font-size:12px;margin:10px 0 0}
+.hint{font-size:11px;color:#64748b;margin-top:4px}
+.btn{border:0;border-radius:6px;background:#2563eb;color:#fff;padding:8px 11px;font-weight:600;cursor:pointer}
+.btn:hover{background:#1d4ed8}
+.btn.secondary{background:#e2e8f0;color:#1e293b}
+.btn.secondary:hover{background:#cbd5e1}
+.btn.danger{background:#fee2e2;color:#991b1b}
+.btn.danger:hover{background:#fecaca}
+.btn.small{padding:5px 8px;font-size:11px}
+.message{display:none;margin:0 0 12px;padding:9px 10px;border-radius:6px;background:#fff7ed;color:#9a3412;font-size:13px}
+.message.visible{display:block}
+.backlog{display:grid;gap:7px}
+.tree-row{display:flex;align-items:center;gap:9px;padding:8px 9px;border:1px solid #eef2f7;border-radius:7px;min-width:0}
+.tree-title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.type-pill,.status-pill,.priority-pill{display:inline-block;border-radius:999px;padding:3px 7px;font-size:10px;font-weight:700;text-transform:uppercase;white-space:nowrap}
+.type-epic{background:#ede9fe;color:#6d28d9}.type-story{background:#dbeafe;color:#1d4ed8}.type-task{background:#e2e8f0;color:#334155}.type-impediment{background:#fee2e2;color:#b91c1c}
+.progress-wrap{display:flex;align-items:center;gap:7px;min-width:110px}
+.progress-track{height:6px;width:72px;background:#e2e8f0;border-radius:99px;overflow:hidden}
+.progress-fill{height:100%;background:#10b981;border-radius:99px}
+.progress-text{font-size:11px;color:#64748b}
+.empty{color:#64748b;font-size:13px;padding:12px 4px}
+.board-scroll{overflow-x:auto;padding-bottom:4px}
+.board{display:grid;grid-template-columns:repeat(4,minmax(215px,1fr));gap:10px;min-width:900px}
+.lane{background:#f8fafc;border:1px solid #e2e8f0;border-radius:9px;padding:9px;min-height:230px}
+.lane-head{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;margin:2px 2px 8px}
+.lane-count{font-size:11px;color:#64748b;background:#e2e8f0;border-radius:99px;padding:2px 7px}
+.cards{min-height:180px}
+.work-card{background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:10px;margin-bottom:8px;box-shadow:0 1px 3px rgba(15,23,42,.04)}
+.work-card.dragging{opacity:.45}
+.card-title{font-size:13px;font-weight:700;overflow-wrap:anywhere}
+.card-meta{font-size:11px;color:#64748b;margin-top:5px}
+.card-flags{display:flex;gap:5px;flex-wrap:wrap;margin-top:7px}
+.status-pill.blocked{background:#fee2e2;color:#b91c1c}.status-pill.waiting{background:#ffedd5;color:#c2410c}
+.priority-pill{background:#f1f5f9;color:#475569}
+.card-progress{margin-top:8px}
+.card-links{font-size:11px;color:#64748b;margin-top:6px;overflow-wrap:anywhere}
+.card-actions{display:flex;gap:6px;margin-top:9px}
+.form-actions{display:flex;gap:8px;margin-top:14px}
+.form-actions .btn{flex:1}
+.sidebar .panel h2{margin-bottom:5px}
+.multi-select{min-height:90px}
+.workflow-row,.timeline-row{padding:7px 0;border-bottom:1px solid #edf1f6;font-size:12px}
+.workflow-row:last-child,.timeline-row:last-child{border-bottom:0}
+#models-list{font-size:12px}
+.model-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0}
+#test-output{height:160px;overflow:auto;white-space:pre-wrap;background:#0f172a;color:#e6eef8;padding:9px;border-radius:6px;font-size:11px}
+@media(max-width:1250px){.layout{grid-template-columns:1fr}.sidebar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px}}
+@media(max-width:720px){.page{padding:12px}.top{padding:12px}.top nav a{margin-left:9px}.stats{grid-template-columns:repeat(2,1fr)}.intro{align-items:start;flex-direction:column}.panel{padding:12px}.sidebar{display:block}.toolbar{width:100%}.toolbar input{width:100%}.tree-row{flex-wrap:wrap}.progress-wrap{margin-left:auto}}
+</style>
+</head>
+<body>
+<header class="top">
+  <strong>MasterChief <span style="font-weight:400;color:#cbd5e1">/ Manager Portal</span></strong>
+  <nav><a href="/master-menu">Master Menu</a><a href="/">Dashboard</a></nav>
+</header>
+<main class="page">
+  <section class="intro">
+    <div><h1>Project work</h1><div class="muted">Plan epics, track stories, manage delivery tasks, and surface blockers.</div></div>
+    <button class="btn" id="new-item" type="button">+ New work item</button>
+  </section>
+  <section class="stats" aria-label="Work summary">
+    <div class="stat"><div class="stat-label">Total work items</div><div class="stat-value" id="stat-total">0</div></div>
+    <div class="stat"><div class="stat-label">In progress</div><div class="stat-value" id="stat-active">0</div></div>
+    <div class="stat"><div class="stat-label">Blocked / waiting</div><div class="stat-value" id="stat-blocked">0</div></div>
+    <div class="stat"><div class="stat-label">Completed</div><div class="stat-value" id="stat-completion">0%</div></div>
+  </section>
+  <div id="page-message" class="message" role="status"></div>
+  <div class="layout">
+    <div class="main-column">
+      <section class="panel">
+        <div class="panel-heading">
+          <div><h2>Backlog hierarchy</h2><div class="muted">Epic -> story -> task, with impediments attached where they belong.</div></div>
+          <div class="toolbar"><input id="work-search" type="search" placeholder="Search title, owner, or scope" aria-label="Search work items"></div>
+        </div>
+        <div id="backlog-list" class="backlog"><div class="empty">Loading work items...</div></div>
+      </section>
+      <section class="panel">
+        <div class="panel-heading"><div><h2>Delivery board</h2><div class="muted">Drag cards between states. Blocked work requires a reason.</div></div></div>
+        <div class="board-scroll"><div class="board">
+          <section class="lane" data-status="todo"><div class="lane-head">To do <span class="lane-count" id="count-todo">0</span></div><div class="cards" id="col-todo"></div></section>
+          <section class="lane" data-status="inprogress"><div class="lane-head">In progress <span class="lane-count" id="count-inprogress">0</span></div><div class="cards" id="col-inprogress"></div></section>
+          <section class="lane" data-status="blocked"><div class="lane-head">Blocked <span class="lane-count" id="count-blocked">0</span></div><div class="cards" id="col-blocked"></div></section>
+          <section class="lane" data-status="done"><div class="lane-head">Done <span class="lane-count" id="count-done">0</span></div><div class="cards" id="col-done"></div></section>
+        </div></div>
+      </section>
+    </div>
+    <aside class="sidebar">
+      <section class="panel" id="form-panel">
+        <h2 id="form-heading">Create work item</h2>
+        <div class="muted">Add an epic, user story, delivery task, or impediment.</div>
+        <form id="work-form">
+          <input id="item-id" type="hidden">
+          <label>Work item type
+            <select id="item-type"><option value="epic">Epic</option><option value="story">User story</option><option value="task" selected>Task</option><option value="impediment">Impediment</option></select>
+          </label>
+          <label>Title<input id="item-title" maxlength="200" required></label>
+          <label>Status
+            <select id="item-status"><option value="todo">To do</option><option value="inprogress">In progress</option><option value="blocked">Blocked</option><option value="done">Done</option></select>
+          </label>
+          <label>Parent work item<select id="item-parent"><option value="">No parent</option></select></label>
+          <div class="form-row">
+            <label>Progress %<input id="item-progress" type="number" min="0" max="100" step="1" value="0"></label>
+            <label>Priority<select id="item-priority"><option value="low">Low</option><option value="medium" selected>Medium</option><option value="high">High</option></select></label>
+          </div>
+          <div id="progress-hint" class="hint">Progress is derived from child work when available.</div>
+          <label>Blocker / impediment reason<textarea id="item-blocked-reason" maxlength="1000" placeholder="Required when status is Blocked"></textarea></label>
+          <label>Depends on <select id="item-dependencies" class="multi-select" multiple></select></label>
+          <div class="hint">Use Ctrl or Command to select multiple dependencies.</div>
+          <label>Assignee<input id="item-assignee"></label>
+          <label>Module<input id="item-module" placeholder="e.g. Pipeline Studio"></label>
+          <label>Feature<input id="item-feature" placeholder="e.g. Pipeline wizard"></label>
+          <label>Workflow item<input id="item-workflow" placeholder="e.g. validate workspace path"></label>
+          <label>Tags (comma-separated)<input id="item-tags" placeholder="release, api, blocker"></label>
+          <label>Description<textarea id="item-description" maxlength="4000"></textarea></label>
+          <div class="form-actions"><button class="btn" type="submit" id="save-item">Create item</button><button class="btn secondary" type="button" id="cancel-edit" hidden>Cancel</button></div>
+        </form>
+      </section>
+      <section class="panel"><h2>Workflow index</h2><div id="workflow-index" class="muted" style="margin-top:8px">No work items yet.</div></section>
+      <section class="panel"><h2>Effort timeline</h2><div id="effort-timeline" style="max-height:230px;overflow:auto;margin-top:6px">No activity yet.</div></section>
+      <section class="panel">
+        <h2>Model Manager</h2><div id="models-list" class="muted" style="margin-top:8px">Loading models...</div>
+        <label>Model path or filename<input id="model-input" placeholder="models/model.gguf"></label>
+        <button id="preload-model" class="btn" type="button" style="margin-top:9px">Set default model</button>
+      </section>
+      <section class="panel">
+        <h2>Test Runner</h2><div id="test-status" class="muted" style="margin-top:8px">Checking status...</div>
+        <button id="run-tests" class="btn" type="button" style="margin-top:9px">Run tests</button>
+        <pre id="test-output"></pre>
+      </section>
+    </aside>
+  </div>
+</main>
 <script>
-async function api(path, opts){const res = await fetch(path, opts); return res.json();}
-function el(html){const d=document.createElement('div');d.innerHTML=html.trim();return d.firstChild}
-function esc(v){return String(v==null?'':v).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;')}
-let dragged=null;
-function renderCard(t){const tags=(Array.isArray(t.tags)?t.tags:[]).map(tag=>`<span style="display:inline-block;background:#e2e8f0;color:#0f172a;padding:1px 6px;border-radius:999px;margin-right:4px;margin-top:4px;font-size:11px">${esc(tag)}</span>`).join('');const scope=[t.module,t.feature,t.workflow_item].filter(Boolean).map(esc).join(' / ');const node = el(`<div class="card" draggable="true" data-id="${t.id}"><strong>${esc(t.title)}</strong><div style="font-size:12px;color:#555">${esc(t.assignee||'unassigned')} • ${esc(t.priority)}</div>${scope?`<div style="font-size:12px;color:#0f766e;margin-top:4px">${scope}</div>`:''}${tags?`<div>${tags}</div>`:''}<div style="margin-top:6px;font-size:13px">${esc((t.description||'').slice(0,200))}</div></div>`);node.addEventListener('dragstart',e=>{dragged=node;node.classList.add('dragging')});node.addEventListener('dragend',e=>{dragged=null;node.classList.remove('dragging')});node.addEventListener('dblclick',async e=>{const newTitle=prompt('Edit title',t.title); if(newTitle!==null){t.title=newTitle; await fetch('/api/manager/tasks',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(t)}); loadTasks();}});return node;}
-function renderWorkflowIndex(tasks){const bucket={};tasks.forEach(t=>{const k=[t.module||'unscoped',t.feature||'general'].join(' / ');bucket[k]=bucket[k]||[];bucket[k].push(t)});const lines=Object.keys(bucket).sort().map(k=>{const counts={todo:0,inprogress:0,done:0};bucket[k].forEach(t=>{const s=t.status||'todo';if(counts[s]!==undefined) counts[s]+=1});return `<div style="margin-bottom:8px"><strong>${esc(k)}</strong><div style="color:#64748b">todo ${counts.todo} • in progress ${counts.inprogress} • done ${counts.done}</div></div>`});document.getElementById('workflow-index').innerHTML=lines.length?lines.join(''):'No items yet.';}
-function renderEffortTimeline(tasks){const sorted=[...tasks].sort((a,b)=>String(b.updated_at||b.created_at||'').localeCompare(String(a.updated_at||a.created_at||'')));const rows=sorted.slice(0,30).map(t=>{const when=t.updated_at||t.created_at||'';const scope=[t.module,t.feature,t.workflow_item].filter(Boolean).join(' / ');return `<div style="padding:6px 0;border-bottom:1px solid #e2e8f0"><div><strong>${esc(t.title)}</strong> <span style="color:#64748b">(${esc(t.status||'todo')})</span></div><div style="color:#64748b">${esc(scope||'unscoped')} • ${esc(when)}</div></div>`});document.getElementById('effort-timeline').innerHTML=rows.length?rows.join(''):'No activity yet.';}
-async function loadTasks(){const j = await api('/api/manager/tasks');['todo','inprogress','done'].forEach(s=>document.getElementById('col-'+s).innerHTML='');j.forEach(t=>{document.getElementById('col-'+(t.status||'todo')).appendChild(renderCard(t))});renderWorkflowIndex(j);renderEffortTimeline(j);} 
-document.querySelectorAll('.col').forEach(col=>{col.addEventListener('dragover',e=>e.preventDefault());col.addEventListener('drop',async e=>{e.preventDefault(); if(!dragged) return; const id=dragged.dataset.id; const status=col.dataset.status; await fetch('/api/manager/tasks',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({id,status})}); loadTasks();});});
-document.getElementById('create-task').addEventListener('click',async e=>{const title=document.getElementById('task-title').value.trim(); if(!title) return alert('Title required');const payload={title,assignee:document.getElementById('task-assignee').value,module:document.getElementById('task-module').value,feature:document.getElementById('task-feature').value,workflow_item:document.getElementById('task-workflow').value,tags:document.getElementById('task-tags').value,description:document.getElementById('task-desc').value,priority:document.getElementById('task-priority').value,status:'todo'};await fetch('/api/manager/tasks',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)}); ['task-title','task-assignee','task-module','task-feature','task-workflow','task-tags','task-desc'].forEach(id=>document.getElementById(id).value=''); loadTasks();});
-async function loadModels(){const j = await api('/api/manager/models');const node = document.getElementById('models-list'); node.innerHTML='';node.appendChild(el('<div style="font-size:13px;margin-bottom:8px">Available models:</div>'));j.models.forEach(m=>{const row=el(`<div style="margin-bottom:6px"><code style="font-size:12px">${m}</code> ${j.default===m?'<strong>(default)</strong>':''} <button data-m="${m}" class="btn" style="background:#0ea5a4;margin-left:8px">Use</button></div>`); row.querySelector('button').addEventListener('click',async ()=>{document.getElementById('model-input').value=m}); node.appendChild(row)});} 
-document.getElementById('preload-model').addEventListener('click',async ()=>{const model=document.getElementById('model-input').value.trim(); if(!model) return alert('model path required'); const j=await api('/api/manager/models/preload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model})}); alert(j.ok? 'Default model set' : ('Error: '+(j.error||'unknown'))); loadModels();});
-document.getElementById('run-tests').addEventListener('click',async ()=>{document.getElementById('test-status').innerText='Queued...'; const r=await api('/api/manager/run_tests',{method:'POST'}); if(!r.ok){document.getElementById('test-status').innerText='Failed to start'; return;} pollTests();});
-async function pollTests(){document.getElementById('test-status').innerText='Running...'; const j=await api('/api/manager/run_tests/status'); if(j.running){document.getElementById('test-output').innerText=j.output||''; setTimeout(pollTests,2000); return;} document.getElementById('test-status').innerText='Last run: '+(j.finished_at||''); document.getElementById('test-output').innerText=j.output||'';}
-loadTasks(); loadModels(); pollTests();
-</script></body></html>
+const statuses=['todo','inprogress','blocked','done'];
+const typeLabels={epic:'Epic',story:'Story',task:'Task',impediment:'Impediment'};
+let workItems=[];
+let draggedCard=null;
+
+async function api(path, options){
+  const response=await fetch(path,options);
+  let result={};
+  try{result=await response.json()}catch(error){if(response.ok)throw new Error('The server returned an unreadable response.')}
+  if(!response.ok)throw new Error(result.error||`Request failed (${response.status}).`);
+  return result;
+}
+function esc(value){return String(value==null?'':value).replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]))}
+function statusOf(item){return statuses.includes(item.status)?item.status:'todo'}
+function showMessage(message){const node=document.getElementById('page-message');node.textContent=message;node.classList.add('visible')}
+function clearMessage(){const node=document.getElementById('page-message');node.textContent='';node.classList.remove('visible')}
+function typePill(type){const safeType=typeLabels[type]?type:'task';return `<span class="type-pill type-${safeType}">${typeLabels[safeType]}</span>`}
+function progressMarkup(item, extraClass){
+  const progress=Math.max(0,Math.min(100,Number(item.progress)||0));
+  return `<div class="progress-wrap ${extraClass||''}"><div class="progress-track"><div class="progress-fill" style="width:${progress}%"></div></div><span class="progress-text">${progress}%${item.progress_derived?' - derived':''}</span></div>`;
+}
+function filteredItems(){
+  const query=document.getElementById('work-search').value.trim().toLowerCase();
+  if(!query)return workItems;
+  return workItems.filter(item=>[item.title,item.assignee,item.module,item.feature,item.workflow_item,item.description].some(value=>String(value||'').toLowerCase().includes(query)));
+}
+function renderSummary(){
+  const done=workItems.filter(item=>statusOf(item)==='done').length;
+  document.getElementById('stat-total').textContent=workItems.length;
+  document.getElementById('stat-active').textContent=workItems.filter(item=>statusOf(item)==='inprogress').length;
+  document.getElementById('stat-blocked').textContent=workItems.filter(item=>item.effectively_blocked).length;
+  document.getElementById('stat-completion').textContent=`${workItems.length?Math.round(done/workItems.length*100):0}%`;
+}
+function renderHierarchy(items){
+  const visible=new Set(items.map(item=>item.id));
+  const byParent=new Map();
+  items.forEach(item=>{if(item.parent_id&&visible.has(item.parent_id)){const siblings=byParent.get(item.parent_id)||[];siblings.push(item);byParent.set(item.parent_id,siblings)}});
+  const sortItems=list=>list.sort((a,b)=>a.title.localeCompare(b.title));
+  const rows=[];
+  const visited=new Set();
+  function add(item,depth){
+    if(visited.has(item.id))return;
+    visited.add(item.id);
+    const scope=[item.assignee,item.module,item.feature].filter(Boolean).join(' | ');
+    rows.push(`<div class="tree-row" style="margin-left:${Math.min(depth,8)*16}px"><span class="tree-title" title="${esc(item.title)}">${esc(item.title)}</span>${typePill(item.type)}<span class="muted">${esc(statusOf(item))}</span>${progressMarkup(item)}${scope?`<span class="muted">${esc(scope)}</span>`:''}<button type="button" class="btn secondary small" data-edit="${esc(item.id)}">Edit</button></div>`);
+    sortItems(byParent.get(item.id)||[]).forEach(child=>add(child,depth+1));
+  }
+  sortItems(items.filter(item=>!item.parent_id||!visible.has(item.parent_id))).forEach(item=>add(item,0));
+  sortItems(items).forEach(item=>add(item,0));
+  const container=document.getElementById('backlog-list');
+  container.innerHTML=rows.length?rows.join(''):'<div class="empty">No work items match this search.</div>';
+  container.querySelectorAll('[data-edit]').forEach(button=>button.addEventListener('click',()=>editItem(button.dataset.edit)));
+}
+function renderCard(item){
+  const parent=workItems.find(candidate=>candidate.id===item.parent_id);
+  const dependencies=item.dependency_items||[];
+  const tags=(item.tags||[]).map(tag=>`<span class="status-pill">${esc(tag)}</span>`).join('');
+  const waiting=item.dependency_blocked?'<span class="status-pill waiting">Waiting on dependency</span>':'';
+  const blocked=item.status==='blocked'?'<span class="status-pill blocked">Blocked</span>':'';
+  const reason=item.blocked_reason?`<div class="card-links"><strong>Blocker:</strong> ${esc(item.blocked_reason)}</div>`:'';
+  const depends=dependencies.length?`<div class="card-links"><strong>Depends on:</strong> ${dependencies.map(dependency=>esc(dependency.title)+` (${esc(dependency.status)})`).join(', ')}</div>`:'';
+  const scope=[item.module,item.feature,item.workflow_item].filter(Boolean).join(' / ');
+  const markup=`<article class="work-card" draggable="true" data-id="${esc(item.id)}">
+    <div class="card-title">${esc(item.title)}</div>
+    <div class="card-meta">${typeLabels[item.type]||'Task'} | ${esc(item.assignee||'Unassigned')} | ${esc(item.priority||'medium')} priority</div>
+    <div class="card-flags">${typePill(item.type)}${blocked}${waiting}${tags}</div>
+    ${scope?`<div class="card-meta">${esc(scope)}</div>`:''}
+    ${parent?`<div class="card-links">Parent: ${esc(parent.title)}</div>`:''}
+    ${reason}${depends}
+    ${item.description?`<div class="card-meta">${esc(item.description)}</div>`:''}
+    <div class="card-progress">${progressMarkup(item)}</div>
+    <div class="card-actions"><button type="button" class="btn secondary small" data-edit="${esc(item.id)}">Edit</button><button type="button" class="btn danger small" data-delete="${esc(item.id)}">Delete</button></div>
+  </article>`;
+  const node=document.createElement('div');
+  node.innerHTML=markup;
+  const card=node.firstElementChild;
+  card.addEventListener('dragstart',()=>{draggedCard=card;card.classList.add('dragging')});
+  card.addEventListener('dragend',()=>{draggedCard=null;card.classList.remove('dragging')});
+  card.querySelector('[data-edit]').addEventListener('click',()=>editItem(item.id));
+  card.querySelector('[data-delete]').addEventListener('click',()=>deleteItem(item));
+  return card;
+}
+function renderBoard(items){
+  statuses.forEach(status=>{
+    const laneItems=items.filter(item=>statusOf(item)===status).sort((a,b)=>a.title.localeCompare(b.title));
+    const container=document.getElementById(`col-${status}`);
+    container.innerHTML='';
+    laneItems.forEach(item=>container.appendChild(renderCard(item)));
+    document.getElementById(`count-${status}`).textContent=laneItems.length;
+  });
+}
+function renderWorkflowIndex(){
+  const buckets=new Map();
+  workItems.forEach(item=>{
+    const key=[item.module||'Unscoped',item.feature||'General'].join(' / ');
+    const entry=buckets.get(key)||{todo:0,inprogress:0,blocked:0,done:0};
+    entry[statusOf(item)]+=1;buckets.set(key,entry);
+  });
+  const rows=[...buckets.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([name,count])=>`<div class="workflow-row"><strong>${esc(name)}</strong><div class="muted">To do ${count.todo} | Active ${count.inprogress} | Blocked ${count.blocked} | Done ${count.done}</div></div>`);
+  document.getElementById('workflow-index').innerHTML=rows.length?rows.join(''):'No work items yet.';
+}
+function renderTimeline(){
+  const sorted=[...workItems].sort((a,b)=>String(b.updated_at||b.created_at||'').localeCompare(String(a.updated_at||a.created_at||'')));
+  const rows=sorted.slice(0,30).map(item=>{
+    const when=item.updated_at||item.created_at||'';
+    const scope=[item.module,item.feature,item.workflow_item].filter(Boolean).join(' / ');
+    return `<div class="timeline-row"><strong>${esc(item.title)}</strong><div class="muted">${esc(typeLabels[item.type]||'Task')} | ${esc(statusOf(item))} | ${esc(scope||'Unscoped')} | ${esc(when)}</div></div>`;
+  });
+  document.getElementById('effort-timeline').innerHTML=rows.length?rows.join(''):'No activity yet.';
+}
+function renderAll(){
+  renderSummary();
+  const visible=filteredItems();
+  renderHierarchy(visible);
+  renderBoard(visible);
+  renderWorkflowIndex();
+  renderTimeline();
+}
+async function loadTasks(){
+  try{workItems=await api('/api/manager/tasks');clearMessage();refreshFormOptions(document.getElementById('item-id').value);renderAll()}
+  catch(error){showMessage(`Could not load work items: ${error.message}`)}
+}
+function refreshFormOptions(currentId){
+  const type=document.getElementById('item-type').value;
+  const parent=document.getElementById('item-parent');
+  const previous=parent.value;
+  const eligible=workItems.filter(item=>item.id!==currentId&&(
+    (type==='story'&&item.type==='epic')||
+    (type==='task'&&item.type==='story')||
+    (type==='impediment'&&['epic','story','task'].includes(item.type))
+  ));
+  parent.innerHTML='<option value="">No parent</option>'+eligible.map(item=>`<option value="${esc(item.id)}">${esc(item.title)} (${esc(typeLabels[item.type]||item.type)})</option>`).join('');
+  if(eligible.some(item=>item.id===previous))parent.value=previous;
+  const dependencySelect=document.getElementById('item-dependencies');
+  const selected=new Set(Array.from(dependencySelect.selectedOptions).map(option=>option.value));
+  dependencySelect.innerHTML=workItems.filter(item=>item.id!==currentId).map(item=>`<option value="${esc(item.id)}">${esc(item.title)} (${esc(typeLabels[item.type]||item.type)} | ${esc(statusOf(item))})</option>`).join('');
+  Array.from(dependencySelect.options).forEach(option=>{option.selected=selected.has(option.value)});
+  document.getElementById('item-parent').disabled=type==='epic';
+  if(type==='epic')parent.value='';
+  document.getElementById('progress-hint').textContent=workItems.some(item=>item.parent_id===currentId)
+    ?'Progress is derived from child work when available.'
+    :'Progress is manually tracked until child work is added.';
+  document.getElementById('item-progress').disabled=workItems.some(item=>item.parent_id===currentId);
+}
+function resetForm(){
+  document.getElementById('work-form').reset();
+  document.getElementById('item-id').value='';
+  document.getElementById('item-type').value='task';
+  document.getElementById('item-status').value='todo';
+  document.getElementById('item-progress').value='0';
+  document.getElementById('form-heading').textContent='Create work item';
+  document.getElementById('save-item').textContent='Create item';
+  document.getElementById('cancel-edit').hidden=true;
+  document.getElementById('item-parent').disabled=false;
+  refreshFormOptions('');
+  updateBlockedReasonRequirement();
+}
+function editItem(id){
+  const item=workItems.find(candidate=>candidate.id===id);
+  if(!item)return;
+  document.getElementById('item-id').value=item.id;
+  document.getElementById('item-type').value=item.type||'task';
+  refreshFormOptions(item.id);
+  document.getElementById('item-title').value=item.title||'';
+  document.getElementById('item-status').value=statusOf(item);
+  document.getElementById('item-parent').value=item.parent_id||'';
+  document.getElementById('item-progress').value=Number(item.progress)||0;
+  document.getElementById('item-priority').value=item.priority||'medium';
+  document.getElementById('item-blocked-reason').value=item.blocked_reason||'';
+  document.getElementById('item-assignee').value=item.assignee||'';
+  document.getElementById('item-module').value=item.module||'';
+  document.getElementById('item-feature').value=item.feature||'';
+  document.getElementById('item-workflow').value=item.workflow_item||'';
+  document.getElementById('item-tags').value=(item.tags||[]).join(', ');
+  document.getElementById('item-description').value=item.description||'';
+  const dependencies=new Set(item.depends_on||[]);
+  Array.from(document.getElementById('item-dependencies').options).forEach(option=>{option.selected=dependencies.has(option.value)});
+  document.getElementById('form-heading').textContent='Edit work item';
+  document.getElementById('save-item').textContent='Save changes';
+  document.getElementById('cancel-edit').hidden=false;
+  updateBlockedReasonRequirement();
+  document.getElementById('form-panel').scrollIntoView({behavior:'smooth',block:'start'});
+}
+function updateBlockedReasonRequirement(){
+  document.getElementById('item-blocked-reason').required=document.getElementById('item-status').value==='blocked';
+}
+async function deleteItem(item){
+  if(!confirm(`Delete "${item.title}"? Items with children or dependencies cannot be deleted.`))return;
+  clearMessage();
+  try{await api(`/api/manager/tasks?id=${encodeURIComponent(item.id)}`,{method:'DELETE'});await loadTasks()}
+  catch(error){showMessage(error.message)}
+}
+document.getElementById('work-form').addEventListener('submit',async event=>{
+  event.preventDefault();clearMessage();
+  const id=document.getElementById('item-id').value;
+  const payload={
+    id:id||undefined,
+    type:document.getElementById('item-type').value,
+    title:document.getElementById('item-title').value.trim(),
+    status:document.getElementById('item-status').value,
+    parent_id:document.getElementById('item-parent').value||null,
+    progress:Number(document.getElementById('item-progress').value),
+    priority:document.getElementById('item-priority').value,
+    blocked_reason:document.getElementById('item-blocked-reason').value.trim(),
+    depends_on:Array.from(document.getElementById('item-dependencies').selectedOptions).map(option=>option.value),
+    assignee:document.getElementById('item-assignee').value.trim(),
+    module:document.getElementById('item-module').value.trim(),
+    feature:document.getElementById('item-feature').value.trim(),
+    workflow_item:document.getElementById('item-workflow').value.trim(),
+    tags:document.getElementById('item-tags').value,
+    description:document.getElementById('item-description').value.trim()
+  };
+  try{
+    await api('/api/manager/tasks',{method:id?'PUT':'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    resetForm();await loadTasks();
+  }catch(error){showMessage(error.message)}
+});
+document.getElementById('new-item').addEventListener('click',()=>{resetForm();document.getElementById('form-panel').scrollIntoView({behavior:'smooth',block:'start'});document.getElementById('item-title').focus()});
+document.getElementById('cancel-edit').addEventListener('click',resetForm);
+document.getElementById('item-type').addEventListener('change',()=>refreshFormOptions(document.getElementById('item-id').value));
+document.getElementById('item-status').addEventListener('change',updateBlockedReasonRequirement);
+document.getElementById('work-search').addEventListener('input',renderAll);
+document.querySelectorAll('.lane').forEach(lane=>{
+  lane.addEventListener('dragover',event=>event.preventDefault());
+  lane.addEventListener('drop',async event=>{
+    event.preventDefault();if(!draggedCard)return;
+    const item=workItems.find(candidate=>candidate.id===draggedCard.dataset.id);
+    if(!item)return;
+    const nextStatus=lane.dataset.status;
+    if(nextStatus==='blocked'&&!item.blocked_reason){editItem(item.id);showMessage('Add a blocker reason before moving this item to Blocked.');return}
+    clearMessage();
+    try{await api('/api/manager/tasks',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:item.id,status:nextStatus})});await loadTasks()}
+    catch(error){showMessage(error.message)}
+  });
+});
+async function loadModels(){
+  const container=document.getElementById('models-list');
+  try{
+    const result=await api('/api/manager/models');
+    const models=result.models||[];
+    container.innerHTML=models.length?models.map(model=>`<div class="model-row"><code>${esc(model)}</code>${result.default===model?'<strong>Default</strong>':`<button class="btn secondary small" type="button" data-model="${esc(model)}">Use</button>`}</div>`).join(''):'No models found.';
+    container.querySelectorAll('[data-model]').forEach(button=>button.addEventListener('click',()=>{document.getElementById('model-input').value=button.dataset.model}));
+  }catch(error){container.textContent=`Could not load models: ${error.message}`}
+}
+document.getElementById('preload-model').addEventListener('click',async()=>{
+  const model=document.getElementById('model-input').value.trim();
+  if(!model){showMessage('Enter a model path or filename first.');return}
+  try{const result=await api('/api/manager/models/preload',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model})});showMessage(result.ok?'Default model set.':(result.error||'Unable to set default model.'));await loadModels()}
+  catch(error){showMessage(error.message)}
+});
+async function pollTests(){
+  try{
+    const result=await api('/api/manager/run_tests/status');
+    document.getElementById('test-status').textContent=result.running?'Tests are running...':`Last run: ${result.finished_at||'No completed run'}`;
+    document.getElementById('test-output').textContent=result.output||'';
+    if(result.running)setTimeout(pollTests,2000);
+  }catch(error){document.getElementById('test-status').textContent=`Unable to read test status: ${error.message}`}
+}
+document.getElementById('run-tests').addEventListener('click',async()=>{
+  document.getElementById('test-status').textContent='Starting test run...';
+  try{const result=await api('/api/manager/run_tests',{method:'POST'});if(!result.ok)throw new Error(result.error||'Could not start tests.');pollTests()}
+  catch(error){document.getElementById('test-status').textContent=error.message}
+});
+resetForm();
+loadTasks();
+loadModels();
+pollTests();
+</script>
+</body>
+</html>

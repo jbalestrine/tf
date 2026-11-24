@@ -9,9 +9,11 @@ from flask import request, jsonify
 
 class RBACManager:
     ALL_PERMISSIONS = [
-        'dashboard','echo-chat','scripts','web_ide','processes','services',
-        'addons','training','pipelines','cloud','secrets_read','secrets_write',
-        'resources','notifications','rbac','marketplace'
+        'dashboard', 'echo-chat', 'scripts', 'web_ide', 'processes', 'services',
+        'addons', 'training', 'pipelines', 'cloud', 'secrets_read', 'secrets_write',
+        'resources', 'notifications', 'rbac', 'marketplace',
+        'azure_studio', 'azure_cli_exec', 'deployments', 'archetypes',
+        'pipelines_execute', 'pipelines_approve'
     ]
 
     def __init__(self, db_path):
@@ -35,9 +37,17 @@ class RBACManager:
                 }],
                 'roles': [
                     {'name': 'admin', 'permissions': ['*'], 'builtin': True},
-                    {'name': 'developer', 'permissions': ['dashboard','echo-chat','scripts','web_ide','resources','secrets_read','pipelines','marketplace','training'], 'builtin': True},
-                    {'name': 'operator', 'permissions': ['dashboard','pipelines','processes','services','cloud','secrets_read','notifications'], 'builtin': True},
-                    {'name': 'viewer', 'permissions': ['dashboard','echo-chat'], 'builtin': True}
+                    {'name': 'developer', 'permissions': [
+                        'dashboard', 'echo-chat', 'scripts', 'web_ide', 'resources',
+                        'secrets_read', 'pipelines', 'pipelines_execute', 'azure_studio',
+                        'archetypes', 'marketplace', 'training'
+                    ], 'builtin': True},
+                    {'name': 'operator', 'permissions': [
+                        'dashboard', 'pipelines', 'pipelines_execute', 'pipelines_approve',
+                        'processes', 'services', 'cloud', 'azure_studio', 'secrets_read',
+                        'notifications'
+                    ], 'builtin': True},
+                    {'name': 'viewer', 'permissions': ['dashboard', 'echo-chat'], 'builtin': True}
                 ],
                 'sessions': [],
                 'audit_log': []
@@ -175,6 +185,11 @@ class RBACManager:
     def get_audit_log(self, limit=100):
         d = self._load()
         return list(reversed(d.get('audit_log', [])))[:limit]
+
+    def record_audit_event(self, user: str, action: str, details: str = '') -> None:
+        d = self._load()
+        self._audit(d, user, action, details)
+        self._save(d)
 
     def _audit(self, data, user, action, details=''):
         data.setdefault('audit_log', []).append({

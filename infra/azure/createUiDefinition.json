@@ -1,0 +1,78 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/0.1.2-preview/CreateUIDefinition.MultiVm.json#",
+  "handler": "Microsoft.Azure.CreateUIDef",
+  "version": "0.1.2-preview",
+  "parameters": {
+    "basics": {
+      "description": "Configure core deployment settings, subscription, and resource group for MasterChief.",
+      "subscription": {
+        "resourceProviders": [
+          "Microsoft.Web",
+          "Microsoft.Storage",
+          "Microsoft.KeyVault",
+          "Microsoft.Insights"
+        ]
+      },
+      "location": {
+        "metadata": {
+          "hidden": false
+        }
+      }
+    },
+    "steps": [
+      {
+        "name": "appSettings",
+        "label": "MasterChief Settings",
+        "subLabel": {
+          "preValidation": "Configure App Service and persistent storage settings."
+        },
+        "elements": [
+          {
+            "name": "appName",
+            "type": "Microsoft.Common.TextBox",
+            "label": "Application Name Prefix",
+            "defaultValue": "masterchief",
+            "toolTip": "A unique prefix for the MasterChief Web App, Key Vault, and Storage Account.",
+            "constraints": {
+              "required": true,
+              "validations": [
+                {
+                  "regex": "^[a-z0-9]{3,16}$",
+                  "message": "App name must be 3-16 lowercase letters and numbers."
+                }
+              ]
+            }
+          },
+          {
+            "name": "skuName",
+            "type": "Microsoft.Common.DropDown",
+            "label": "App Service Plan SKU",
+            "defaultValue": "B1",
+            "toolTip": "Select compute sizing. Production workloads recommend P1v3.",
+            "constraints": {
+              "allowedValues": [
+                {
+                  "label": "Basic B1 (1 vCPU, 1.75 GB RAM) - Dev / Test",
+                  "value": "B1"
+                },
+                {
+                  "label": "Standard S1 (1 vCPU, 1.75 GB RAM, Auto-scale) - General",
+                  "value": "S1"
+                },
+                {
+                  "label": "Premium P1v3 (2 vCPU, 8 GB RAM, Dedicated) - Production",
+                  "value": "P1v3"
+                }
+              ]
+            }
+          }
+        ]
+      }
+    ],
+    "outputs": {
+      "appName": "[steps('appSettings').appName]",
+      "skuName": "[steps('appSettings').skuName]",
+      "location": "[location()]"
+    }
+  }
+}

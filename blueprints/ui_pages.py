@@ -1,7 +1,10 @@
+import json
+import sqlite3
 from pathlib import Path
 
-from flask import Blueprint, current_app, redirect, send_file, url_for
+from flask import Blueprint, current_app, jsonify, redirect, request, send_file, session, url_for
 
+from managers.project_workspace import ProjectWorkspaceStore
 from utils.code_archetypes import with_archetype_client
 from utils.feature_flags import is_feature_enabled
 
@@ -26,6 +29,101 @@ def _is_feature_enabled(flag_name: str) -> bool:
     except Exception:
         current_app.logger.exception('Feature flag check failed for %s', flag_name)
         return True
+
+
+def _project_workspace_store() -> ProjectWorkspaceStore:
+    database_path = current_app.config.get('PROJECT_WORKSPACE_DB')
+    if not database_path:
+        database_path = _root() / 'data' / 'project_workspaces.sqlite3'
+    return ProjectWorkspaceStore(database_path)
+
+
+def _project_workspace_owner_id() -> str:
+    return str(session.get('_user_id') or 'local')
+
+
+@ui_pages_bp.route('/project-workspace')
+def project_workspace_page():
+    return send_file(_root() / 'project_landing_zone.html')
+
+
+@ui_pages_bp.route('/api/project-workspaces', methods=['GET', 'POST'])
+def project_workspaces_api():
+    owner_id = _project_workspace_owner_id()
+    try:
+        store = _project_workspace_store()
+        if request.method == 'GET':
+            return jsonify({'projects': store.list_for_owner(owner_id)})
+
+        payload = request.get_json(silent=True)
+        if not isinstance(payload, dict):
+            return jsonify({'error': 'A JSON project object is required.'}), 400
+        project = store.create(owner_id, payload)
+        return jsonify({'project': project}), 201
+    except json.JSONDecodeError:
+        current_app.logger.exception('Project workspace data is invalid')
+        return jsonify({'error': 'Stored project workspace data is invalid.'}), 500
+    except ValueError as exc:
+        return jsonify({'error': str(exc)}), 400
+    except (sqlite3.Error, OSError):
+        current_app.logger.exception('Project workspace storage failed')
+        return jsonify({'error': 'Project workspace data could not be read or saved.'}), 500
+
+
+@ui_pages_bp.route('/api/project-workspaces/<workspace_id>', methods=['PATCH'])
+def project_workspace_update_api(workspace_id):
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({'error': 'A JSON update object is required.'}), 400
+    try:
+        project = _project_workspace_store().update(
+            _project_workspace_owner_id(), workspace_id, payload
+        )
+        if project is None:
+            return jsonify({'error': 'Project workspace not found.'}), 404
+        return jsonify({'project': project})
+    except json.JSONDecodeError:
+        current_app.logger.exception('Project workspace data is invalid')
+        return jsonify({'error': 'Stored project workspace data is invalid.'}), 500
+    except ValueError as exc:
+        return jsonify({'error': str(exc)}), 400
+    except (sqlite3.Error, OSError):
+        current_app.logger.exception('Project workspace update failed')
+        return jsonify({'error': 'Project workspace could not be updated.'}), 500
+
+
+@ui_pages_bp.route('/api/project-workspaces/<workspace_id>', methods=['GET'])
+def project_workspace_get_api(workspace_id):
+    try:
+        project = _project_workspace_store().get_for_owner(
+            _project_workspace_owner_id(), workspace_id
+        )
+        if project is None:
+            return jsonify({'error': 'Project workspace not found.'}), 404
+        return jsonify({'project': project})
+    except json.JSONDecodeError:
+        current_app.logger.exception('Project workspace data is invalid')
+        return jsonify({'error': 'Stored project workspace data is invalid.'}), 500
+    except (sqlite3.Error, OSError):
+        current_app.logger.exception('Project workspace lookup failed')
+        return jsonify({'error': 'Project workspace could not be loaded.'}), 500
+
+
+@ui_pages_bp.route('/api/project-workspaces/<workspace_id>/events', methods=['GET'])
+def project_workspace_events_api(workspace_id):
+    try:
+        events = _project_workspace_store().list_events(
+            _project_workspace_owner_id(), workspace_id
+        )
+        if events is None:
+            return jsonify({'error': 'Project workspace not found.'}), 404
+        return jsonify({'events': events})
+    except json.JSONDecodeError:
+        current_app.logger.exception('Project workspace activity data is invalid')
+        return jsonify({'error': 'Stored project activity data is invalid.'}), 500
+    except (sqlite3.Error, OSError):
+        current_app.logger.exception('Project workspace activity lookup failed')
+        return jsonify({'error': 'Project activity could not be loaded.'}), 500
 
 
 @ui_pages_bp.route('/arm_creator')

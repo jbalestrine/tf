@@ -62,6 +62,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#4CAF50;}
 
 .status-badge-success{background:#4CAF50;color:#fff;}
 .status-badge-failed{background:#f44336;color:#fff;}
+.status-badge-interrupted{background:#687386;color:#fff;}
 .status-badge-running{background:#ff9800;color:#fff;}
 .status-badge-never{background:#555;color:#ccc;}
 
@@ -115,6 +116,13 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#4CAF50;}
 .step-type-test_run{background:#FF9800;color:#fff;}
 .step-type-deploy{background:#f44336;color:#fff;}
 .step-type-custom_command{background:#607D8B;color:#fff;}
+.step-type-az_cli{background:#0078D4;color:#fff;}
+.step-type-arm_deploy{background:#107c41;color:#fff;}
+.step-type-azure_resource_check{background:#008272;color:#fff;}
+.stage-condition-badge{font-size:0.7em;background:#2b4263;color:#cde2fc;padding:2px 7px;border-radius:8px;margin-left:6px;font-weight:700;}
+.stage-condition-failure{background:#8a2835;color:#ffd4db;}
+.stage-condition-always{background:#59387a;color:#ebd8ff;}
+.stage-condition-prod{background:#912832;color:#ffe3e6;}
 .step-item-actions{display:flex;gap:3px;flex-shrink:0;}
 .step-item-actions button{background:none;border:none;color:#666;cursor:pointer;font-size:0.85em;padding:2px 4px;border-radius:3px;transition:all 0.3s;}
 .step-item-actions button:hover{color:#e0e0e0;background:#3a3a3a;}
@@ -132,6 +140,7 @@ input:focus,textarea:focus,select:focus{outline:none;border-color:#4CAF50;}
 .exec-stage.exec-running{border-left-color:#ff9800;}
 .exec-stage.exec-success{border-left-color:#4CAF50;}
 .exec-stage.exec-failed{border-left-color:#f44336;}
+.exec-stage.exec-interrupted{border-left-color:#687386;}
 .exec-stage.exec-pending{border-left-color:#555;}
 
 .exec-stage-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;}
@@ -204,6 +213,47 @@ nav a:hover,nav a.active{background:#295db9;}
 .pipeline-search input{padding:9px 11px;background:#0c1626;border-color:#304563;}
 .template-picker{margin-bottom:16px;}
 .template-picker small{display:block;color:#9aacc5;margin-top:5px;}
+.pipeline-wizard-content{max-width:920px;max-height:calc(100vh - 48px);overflow-y:auto;}
+.wizard-kicker{color:#8fb5ff;font-size:.75rem;font-weight:800;letter-spacing:.13em;text-transform:uppercase;}
+.wizard-progress{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:17px 0 22px;}
+.wizard-progress-step{display:flex;align-items:center;gap:9px;padding:10px 12px;border:1px solid #2a3d59;border-radius:9px;color:#8da2bf;background:#101b2c;font-size:.86rem;}
+.wizard-progress-step span{display:grid;place-items:center;width:25px;height:25px;border-radius:50%;background:#243650;color:#bed3f2;font-weight:800;}
+.wizard-progress-step.active{border-color:#4e8fe8;color:#e8f1ff;background:#172b46;}
+.wizard-progress-step.active span,.wizard-progress-step.complete span{background:#2864c5;color:#fff;}
+.wizard-progress-step.complete{color:#bfd1e9;}
+.wizard-panel[hidden],.wizard-progress-step[hidden]{display:none!important;}
+.wizard-panel h4{color:#e8f1ff;font-size:1.15rem;margin-bottom:4px;}
+.wizard-panel-intro{color:#a7b9d1;margin-bottom:17px;}
+.wizard-template-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;}
+.wizard-template-card{display:flex;align-items:flex-start;gap:11px;width:100%;min-height:84px;margin:0;padding:13px;text-align:left;background:#111c2e;border:1px solid #2b405f;border-radius:10px;color:#e7eef9;cursor:pointer;transition:border-color .15s,background .15s,transform .15s;}
+.wizard-template-card:hover{border-color:#5b91d5;background:#172b46;transform:translateY(-1px);}
+.wizard-template-card[aria-pressed=true]{border-color:#62a0f4;background:#1a3353;box-shadow:0 0 0 1px #3c70bb;}
+.wizard-template-icon{display:grid;place-items:center;flex:0 0 35px;height:35px;border-radius:9px;background:#243e61;color:#b9d5ff;font-size:.74rem;font-weight:900;letter-spacing:.03em;}
+.wizard-template-copy strong,.wizard-template-copy small{display:block;}
+.wizard-template-copy strong{font-size:.91rem;line-height:1.3;}
+.wizard-template-copy small{margin-top:5px;color:#9aacc5;font-size:.77rem;line-height:1.35;}
+.wizard-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 16px;}
+.wizard-selected-template{margin:0 0 16px;padding:11px 13px;border-left:3px solid #5793e6;border-radius:5px;background:#12243b;color:#bcd3f2;}
+.wizard-help,.wizard-notice{display:block;margin-top:6px;color:#9aacc5;font-size:.82rem;}
+.wizard-checkbox{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid #334b6b;border-radius:9px;background:#111c2e;color:#dce8f8;}
+.wizard-checkbox input{width:auto;margin-top:4px;}
+.wizard-checkbox strong,.wizard-checkbox small{display:block;}
+.wizard-checkbox small{margin-top:3px;color:#9aacc5;font-weight:400;}
+.wizard-review-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;padding:12px 14px;border:1px solid #2b405f;border-radius:9px;background:#111c2e;}
+.wizard-review-heading strong{color:#eaf2ff;font-size:1.05rem;}
+.wizard-review-tag{padding:4px 8px;border-radius:20px;background:#203957;color:#b8d4fa;font-size:.76rem;font-weight:700;}
+.wizard-stage-preview{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px;}
+.wizard-stage-card{padding:13px;border:1px solid #2b405f;border-top:3px solid #4d8de5;border-radius:9px;background:#111c2e;}
+.wizard-stage-card h5{margin:0 0 9px;color:#dce9fc;font-size:.94rem;}
+.wizard-stage-card ul{margin:0;padding-left:17px;color:#a8bbd5;font-size:.83rem;}
+.wizard-stage-card li{margin:4px 0;}
+.wizard-approval-chip{display:inline-block;margin-left:5px;padding:1px 6px;border-radius:10px;background:#60451e;color:#ffdda0;font-size:.65rem;vertical-align:1px;}
+.wizard-empty-preview{padding:16px;border:1px dashed #486184;border-radius:9px;color:#b6c8e4;}
+.wizard-notice{margin:15px 0 0;padding:11px 13px;border:1px solid #314766;border-radius:8px;background:#101b2c;}
+.wizard-footer{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:22px;padding-top:14px;border-top:1px solid #2a3d59;}
+.wizard-footer-actions{display:flex;gap:7px;flex-wrap:wrap;}
+.wizard-footer .btn{margin:0;}
+.wizard-footer .btn[hidden]{display:none!important;}
 .stage-approval-badge{display:inline-block;background:#8e5a21;color:#ffe0a6;border-radius:8px;padding:2px 7px;margin:4px 0;font-size:.7rem;font-weight:700;}
 .approval-panel{margin:12px 0;padding:16px;border:1px solid #d59b44;border-left:4px solid #ffbe55;border-radius:10px;background:#382b17;color:#ffe6b8;}
 .approval-panel p{margin:4px 0 12px;}
@@ -215,14 +265,73 @@ nav a:hover,nav a.active{background:#295db9;}
 .pipeline-error{color:#ffb3bd;padding:10px 12px;border:1px solid #8c3d4a;border-radius:8px;background:#351e27;margin-bottom:12px;}
 @media(max-width:900px){.pipeline-kpis{grid-template-columns:repeat(2,minmax(0,1fr));}}
 @media(max-width:640px){.pipeline-command-bar{align-items:flex-start;flex-direction:column;}.pipeline-kpis{grid-template-columns:1fr 1fr;}}
+@media(max-width:700px){.wizard-template-grid{grid-template-columns:repeat(2,minmax(0,1fr));}.wizard-progress-step{justify-content:center;padding:8px 5px;font-size:.74rem;}}
+@media(max-width:480px){.wizard-template-grid,.wizard-form-grid{grid-template-columns:1fr;}.wizard-progress-step{gap:5px;}.wizard-progress-step span{width:22px;height:22px;}}
+
+/* CI/CD workspace refinements */
+.container{max-width:1600px;}
+header{margin-bottom:20px;}
+nav{margin-bottom:18px;}
+.pipeline-layout{align-items:flex-start;gap:16px;}
+.pipeline-sidebar{width:300px;}
+.pipeline-sidebar>.card{border:1px solid #2c4262;border-radius:13px;}
+.sidebar-header h3{color:#dbe8fb!important;letter-spacing:.02em;}
+.pipeline-list{gap:8px;}
+.pipeline-item{border:1px solid #293d5a;border-left:3px solid #3b5273;padding:14px 13px;}
+.pipeline-item.selected{border-color:#3c70bb;border-left-color:#61a2ff;box-shadow:0 0 0 1px #3c70bb,0 8px 20px #0003;}
+.pipeline-item-name{color:#e8f0fc;}
+.pipeline-item-meta{gap:8px;flex-wrap:wrap;}
+.status-badge{letter-spacing:.025em;}
+.sub-tabs{gap:7px;padding:5px;margin-bottom:16px;border:1px solid #2a3d59;border-radius:11px;background:#111c2e;}
+.sub-tab{margin:0;padding:9px 15px;border:0;border-radius:7px;color:#9badc7;}
+.sub-tab:hover{background:#1b2b42;color:#e7eef9;}
+.sub-tab.active{background:#203957;color:#a8cbff;border:0;box-shadow:inset 0 0 0 1px #365b89;}
+.builder-header{padding:18px 20px;border:1px solid #2b405f;border-radius:13px;background:#111c2e;}
+.pipeline-name-input{color:#eef5ff;}
+.pipeline-desc-input{color:#a7b9d1;}
+.stages-container{counter-reset:pipeline-stage;align-items:stretch;padding:18px 4px;min-height:0;}
+.stage-wrapper{align-items:stretch;}
+.stage-card{counter-increment:pipeline-stage;display:flex;flex-direction:column;min-height:190px;padding:23px 15px 15px;border:1px solid #344d70;border-top:3px solid #4d8de5;border-radius:11px;}
+.stage-card::before{content:"STAGE " counter(pipeline-stage);position:absolute;top:7px;left:15px;color:#82a8dc;font-size:.62rem;font-weight:800;letter-spacing:.12em;}
+.stage-card-header{margin-top:5px;padding-bottom:12px;}
+.stage-card-name{color:#e4eeff!important;}
+.stage-arrow{min-height:0;padding:0 8px;}
+.stage-arrow::after{width:28px;height:2px;background:#547aa9;}
+.stage-arrow::before{border-left-color:#547aa9;}
+.add-stage-card{min-height:190px;border-color:#344d70;border-radius:11px;}
+.add-stage-card:hover{border-color:#64a0ed;background:#14243a;}
+.exec-stages{position:relative;gap:12px;padding-left:22px;}
+.exec-stages::before{content:"";position:absolute;top:14px;bottom:14px;left:7px;width:2px;background:#2e4667;}
+.exec-stage{position:relative;border:1px solid #2b405f;border-left:3px solid #526b8d;border-radius:11px;background:linear-gradient(145deg,#17253a,#121d30);}
+.exec-stage::before{content:"";position:absolute;top:25px;left:-22px;width:9px;height:9px;border:2px solid #0b1220;border-radius:50%;background:#7890b1;box-shadow:0 0 0 2px #3c5578;}
+.exec-stage.exec-running::before{background:#ffb454;box-shadow:0 0 0 2px #9a6a32;}
+.exec-stage.exec-success::before{background:#65d6a0;box-shadow:0 0 0 2px #31845d;}
+.exec-stage.exec-failed::before{background:#ff7f8f;box-shadow:0 0 0 2px #a74151;}
+.exec-stage.exec-interrupted::before{background:#a5afc0;box-shadow:0 0 0 2px #687386;}
+.exec-stage-header{gap:12px;}
+.exec-step{border:1px solid #263a56;background:#0e1929;}
+.exec-step:hover{border-color:#3c5680;}
+.history-table{border-collapse:separate;border-spacing:0;border:1px solid #293d5a;border-radius:10px;overflow:hidden;}
+.history-table th{background:#182943;color:#a9c8f4;}
+.history-table td{background:#121e30;}
+.history-table tr:hover td{background:#1a2e49;}
+.history-table th,.history-table td{border-bottom:1px solid #273a55;}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible{outline:2px solid #80b4ff;outline-offset:2px;}
+@media(max-width:900px){.pipeline-sidebar{width:100%;}.pipeline-sidebar>.card{padding:16px!important;}.stage-card,.add-stage-card{min-height:165px;}}
+@media(max-width:640px){.sub-tabs{overflow-x:auto;}.sub-tab{flex:1;white-space:nowrap;padding:9px 10px;}.builder-header{padding:14px;}.builder-actions{width:100%;}.builder-actions .btn{flex:1;}.stage-card{min-width:205px;}}
 </style>
 </head>
 <body>
 
 <header>
-  <div class="container">
-    <h1>Pipeline Orchestrator</h1>
-    <p class="subtitle">Build, run, and monitor multi-stage deployment pipelines</p>
+  <div class="container" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+    <div>
+      <h1>Pipeline Orchestrator</h1>
+      <p class="subtitle">Build, run, and monitor multi-stage deployment pipelines</p>
+    </div>
+    <div>
+      <a href="/enterprise-layout" class="btn" style="background:#0078d4;color:#fff;text-decoration:none;font-weight:700;font-size:0.84rem;padding:7px 14px;">&#127915; Enterprise Shell</a>
+    </div>
   </div>
 </header>
 
@@ -246,6 +355,8 @@ nav a:hover,nav a.active{background:#295db9;}
     <a href="/rbac">Access</a>
   </nav>
 
+  <div id="project-workspace-context" hidden></div>
+
   <section class="pipeline-command-bar" aria-label="Pipeline workspace">
     <div>
       <div class="pipeline-kicker">Local CI/CD workspace</div>
@@ -263,7 +374,7 @@ nav a:hover,nav a.active{background:#295db9;}
     <div class="pipeline-kpi"><span>Definitions</span><strong id="pipelineCount">—</strong></div>
     <div class="pipeline-kpi"><span>Configured stages</span><strong id="stageCount">—</strong></div>
     <div class="pipeline-kpi"><span>Successful runs</span><strong id="successfulRunCount">—</strong></div>
-    <div class="pipeline-kpi"><span>Failed / active</span><strong id="runStateCount">—</strong></div>
+    <div class="pipeline-kpi"><span>Failed / interrupted / active</span><strong id="runStateCount">—</strong></div>
   </section>
 
   <div class="pipeline-layout">
@@ -361,29 +472,101 @@ nav a:hover,nav a.active{background:#295db9;}
 
 <!-- New Pipeline Modal -->
 <div class="modal" id="newPipelineModal">
-  <div class="modal-content" style="max-width:500px;">
+  <div class="modal-content pipeline-wizard-content">
     <span class="close" onclick="closeModal('newPipelineModal')">&times;</span>
-    <h3 style="color:#4CAF50;margin-bottom:20px;">Create New Pipeline</h3>
-    <div class="form-group">
-      <label>Pipeline Name</label>
-      <input type="text" id="newPipelineName" placeholder="e.g. Production Deploy" />
+    <div class="wizard-kicker">Pipeline Studio · guided setup</div>
+    <h3 style="color:#eaf2ff;margin:3px 36px 0 0;">Create a pipeline</h3>
+    <p class="wizard-panel-intro">Choose a common project workflow, configure its stages, then review before saving.</p>
+    <div class="wizard-progress" aria-label="Pipeline setup progress">
+      <div class="wizard-progress-step active" id="wizardProgress1"><span>1</span> Workflow</div>
+      <div class="wizard-progress-step" id="wizardProgress2"><span>2</span> Configure</div>
+      <div class="wizard-progress-step" id="wizardProgress3"><span>3</span> Review</div>
     </div>
-    <div class="form-group">
-      <label>Description</label>
-      <textarea id="newPipelineDescription" rows="3" placeholder="What does this pipeline do?"></textarea>
+    <div id="pipelineWizardError" class="pipeline-error" role="alert" hidden></div>
+
+    <section class="wizard-panel" id="wizardPanelWorkflow">
+      <h4>What are you building?</h4>
+      <p class="wizard-panel-intro">Pick a starting point. Every generated stage remains editable in the pipeline builder.</p>
+      <div class="wizard-template-grid">
+        <button class="wizard-template-card" type="button" data-template="node" aria-pressed="false" onclick="selectPipelineTemplate('node')">
+          <span class="wizard-template-icon">WEB</span><span class="wizard-template-copy"><strong>Web application (Node.js)</strong><small>Install, test, and build with npm.</small></span>
+        </button>
+        <button class="wizard-template-card" type="button" data-template="python" aria-pressed="false" onclick="selectPipelineTemplate('python')">
+          <span class="wizard-template-icon">PY</span><span class="wizard-template-copy"><strong>Python app / API</strong><small>Run the project's pytest suite.</small></span>
+        </button>
+        <button class="wizard-template-card" type="button" data-template="dotnet" aria-pressed="false" onclick="selectPipelineTemplate('dotnet')">
+          <span class="wizard-template-icon">.NET</span><span class="wizard-template-copy"><strong>.NET application / API</strong><small>Restore, build, and test with dotnet.</small></span>
+        </button>
+        <button class="wizard-template-card" type="button" data-template="maven" aria-pressed="false" onclick="selectPipelineTemplate('maven')">
+          <span class="wizard-template-icon">MVN</span><span class="wizard-template-copy"><strong>Java · Maven</strong><small>Run the Maven verify lifecycle.</small></span>
+        </button>
+        <button class="wizard-template-card" type="button" data-template="gradle" aria-pressed="false" onclick="selectPipelineTemplate('gradle')">
+          <span class="wizard-template-icon">GRD</span><span class="wizard-template-copy"><strong>Java · Gradle</strong><small>Run Gradle tests and build tasks.</small></span>
+        </button>
+        <button class="wizard-template-card" type="button" data-template="go" aria-pressed="false" onclick="selectPipelineTemplate('go')">
+          <span class="wizard-template-icon">GO</span><span class="wizard-template-copy"><strong>Go service</strong><small>Test packages and build the service.</small></span>
+        </button>
+        <button class="wizard-template-card" type="button" data-template="php" aria-pressed="false" onclick="selectPipelineTemplate('php')">
+          <span class="wizard-template-icon">PHP</span><span class="wizard-template-copy"><strong>PHP / Composer</strong><small>Validate dependencies and run tests.</small></span>
+        </button>
+        <button class="wizard-template-card" type="button" data-template="docker" aria-pressed="false" onclick="selectPipelineTemplate('docker')">
+          <span class="wizard-template-icon">IMG</span><span class="wizard-template-copy"><strong>Container image</strong><small>Build locally; does not push an image.</small></span>
+        </button>
+        <button class="wizard-template-card" type="button" data-template="terraform" aria-pressed="false" onclick="selectPipelineTemplate('terraform')">
+          <span class="wizard-template-icon">TF</span><span class="wizard-template-copy"><strong>Terraform / infrastructure</strong><small>Format, validate, and review a plan.</small></span>
+        </button>
+        <button class="wizard-template-card" type="button" data-template="azure" aria-pressed="false" onclick="selectPipelineTemplate('azure')">
+          <span class="wizard-template-icon">AZ</span><span class="wizard-template-copy"><strong>Azure template deployment</strong><small>ARM/Bicep deployment with approval.</small></span>
+        </button>
+        <button class="wizard-template-card" type="button" data-template="command-release" aria-pressed="false" onclick="selectPipelineTemplate('command-release')">
+          <span class="wizard-template-icon">CMD</span><span class="wizard-template-copy"><strong>Command-based release</strong><small>Your deployment command behind approval.</small></span>
+        </button>
+        <button class="wizard-template-card" type="button" data-template="custom" aria-pressed="false" onclick="selectPipelineTemplate('custom')">
+          <span class="wizard-template-icon">DIY</span><span class="wizard-template-copy"><strong>Custom / start from scratch</strong><small>Open the full stage and step editor.</small></span>
+        </button>
+      </div>
+    </section>
+
+    <section class="wizard-panel" id="wizardPanelConfigure" hidden>
+      <h4>Configure the pipeline</h4>
+      <div id="wizardSelectedTemplate" class="wizard-selected-template"></div>
+      <div class="wizard-form-grid">
+        <div class="form-group">
+          <label for="newPipelineName">Pipeline name</label>
+          <input type="text" id="newPipelineName" maxlength="120" placeholder="e.g. Customer API CI" />
+        </div>
+        <div class="form-group">
+          <label for="newPipelineWorkingDir">Project directory</label>
+          <input type="text" id="newPipelineWorkingDir" value="." placeholder="." />
+          <small class="wizard-help">Relative paths use the selected workspace repository when available.</small>
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="newPipelineDescription">Description</label>
+        <textarea id="newPipelineDescription" rows="2" maxlength="2000" placeholder="What does this pipeline validate or deliver?"></textarea>
+      </div>
+      <div id="pipelineTemplateOptions"></div>
+      <p class="wizard-notice">Stages run on the machine hosting MasterChief. Make sure required SDKs, CLIs, and project dependencies are available; creating a pipeline does not run or install them.</p>
+    </section>
+
+    <section class="wizard-panel" id="wizardPanelReview" hidden>
+      <h4>Review your pipeline</h4>
+      <div class="wizard-review-heading">
+        <strong id="wizardReviewName"></strong>
+        <span class="wizard-review-tag" id="wizardReviewType"></span>
+      </div>
+      <div class="wizard-stage-preview" id="wizardStagePreview"></div>
+      <p class="wizard-notice">Saving only creates the definition; it does not run stages. These pipelines are manually triggered from Pipeline Studio—repository, branch, and pull-request triggers are not configured here. Deployment stages are approval-gated where shown.</p>
+    </section>
+
+    <div class="wizard-footer">
+      <button class="btn btn-danger" type="button" onclick="closeModal('newPipelineModal')">Cancel</button>
+      <div class="wizard-footer-actions">
+        <button class="btn btn-info" type="button" id="pipelineWizardBack" onclick="movePipelineWizard(-1)" hidden>Back</button>
+        <button class="btn" type="button" id="pipelineWizardNext" onclick="movePipelineWizard(1)">Continue</button>
+        <button class="btn" type="button" id="pipelineWizardCreate" onclick="createPipeline()" hidden>Create pipeline</button>
+      </div>
     </div>
-    <div class="form-group template-picker">
-      <label for="newPipelineTemplate">Starter template</label>
-      <select id="newPipelineTemplate">
-        <option value="blank">Blank pipeline</option>
-        <option value="ci">Build and test</option>
-        <option value="terraform">Terraform validate and plan (no apply)</option>
-        <option value="release">Build, test, and approval-gated release</option>
-      </select>
-      <small>Templates create editable definitions; nothing runs until you press Run.</small>
-    </div>
-    <button class="btn" onclick="createPipeline()">Create Pipeline</button>
-    <button class="btn btn-danger" onclick="closeModal('newPipelineModal')">Cancel</button>
   </div>
 </div>
 
@@ -404,6 +587,16 @@ nav a:hover,nav a.active{background:#295db9;}
     <div class="form-group" style="display:flex;align-items:center;gap:10px;">
       <input type="checkbox" id="stageApprovalRequired" style="width:auto;" />
       <label for="stageApprovalRequired" style="margin-bottom:0;cursor:pointer;">Require manual approval before this stage</label>
+    </div>
+    <div class="form-group">
+      <label for="stageCondition">Run Condition (Operator)</label>
+      <select id="stageCondition">
+        <option value="on_success" selected>Run on Success (Default)</option>
+        <option value="on_failure">Run on Failure only (Rollback / Alert)</option>
+        <option value="always">Always Run (Cleanup / Teardown)</option>
+        <option value="if_env_prod">Only if Environment == Production</option>
+        <option value="if_env_non_prod">Only if Environment != Production</option>
+      </select>
     </div>
     <button class="btn" onclick="saveStage()">Save Stage</button>
     <button class="btn btn-danger" onclick="closeModal('stageModal')">Cancel</button>
@@ -431,6 +624,9 @@ nav a:hover,nav a.active{background:#295db9;}
         <option value="test_run">Test Run</option>
         <option value="deploy">Deploy</option>
         <option value="custom_command">Custom Command</option>
+        <option value="az_cli">&#9729; Azure CLI (az)</option>
+        <option value="arm_deploy">&#128221; ARM Template Deploy</option>
+        <option value="azure_resource_check">&#128269; Azure Resource Health Probe</option>
       </select>
     </div>
     <div id="stepConfigFields"></div>
@@ -473,6 +669,11 @@ nav a:hover,nav a.active{background:#295db9;}
   let selectedPipelineId = null;
   let currentRun = null;
   let pollTimer = null;
+  let pipelineWizardTemplate = '';
+  let pipelineWizardDefaultName = '';
+  let pipelineWizardDescription = '';
+  let pipelineWizardStep = 0;
+  let pipelineWizardStages = [];
 
   // ==================== API Helpers ====================
   async function api(method, path, body) {
@@ -516,11 +717,12 @@ nav a:hover,nav a.active{background:#295db9;}
       const runs = await api('GET', '/api/pipelines/runs');
       const completed = runs.filter(function(run) { return run.status === 'completed' || run.status === 'success'; }).length;
       const failed = runs.filter(function(run) { return run.status === 'failed'; }).length;
+      const interrupted = runs.filter(function(run) { return run.status === 'interrupted'; }).length;
       const active = runs.filter(function(run) {
         return ['running', 'pending', 'waiting_for_approval'].includes(run.status);
       }).length;
       setValue('successfulRunCount', completed);
-      setValue('runStateCount', failed + ' failed · ' + active + ' active');
+      setValue('runStateCount', failed + ' failed · ' + interrupted + ' interrupted · ' + active + ' active');
     } catch (e) {
       setValue('successfulRunCount', '—');
       setValue('runStateCount', 'Unavailable');
@@ -586,6 +788,7 @@ nav a:hover,nav a.active{background:#295db9;}
       pending: 'running',
       waiting_for_approval: 'running',
       cancelled: 'failed',
+      interrupted: 'interrupted',
       never: 'never'
     };
     return map[status] || 'never';
@@ -627,11 +830,222 @@ nav a:hover,nav a.active{background:#295db9;}
   window.openNewPipelineModal = function() {
     document.getElementById('newPipelineName').value = '';
     document.getElementById('newPipelineDescription').value = '';
-    document.getElementById('newPipelineTemplate').value = 'blank';
+    document.getElementById('newPipelineWorkingDir').value = '.';
+    pipelineWizardTemplate = '';
+    pipelineWizardDefaultName = '';
+    pipelineWizardStages = [];
+    document.getElementById('pipelineWizardError').hidden = true;
+    document.querySelectorAll('.wizard-template-card').forEach(function(card) {
+      card.setAttribute('aria-pressed', 'false');
+    });
+    document.getElementById('pipelineTemplateOptions').innerHTML = '';
+    setPipelineWizardStep(0);
     openModal('newPipelineModal');
   };
 
-  function getStarterStages(template) {
+  const pipelineTemplateInfo = {
+    node: {
+      title: 'Web application (Node.js)',
+      name: 'Node.js web CI',
+      description: 'Install dependencies, run tests, and build the web application.'
+    },
+    python: {
+      title: 'Python app / API',
+      name: 'Python application CI',
+      description: 'Run the Python project test suite.'
+    },
+    dotnet: {
+      title: '.NET application / API',
+      name: '.NET application CI',
+      description: 'Restore, build, and test the .NET solution.'
+    },
+    maven: {
+      title: 'Java · Maven',
+      name: 'Java Maven CI',
+      description: 'Run the Maven verify lifecycle, including configured checks and tests.'
+    },
+    gradle: {
+      title: 'Java · Gradle',
+      name: 'Java Gradle CI',
+      description: 'Run Gradle tests and build tasks.'
+    },
+    go: {
+      title: 'Go service',
+      name: 'Go service CI',
+      description: 'Test Go packages and build the service.'
+    },
+    php: {
+      title: 'PHP / Composer',
+      name: 'PHP application CI',
+      description: 'Validate Composer configuration and run the configured test script.'
+    },
+    docker: {
+      title: 'Container image',
+      name: 'Container image build',
+      description: 'Build a local Docker image. This workflow does not push an image.'
+    },
+    terraform: {
+      title: 'Terraform / infrastructure',
+      name: 'Terraform validation and plan',
+      description: 'Format, initialize, validate, and review a Terraform plan.'
+    },
+    azure: {
+      title: 'Azure template deployment',
+      name: 'Azure template deployment',
+      description: 'Deploy an ARM or Bicep template to the configured resource group after approval.'
+    },
+    'command-release': {
+      title: 'Command-based release',
+      name: 'Command-based release',
+      description: 'Run your deployment command only after a manual approval gate.'
+    },
+    custom: {
+      title: 'Custom / start from scratch',
+      name: 'Custom pipeline',
+      description: 'Build a pipeline using the full stage and step editor.'
+    }
+  };
+
+  window.selectPipelineTemplate = function(template) {
+    const info = pipelineTemplateInfo[template];
+    if (!info) return;
+    const nameInput = document.getElementById('newPipelineName');
+    const descriptionInput = document.getElementById('newPipelineDescription');
+    if (!nameInput.value.trim() || nameInput.value === pipelineWizardDefaultName) {
+      nameInput.value = info.name;
+    }
+    if (!descriptionInput.value.trim() || descriptionInput.value === pipelineWizardDescription) {
+      descriptionInput.value = info.description;
+    }
+    pipelineWizardDefaultName = info.name;
+    pipelineWizardDescription = info.description;
+    pipelineWizardTemplate = template;
+    document.querySelectorAll('.wizard-template-card').forEach(function(card) {
+      card.setAttribute('aria-pressed', card.getAttribute('data-template') === template ? 'true' : 'false');
+    });
+    document.getElementById('wizardSelectedTemplate').textContent = info.title + ' — ' + info.description;
+    renderPipelineTemplateOptions(template);
+    document.getElementById('pipelineWizardError').hidden = true;
+  };
+
+  function renderPipelineTemplateOptions(template) {
+    const container = document.getElementById('pipelineTemplateOptions');
+    if (template === 'terraform') {
+      container.innerHTML =
+        '<label class="wizard-checkbox"><input type="checkbox" id="wizardTerraformApply" />' +
+        '<span><strong>Add an approval-gated apply stage</strong>' +
+        '<small>Terraform apply runs only after a user approves the stage.</small></span></label>';
+    } else if (template === 'docker') {
+      container.innerHTML =
+        '<div class="wizard-form-grid">' +
+        formField('dockerfile_path', 'Dockerfile path', 'Dockerfile', './Dockerfile') +
+        formField('image_tag', 'Image tag', 'app:latest', 'app:latest') +
+        '</div><small class="wizard-help">The image is built locally and is not pushed to a registry.</small>';
+    } else if (template === 'azure') {
+      container.innerHTML =
+        '<div class="wizard-form-grid">' +
+        formField('resource_group', 'Azure resource group', '', 'rg-app-prod') +
+        formField('template_file', 'ARM / Bicep template path', '', './infra/main.bicep') +
+        '</div>' +
+        formField('deployment_name', 'Deployment name', 'masterchief-deployment', 'masterchief-deployment') +
+        '<small class="wizard-help">Azure CLI authentication must already be configured on the runner.</small>';
+    } else if (template === 'command-release') {
+      container.innerHTML =
+        '<div class="form-group"><label for="cfg_deploy_command">Deployment command</label>' +
+        '<textarea id="cfg_deploy_command" rows="3" placeholder="Enter the command that performs your release"></textarea>' +
+        '<small class="wizard-help">This command is stored but never runs during pipeline creation. The stage requires manual approval.</small></div>';
+    } else {
+      container.innerHTML = '';
+    }
+  }
+
+  function setPipelineWizardStep(step) {
+    pipelineWizardStep = step;
+    const panelIds = ['wizardPanelWorkflow', 'wizardPanelConfigure', 'wizardPanelReview'];
+    const progressIds = ['wizardProgress1', 'wizardProgress2', 'wizardProgress3'];
+    panelIds.forEach(function(id, index) {
+      document.getElementById(id).hidden = index !== step;
+      const progress = document.getElementById(progressIds[index]);
+      progress.classList.toggle('active', index === step);
+      progress.classList.toggle('complete', index < step);
+    });
+    document.getElementById('pipelineWizardBack').hidden = step === 0;
+    document.getElementById('pipelineWizardNext').hidden = step === 2;
+    document.getElementById('pipelineWizardCreate').hidden = step !== 2;
+  }
+
+  function pipelineWizardOptions() {
+    const value = function(id, fallback) {
+      const element = document.getElementById(id);
+      return element && element.value.trim() ? element.value.trim() : fallback;
+    };
+    const applyControl = document.getElementById('wizardTerraformApply');
+    return {
+      workingDir: value('newPipelineWorkingDir', '.'),
+      terraformApply: !!(applyControl && applyControl.checked),
+      dockerfilePath: value('cfg_dockerfile_path', 'Dockerfile'),
+      imageTag: value('cfg_image_tag', 'app:latest'),
+      resourceGroup: value('cfg_resource_group', ''),
+      templateFile: value('cfg_template_file', ''),
+      deploymentName: value('cfg_deployment_name', 'masterchief-deployment'),
+      deploymentCommand: value('cfg_deploy_command', '')
+    };
+  }
+
+  window.movePipelineWizard = function(direction) {
+    const error = document.getElementById('pipelineWizardError');
+    error.hidden = true;
+    error.textContent = '';
+    if (direction > 0 && pipelineWizardStep === 0 && !pipelineWizardTemplate) {
+      error.textContent = 'Choose a workflow type to continue.';
+      error.hidden = false;
+      return;
+    }
+    if (direction > 0 && pipelineWizardStep === 1) {
+      const name = document.getElementById('newPipelineName').value.trim();
+      const options = pipelineWizardOptions();
+      if (!name) {
+        error.textContent = 'Pipeline name is required.';
+      } else if (pipelineWizardTemplate === 'azure' && (!options.resourceGroup || !options.templateFile)) {
+        error.textContent = 'Azure deployment requires a resource group and an ARM/Bicep template path.';
+      } else if (pipelineWizardTemplate === 'command-release' && !options.deploymentCommand) {
+        error.textContent = 'Enter the deployment command for this release pipeline.';
+      }
+      if (error.textContent) {
+        error.hidden = false;
+        return;
+      }
+      pipelineWizardStages = getStarterStages(pipelineWizardTemplate, options);
+      renderPipelineWizardReview();
+    }
+    setPipelineWizardStep(Math.max(0, Math.min(2, pipelineWizardStep + direction)));
+  };
+
+  function renderPipelineWizardReview() {
+    const info = pipelineTemplateInfo[pipelineWizardTemplate];
+    document.getElementById('wizardReviewName').textContent =
+      document.getElementById('newPipelineName').value.trim();
+    document.getElementById('wizardReviewType').textContent = info.title;
+    const preview = document.getElementById('wizardStagePreview');
+    if (!pipelineWizardStages.length) {
+      preview.innerHTML = '<div class="wizard-empty-preview">This starts with no stages. Add stages in the editor before running it.</div>';
+      return;
+    }
+    preview.innerHTML = pipelineWizardStages.map(function(stage) {
+      const approval = stage.approval_required
+        ? '<span class="wizard-approval-chip">Approval required</span>'
+        : '';
+      const steps = stage.steps.map(function(step) {
+        return '<li>' + escapeHtml(step.name) + '</li>';
+      }).join('');
+      return '<article class="wizard-stage-card"><h5>' + escapeHtml(stage.name) + approval +
+        '</h5><ul>' + steps + '</ul></article>';
+    }).join('');
+  }
+
+  function getStarterStages(template, options) {
+    options = options || {};
+    const workingDir = options.workingDir || '.';
     const stage = function(name, steps, approvalRequired) {
       return {
         id: 'stage-' + Math.random().toString(36).slice(2, 10),
@@ -650,23 +1064,100 @@ nav a:hover,nav a.active{background:#295db9;}
         config: config
       };
     };
-    if (template === 'ci') {
+    const command = function(name, value, config) {
+      config = config || {};
+      config.command = value;
+      config.working_dir = workingDir;
+      return step(name, 'custom_command', config);
+    };
+    const test = function(name, value) {
+      return step(name, 'test_run', {test_command: value, working_dir: workingDir});
+    };
+    if (template === 'python') {
       return orderedStages([
-        stage('Build', [step('Check Python syntax', 'custom_command', {command: 'python -m compileall -q core echo managers'})]),
-        stage('Test', [step('Run test suite', 'test_run', {test_command: 'python -m pytest -q', working_dir: '.'})])
+        stage('Test', [test('Run pytest suite', 'python -m pytest -q')])
+      ]);
+    }
+    if (template === 'node') {
+      return orderedStages([
+        stage('Install', [command('Install locked dependencies', 'npm ci', {timeout: 1200})]),
+        stage('Test', [test('Run npm tests', 'npm test')]),
+        stage('Build', [command('Build web application', 'npm run build', {timeout: 1200})])
+      ]);
+    }
+    if (template === 'dotnet') {
+      return orderedStages([
+        stage('Restore', [command('Restore .NET dependencies', 'dotnet restore', {timeout: 1200})]),
+        stage('Build', [command('Build solution', 'dotnet build --no-restore', {timeout: 1200})]),
+        stage('Test', [command('Run .NET tests', 'dotnet test --no-build', {timeout: 1200})])
+      ]);
+    }
+    if (template === 'maven') {
+      return orderedStages([
+        stage('Verify', [command('Run Maven verify', 'mvn -B verify', {timeout: 1800})])
+      ]);
+    }
+    if (template === 'gradle') {
+      return orderedStages([
+        stage('Build and test', [command('Run Gradle tests and build', 'gradle test build', {timeout: 1800})])
+      ]);
+    }
+    if (template === 'go') {
+      return orderedStages([
+        stage('Test', [test('Test Go packages', 'go test ./...')]),
+        stage('Build', [command('Build Go packages', 'go build ./...', {timeout: 1200})])
+      ]);
+    }
+    if (template === 'php') {
+      return orderedStages([
+        stage('Validate', [command('Validate Composer configuration', 'composer validate --strict')]),
+        stage('Test', [command('Run Composer test script', 'composer test', {timeout: 1200})])
+      ]);
+    }
+    if (template === 'docker') {
+      return orderedStages([
+        stage('Build image', [step('Build local container image', 'docker_build', {
+          dockerfile_path: options.dockerfilePath || 'Dockerfile',
+          image_tag: options.imageTag || 'app:latest',
+          context_dir: '.'
+        })])
       ]);
     }
     if (template === 'terraform') {
+      const stages = [
+        stage('Validate', [command(
+          'Format, initialize, and validate',
+          'terraform fmt -check -recursive && terraform init -backend=false && terraform validate',
+          {timeout: 1800}
+        )]),
+        stage('Plan', [step('Review infrastructure plan', 'terraform_plan', {
+          working_dir: workingDir,
+          var_file: ''
+        })])
+      ];
+      if (options.terraformApply) {
+        stages.push(stage('Apply infrastructure', [step('Apply reviewed Terraform changes', 'terraform_apply', {
+          working_dir: workingDir,
+          var_file: ''
+        })], true));
+      }
+      return orderedStages(stages);
+    }
+    if (template === 'azure') {
       return orderedStages([
-        stage('Validate', [step('Format and validate', 'custom_command', {command: 'terraform fmt -check && terraform validate', working_dir: '.'})]),
-        stage('Plan', [step('Review infrastructure plan', 'terraform_plan', {working_dir: '.', var_file: ''})])
+        stage('Deploy Azure template', [step('Deploy ARM / Bicep template', 'arm_deploy', {
+          resource_group: options.resourceGroup,
+          template_file: options.templateFile,
+          deployment_name: options.deploymentName || 'masterchief-deployment',
+          working_dir: workingDir
+        })], true)
       ]);
     }
-    if (template === 'release') {
+    if (template === 'command-release') {
       return orderedStages([
-        stage('Build', [step('Build application package', 'custom_command', {command: 'python -m build', working_dir: '.'})]),
-        stage('Test', [step('Run test suite', 'test_run', {test_command: 'python -m pytest -q', working_dir: '.'})]),
-        stage('Release gate', [step('Confirm release readiness', 'deploy', {target: 'configured release target', strategy: 'rolling'})], true)
+        stage('Deploy', [command('Run configured deployment command', options.deploymentCommand, {
+          timeout: 1800
+        })], true)
       ]);
     }
     return [];
@@ -682,23 +1173,26 @@ nav a:hover,nav a.active{background:#295db9;}
   window.createPipeline = async function() {
     const name = document.getElementById('newPipelineName').value.trim();
     const description = document.getElementById('newPipelineDescription').value.trim();
-    const template = document.getElementById('newPipelineTemplate').value;
-    if (!name) { alert('Pipeline name is required.'); return; }
+    const error = document.getElementById('pipelineWizardError');
+    error.hidden = true;
+    error.textContent = '';
+    if (!name || !pipelineWizardTemplate || pipelineWizardStep !== 2) {
+      error.textContent = 'Complete the workflow and configuration steps before creating the pipeline.';
+      error.hidden = false;
+      return;
+    }
     try {
-      const p = await api('POST', '/api/pipelines', { name: name, description: description });
-      const stages = getStarterStages(template);
-      if (stages.length) {
-        await api('PUT', '/api/pipelines/' + p.id, {
-          name: name,
-          description: description,
-          stages: stages
-        });
-      }
+      const p = await api('POST', '/api/pipelines/import', {
+        name: name,
+        description: description,
+        stages: pipelineWizardStages
+      });
       closeModal('newPipelineModal');
       await loadPipelines();
       window._selectPipeline(p.id || p);
     } catch (e) {
-      alert('Failed to create pipeline: ' + e.message);
+      error.textContent = 'Failed to create pipeline: ' + e.message;
+      error.hidden = false;
     }
   };
 
@@ -726,7 +1220,14 @@ nav a:hover,nav a.active{background:#295db9;}
   window.runPipeline = async function() {
     if (!selectedPipelineId) return;
     try {
-      const run = await api('POST', '/api/pipelines/' + selectedPipelineId + '/execute');
+      const workspaceId = new URLSearchParams(window.location.search).get('workspace_id');
+      const workspaceQuery = workspaceId
+        ? '?workspace_id=' + encodeURIComponent(workspaceId)
+        : '';
+      const run = await api(
+        'POST',
+        '/api/pipelines/' + selectedPipelineId + '/execute' + workspaceQuery
+      );
       currentRun = run;
       switchSubTab('execution');
       startPolling(run.id || run.run_id);
@@ -750,6 +1251,13 @@ nav a:hover,nav a.active{background:#295db9;}
       if (si > 0) {
         html += '<div class="stage-arrow"><div></div></div>';
       }
+      const cond = stage.condition || 'on_success';
+      let condBadge = '';
+      if (cond === 'on_failure') condBadge = '<span class="stage-condition-badge stage-condition-failure">on failure</span>';
+      else if (cond === 'always') condBadge = '<span class="stage-condition-badge stage-condition-always">always</span>';
+      else if (cond === 'if_env_prod') condBadge = '<span class="stage-condition-badge stage-condition-prod">prod only</span>';
+      else if (cond === 'if_env_non_prod') condBadge = '<span class="stage-condition-badge">non-prod only</span>';
+
       html += '<div class="stage-wrapper">' +
         '<div class="stage-card" draggable="true" data-stage-index="' + si + '">' +
           '<div class="stage-card-header">' +
@@ -758,6 +1266,7 @@ nav a:hover,nav a.active{background:#295db9;}
               (stage.parallel ? '<span class="stage-parallel-badge">parallel</span>' : '') +
               (stage.approval_required || (stage.steps || []).some(function(step) { return step.type === 'terraform_apply'; })
                 ? '<span class="stage-approval-badge">approval gate</span>' : '') +
+              condBadge +
             '</div>' +
             '<div class="stage-card-actions">' +
               '<button onclick="window._editStage(' + si + ')" title="Edit Stage">&#9998;</button>' +
@@ -853,10 +1362,12 @@ nav a:hover,nav a.active{background:#295db9;}
       document.getElementById('stageName').value = stage.name || '';
       document.getElementById('stageParallel').checked = !!stage.parallel;
       document.getElementById('stageApprovalRequired').checked = !!stage.approval_required;
+      document.getElementById('stageCondition').value = stage.condition || 'on_success';
     } else {
       document.getElementById('stageName').value = '';
       document.getElementById('stageParallel').checked = false;
       document.getElementById('stageApprovalRequired').checked = false;
+      document.getElementById('stageCondition').value = 'on_success';
     }
     openModal('stageModal');
   };
@@ -877,6 +1388,8 @@ nav a:hover,nav a.active{background:#295db9;}
     const name = document.getElementById('stageName').value.trim();
     if (!name) { alert('Stage name is required.'); return; }
     const parallel = document.getElementById('stageParallel').checked;
+    const approvalRequired = document.getElementById('stageApprovalRequired').checked;
+    const condition = document.getElementById('stageCondition').value;
     const editIndex = parseInt(document.getElementById('editStageIndex').value);
 
     const pipeline = getSelectedPipeline();
@@ -886,15 +1399,16 @@ nav a:hover,nav a.active{background:#295db9;}
     if (editIndex >= 0) {
       pipeline.stages[editIndex].name = name;
       pipeline.stages[editIndex].parallel = parallel;
-      pipeline.stages[editIndex].approval_required =
-        document.getElementById('stageApprovalRequired').checked;
+      pipeline.stages[editIndex].approval_required = approvalRequired;
+      pipeline.stages[editIndex].condition = condition;
     } else {
       pipeline.stages.push({
         id: 'stage-' + Math.random().toString(36).slice(2, 10),
         name: name,
         order: pipeline.stages.length,
         parallel: parallel,
-        approval_required: document.getElementById('stageApprovalRequired').checked,
+        approval_required: approvalRequired,
+        condition: condition,
         steps: []
       });
     }
@@ -973,6 +1487,21 @@ nav a:hover,nav a.active{background:#295db9;}
                formField('working_dir', 'Working Directory', cfg.working_dir, '.') +
                formField('timeout', 'Timeout (seconds)', cfg.timeout, '300');
         break;
+      case 'az_cli':
+        html = formField('command', 'Azure CLI Command', cfg.command, 'webapp list --output json') +
+               formField('working_dir', 'Working Directory', cfg.working_dir, '.') +
+               formField('timeout', 'Timeout (seconds)', cfg.timeout, '300');
+        break;
+      case 'arm_deploy':
+        html = formField('resource_group', 'Resource Group', cfg.resource_group, '$(resource_group)') +
+               formField('template_file', 'Template File Path', cfg.template_file, './infra/azuredeploy.json') +
+               formField('deployment_name', 'Deployment Name', cfg.deployment_name, 'pipeline-deploy');
+        break;
+      case 'azure_resource_check':
+        html = formField('resource_name', 'Resource Name', cfg.resource_name, 'vm-web-prod-01') +
+               formField('resource_group', 'Resource Group', cfg.resource_group, '$(resource_group)') +
+               formField('expected_status', 'Expected Status', cfg.expected_status, 'running');
+        break;
     }
     container.innerHTML = html;
   };
@@ -1022,7 +1551,7 @@ nav a:hover,nav a.active{background:#295db9;}
         const run = await api('GET', '/api/pipelines/runs/' + runId);
         currentRun = run;
         renderExecution(run);
-        if (run.status === 'success' || run.status === 'completed' || run.status === 'failed' || run.status === 'cancelled') {
+        if (run.status === 'success' || run.status === 'completed' || run.status === 'failed' || run.status === 'cancelled' || run.status === 'interrupted') {
           stopPolling();
           loadPipelines();
         }
@@ -1113,6 +1642,7 @@ nav a:hover,nav a.active{background:#295db9;}
       case 'success': return '<span class="exec-status-icon" style="color:#4CAF50;">&#10004;</span>';
       case 'completed': return '<span class="exec-status-icon" style="color:#4CAF50;">&#10004;</span>';
       case 'failed': return '<span class="exec-status-icon" style="color:#f44336;">&#10008;</span>';
+      case 'interrupted': return '<span class="exec-status-icon" style="color:#9aa3b2;">&#10008;</span>';
       case 'waiting_for_approval': return '<span class="exec-status-icon" style="color:#ffbe55;">&#9203;</span>';
       default: return '<span class="exec-status-icon" style="color:#666;">&#9679;</span>';
     }
@@ -1200,6 +1730,15 @@ nav a:hover,nav a.active{background:#295db9;}
   window._viewRun = async function(runId) {
     try {
       const run = await api('GET', '/api/pipelines/runs/' + runId);
+      if (['running', 'pending', 'waiting_for_approval'].includes(run.status)) {
+        if (selectedPipelineId !== run.pipeline_id) {
+          await window._selectPipeline(run.pipeline_id);
+        }
+        currentRun = run;
+        switchSubTab('execution');
+        startPolling(runId);
+        return;
+      }
       const container = document.getElementById('runDetailContent');
 
       let html = '<div style="margin-bottom:20px;">' +
@@ -1380,5 +1919,6 @@ nav a:hover,nav a.active{background:#295db9;}
 
 })();
 </script>
+<script src="/static/project_workspace_context.js" defer></script>
 </body>
 </html>

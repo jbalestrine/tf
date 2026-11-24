@@ -161,6 +161,7 @@ code{color:#4CAF50;}
 
 <nav class="main-navigation" aria-label="Main navigation">
   <a href="/" class="{{ 'active' if request.path=='/' else '' }}">Dashboard</a>
+  <a href="/project-workspace" class="{{ 'active' if request.path.startswith('/project-workspace') else '' }}">🧭 Project Workspace</a>
   <a href="/enterprise-layout" class="{{ 'active' if request.path=='/enterprise-layout' else '' }}">&#127915; Enterprise Hub</a>
   <a href="/static/git-workflow-guide.html#activity-status">Git File Ecosystem</a>
   <label class="nav-search"><span class="sr-only">Search pages</span><input id="nav-search" type="search" placeholder="Find a page…  Ctrl+K" autocomplete="off" aria-label="Find a page"><span id="nav-search-status" class="nav-search-status" aria-live="polite"></span></label>

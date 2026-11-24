@@ -154,6 +154,70 @@ nav a:hover,nav a.active{background:#4CAF50;color:#fff;}
     color: #aaa;
     font-size: 0.95em;
 }
+.reference-card {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+}
+.reference-card:focus-visible {
+    outline: 2px solid #8bc34a;
+    outline-offset: 3px;
+}
+.reference-card .reference-link {
+    display: inline-block;
+    margin-top: 12px;
+    color: #81c784;
+    font-weight: bold;
+}
+.workflow-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    list-style: none;
+    counter-reset: workflow;
+    margin-top: 18px;
+}
+.workflow-list li {
+    counter-increment: workflow;
+    background: rgba(255,255,255,0.035);
+    border: 1px solid #383838;
+    border-radius: 8px;
+    padding: 14px 14px 14px 46px;
+    position: relative;
+    color: #ccc;
+}
+.workflow-list li::before {
+    content: counter(workflow);
+    position: absolute;
+    left: 13px;
+    top: 13px;
+    width: 23px;
+    height: 23px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: #315d35;
+    color: #d7ffd9;
+    font-weight: bold;
+}
+.status-partial {
+    background: rgba(255,193,7,0.13);
+    color: #ffd54f;
+    padding: 4px 14px;
+    border-radius: 15px;
+    font-size: 0.8em;
+    font-weight: bold;
+    border: 1px solid rgba(255,193,7,0.35);
+}
+.status-planned {
+    background: rgba(158,158,158,0.12);
+    color: #c5c5c5;
+    padding: 4px 14px;
+    border-radius: 15px;
+    font-size: 0.8em;
+    font-weight: bold;
+    border: 1px solid rgba(158,158,158,0.3);
+}
 .feature-icon {
     font-size: 1.6em;
     margin-bottom: 10px;
@@ -323,6 +387,7 @@ nav a:hover,nav a.active{background:#4CAF50;color:#fff;}
         <a href="/secrets">Secrets</a>
         <a href="/echo-memory">Memory</a>
         <a href="/marketplace">Marketplace</a>
+        <a href="/features">Features</a>
         <a href="/notifications">Alerts</a>
         <a href="/rbac">Access</a>
         <a href="/about" class="active">About</a>
@@ -337,17 +402,73 @@ nav a:hover,nav a.active{background:#4CAF50;color:#fff;}
         <p class="version-source" id="github-version-status" aria-live="polite">Checking the current repository release...</p>
         <button class="version-refresh" id="github-version-refresh" type="button">Check GitHub now</button>
         <p class="hero-description">
-            A comprehensive enterprise DevOps automation platform featuring multi-cloud infrastructure,
-            AI-powered automation, real-time ChatOps, voice control, and a complete CI/CD pipeline orchestrator.
-            MasterChief brings together the full DevOps lifecycle &mdash; Plan, Code, Build, Test, Release,
-            Deploy, Operate, Monitor, Secure, Optimize &mdash; into one unified platform.
+            A broad, evolving DevOps engineering workbench that brings together pipeline authoring,
+            infrastructure tooling, operational utilities, optional integrations, and Echo assistance.
+            MasterChief is a growing Flask application rather than a single, fully integrated enterprise
+            control plane; capability depth and external-service readiness vary by subsystem.
         </p>
     </div>
+
+    <section class="section-block" id="platform-reference">
+        <h2 class="section-title">Understand and maintain the platform</h2>
+        <p class="section-subtitle">MasterChief is a large Flask-based platform with extensions, local tools, cloud integrations, and imported project content. The code and runtime configuration are authoritative; this page and the Manager summarize them.</p>
+        <div class="dashboard-grid">
+            <a class="feature-card reference-card" href="/catalog/file?path=docs/masterchief-platform-guide.md">
+                <span class="feature-icon">&#128214;</span>
+                <h3>Human maintainer guide</h3>
+                <p>Where the application lives, how its subsystems fit together, how to verify work, and how to keep AI optional.</p>
+                <span class="reference-link">Open the guide &rarr;</span>
+            </a>
+            <a class="feature-card reference-card" href="/features#capability-catalog">
+                <span class="feature-icon">&#128270;</span>
+                <h3>Capability and feature catalog</h3>
+                <p>Browse curated platform components, their live pages, and code references alongside configured feature handlers.</p>
+                <span class="reference-link">Explore Features &rarr;</span>
+            </a>
+            <a class="feature-card reference-card" href="/source-map">
+                <span class="feature-icon">&#128193;</span>
+                <h3>Source Map</h3>
+                <p>Trace pages to routes and files, then open relevant code in the Web IDE or VS Code. Platform-admin access is required.</p>
+                <span class="reference-link">Trace pages to code &rarr;</span>
+            </a>
+            <a class="feature-card reference-card" href="/site-map">
+                <span class="feature-icon">&#128202;</span>
+                <h3>Live route and file map</h3>
+                <p>Search registered routes and workspace files, and inspect orphaned files or broken route references.</p>
+                <span class="reference-link">Open the site map &rarr;</span>
+            </a>
+            <a class="feature-card reference-card" href="/manager">
+                <span class="feature-icon">&#128203;</span>
+                <h3>Manager work plan</h3>
+                <p>Track epics, stories, completed work, blockers, dependencies, and the next deliverable.</p>
+                <span class="reference-link">Open Manager &rarr;</span>
+            </a>
+            <a class="feature-card reference-card" href="/catalog/file?path=docs/guides/azure-marketplace-readiness-guide.md">
+                <span class="feature-icon">&#9729;&#65039;</span>
+                <h3>Azure Marketplace readiness</h3>
+                <p>Evidence-based assessment of the current deployment draft, offer models, and work required before publishing.</p>
+                <span class="reference-link">Read the assessment &rarr;</span>
+            </a>
+        </div>
+        <div class="card">
+            <h3>Repeatable workflow for every change</h3>
+            <p>Use this workflow with or without Echo or another AI assistant. Update status only when the evidence supports it.</p>
+            <ol class="workflow-list">
+                <li><strong>Locate:</strong> use the capability catalog and source map to find the owning page, route, code, and tests.</li>
+                <li><strong>Classify:</strong> mark the capability implemented, partial, configuration-dependent, planned, or deferred.</li>
+                <li><strong>Plan:</strong> create or update a Manager work item with acceptance checks and real dependencies.</li>
+                <li><strong>Change:</strong> deliver the smallest end-to-end slice; keep secrets and runtime state out of source control.</li>
+                <li><strong>Verify:</strong> run the focused tests and check the required provider/runtime configuration explicitly.</li>
+                <li><strong>Document:</strong> update the source map, capability status, and operational instructions; then close the Manager item.</li>
+            </ol>
+            <p class="updates-note">“Available in code” does not mean a cloud account, external service, production deployment, or Marketplace certification has been verified.</p>
+        </div>
+    </section>
 
     <!-- 2. Current Features -->
     <div class="section-block">
         <h2 class="section-title">Current Features</h2>
-        <p class="section-subtitle">Implemented pages and capabilities; external provider features still require account access and local configuration.</p>
+        <p class="section-subtitle">These are areas with code or UI in this repository. Integration depth, enablement, tests, and external-service access vary; use the linked catalogs for details.</p>
 
         <div class="dashboard-grid">
             <div class="feature-card animate-in" style="animation-delay:0.15s;">
@@ -363,7 +484,7 @@ nav a:hover,nav a.active{background:#4CAF50;color:#fff;}
             <div class="feature-card animate-in" style="animation-delay:0.2s;">
                 <span class="feature-icon">&#9881;&#65039;</span>
                 <h3>DevOps Master Suite</h3>
-                <p>10 phases, 74+ capabilities across the full DevOps lifecycle. From planning and code analysis to monitoring and security scanning, every phase is covered.</p>
+                <p>A broad collection of development, pipeline, cloud, and operations tools. Coverage and maturity differ by subsystem; use the route and source catalogs rather than treating this as a single end-to-end product workflow.</p>
             </div>
             <div class="feature-card animate-in" style="animation-delay:0.25s;">
                 <span class="feature-icon">&#128187;</span>
@@ -408,7 +529,7 @@ nav a:hover,nav a.active{background:#4CAF50;color:#fff;}
             <div class="feature-card animate-in" style="animation-delay:0.6s;">
                 <span class="feature-icon">&#128737;&#65039;</span>
                 <h3>Access Control (RBAC)</h3>
-                <p>Role-based permissions and user management. Define custom roles, assign granular permissions, and enforce least-privilege access across all platform features.</p>
+                <p>Role and permission management is present. Route-by-route enforcement and production identity configuration still require verification before treating the whole platform as an enterprise security boundary.</p>
             </div>
             <div class="feature-card animate-in" style="animation-delay:0.65s;">
                 <span class="feature-icon">&#127959;&#65039;</span>
@@ -418,7 +539,7 @@ nav a:hover,nav a.active{background:#4CAF50;color:#fff;}
             <div class="feature-card animate-in" style="animation-delay:0.68s;">
                 <span class="feature-icon">&#128506;</span>
                 <h3>Architecture Blueprint Studio</h3>
-                <p>Readable hub-and-spoke layouts group VNets and subnets, label peering links, and export diagrams as SVG or Visio. The same design model drives the Terraform preview.</p>
+                <p>Includes a MasterChief capability hub-and-spoke view, a detailed capability map, Azure network diagrams, and review-first IaC for explicitly configured resources. Product-map boxes are not automatically deployable Azure resources.</p>
             </div>
             <div class="feature-card animate-in" style="animation-delay:0.72s;">
                 <span class="feature-icon">&#129513;</span>
@@ -441,11 +562,14 @@ nav a:hover,nav a.active{background:#4CAF50;color:#fff;}
                 <p>Training-data management plus an optional local LoRA adapter trainer for approved examples and compatible Hugging Face checkpoints. Training is explicit and does not overwrite base-model weights.</p>
             </div>
         </div>
+        <div class="card">
+            <p>For live entry points and code references, use the <a href="/features#capability-catalog">Features catalog</a>, <a href="/source-map">Source Map</a>, and <a href="/site-map">site map</a>. Current and planned work is tracked in <a href="/manager">Manager</a>.</p>
+        </div>
     </div>
 
     <div class="section-block">
-        <h2 class="section-title">Updates Made &mdash; October 6, 2026</h2>
-        <p class="section-subtitle">Local code and UI updates; service connections that require provider credentials have not been live-tested.</p>
+        <h2 class="section-title">Historical release notes &mdash; October 6, 2026</h2>
+        <p class="section-subtitle">This is a release snapshot, not a complete list of current capabilities or the live backlog. New work and dependencies belong in Manager.</p>
         <div class="card">
             <ul class="updates-checklist">
                 <li>Added a searchable global navigation with Ctrl+K and / shortcuts, active-section highlighting, responsive dropdowns, and filtering for orphaned or unsafe pinned add-on links.</li>
@@ -472,35 +596,49 @@ nav a:hover,nav a.active{background:#4CAF50;color:#fff;}
         </div>
     </div>
 
-    <!-- 3. Coming Soon / Roadmap -->
     <div class="section-block">
-        <h2 class="section-title">&#128640; Coming Soon</h2>
-        <p class="section-subtitle">Enterprise features in active development</p>
+        <h2 class="section-title">Work completed since that snapshot</h2>
+        <p class="section-subtitle">Completed outcomes are distinguished from the larger follow-on roadmap.</p>
+        <div class="card">
+            <ul class="updates-checklist">
+                <li>Archetype Studio now offers a highlighted MasterChief hub-and-spoke overview as well as a separate detailed capability map; stencil groups start collapsed.</li>
+                <li>Manager now supports epics, stories, tasks, impediments, dependency links, derived progress, and explicit blockers for ongoing work.</li>
+                <li>The pipeline authoring experience has been expanded beyond empty pipeline definitions with configurable stages, starter templates, run history, and approval-aware workflows.</li>
+                <li>The architecture-to-code catalog, a verified Deployment Center vertical slice, whole-app maintainability work, and staged Echo project assistance remain tracked work rather than completed promises.</li>
+            </ul>
+            <p class="updates-note"><a href="/manager">Check Manager for the current status, dependencies, and blockers.</a></p>
+        </div>
+    </div>
+
+    <!-- 3. Roadmap / delivery status -->
+    <div class="section-block">
+        <h2 class="section-title">&#128640; Roadmap and delivery status</h2>
+        <p class="section-subtitle">Statuses distinguish working code from partial workflows, provider-dependent operations, and ideas not implemented yet. This is a summary; Manager is the work-tracking source of truth.</p>
 
         <!-- Phase 1 -->
         <div class="phase-header">Phase 1 &mdash; Foundation &amp; Core Infrastructure</div>
         <div class="dashboard-grid">
             <div class="roadmap-card animate-in" style="animation-delay:0.15s;">
                 <h3>Enterprise Terraform Wizard</h3>
-                <p>Hub-and-spoke landing zones, multi-subscription support, automated VNETs/subnets/NSGs/peering/firewall, fully configurable AKS with node pools and autoscaling.</p>
+                <p>Partial: Terraform/CAF flows and Azure network, landing-zone, identity, and AKS templates exist. A complete multi-subscription onboarding workflow and every advertised AKS node-pool/autoscaling option have not been verified end to end.</p>
                 <div class="roadmap-badges">
-                    <span class="badge-coming-soon">Coming Soon</span>
+                    <span class="status-partial">Partial; end-to-end scope unverified</span>
                     <span class="badge-phase">Phase 1</span>
                 </div>
             </div>
             <div class="roadmap-card animate-in" style="animation-delay:0.2s;">
                 <h3>Azure AD User Management</h3>
-                <p>Users and groups per RG/subscription, RBAC assignments, automated onboarding workflows, Key Vault integration for compliance.</p>
+                <p>Partial: user/group/RBAC templates and platform roles exist. A production-ready Azure tenant onboarding and lifecycle workflow has not been verified.</p>
                 <div class="roadmap-badges">
-                    <span class="badge-coming-soon">Coming Soon</span>
+                    <span class="status-partial">Partial; live provisioning unverified</span>
                     <span class="badge-phase">Phase 1</span>
                 </div>
             </div>
             <div class="roadmap-card animate-in" style="animation-delay:0.25s;">
                 <h3>Azure Site Recovery &amp; DR</h3>
-                <p>Disaster recovery integration, environment cloning for dev/test/prod, automated failover configuration.</p>
+                <p>Planned: a complete Azure Site Recovery integration, environment cloning, and tested failover workflow are not present in the current capability inventory.</p>
                 <div class="roadmap-badges">
-                    <span class="badge-coming-soon">Coming Soon</span>
+                    <span class="status-planned">Not evidenced; planned</span>
                     <span class="badge-phase">Phase 1</span>
                 </div>
             </div>
@@ -519,25 +657,25 @@ nav a:hover,nav a.active{background:#4CAF50;color:#fff;}
         <div class="dashboard-grid">
             <div class="roadmap-card animate-in" style="animation-delay:0.35s;">
                 <h3>Dynamic Architecture Diagrams</h3>
-                <p>Available in the <a href="/tf_wizard">Terraform Wizard</a>, CAF Generator, ARM editor, and archetype views: blueprint-style hub-and-spoke layouts, subnet grouping, labeled peering, and SVG/Visio export.</p>
+                <p>Available in selected Azure design tools, plus the <a href="/ext/archetype_studio/">MasterChief hub-and-spoke and detailed capability maps</a>. The application-wide catalog is still being linked to source, tests, and deployable infrastructure profiles.</p>
                 <div class="roadmap-badges">
-                    <span class="badge-live">Available now</span>
+                    <span class="badge-live">Available in selected tools</span>
                     <span class="badge-phase">4.0 MASTERCLASS</span>
                 </div>
             </div>
             <div class="roadmap-card animate-in" style="animation-delay:0.4s;">
                 <h3>CI/CD Pipeline Templates</h3>
-                <p>Terraform Wizard can package GitHub Actions, Azure DevOps, or GitLab starter templates for validation and planning. Applying infrastructure remains a separate, deliberate operation.</p>
+                <p>Pipeline authoring and starter templates are available. Remote triggers, provider credentials, and deployment behavior depend on separate configuration and must be verified per installation.</p>
                 <div class="roadmap-badges">
-                    <span class="badge-live">Available now</span>
+                    <span class="badge-live">Available; provider-dependent</span>
                     <span class="badge-phase">4.0 MASTERCLASS</span>
                 </div>
             </div>
             <div class="roadmap-card animate-in" style="animation-delay:0.45s;">
                 <h3>Versioned Template Management</h3>
-                <p>Save/edit/update Terraform configuration templates, version history with diff view, template library.</p>
+                <p>Planned: a versioned Terraform template library with history and diff. Version history in Secrets Vault is a separate capability.</p>
                 <div class="roadmap-badges">
-                    <span class="badge-coming-soon">Coming Soon</span>
+                    <span class="status-planned">Not evidenced; planned</span>
                     <span class="badge-phase">Phase 2</span>
                 </div>
             </div>
@@ -548,29 +686,30 @@ nav a:hover,nav a.active{background:#4CAF50;color:#fff;}
         <div class="dashboard-grid">
             <div class="roadmap-card animate-in" style="animation-delay:0.5s;">
                 <h3>Akamai CDN &amp; WAF</h3>
-                <p>CDN configuration, Web Application Firewall rules, edge security policies (toggleable module).</p>
+                <p>Partial: Akamai certificate, DNS, and origin-related API operations exist. Full CDN property configuration and WAF/edge-policy management have not been verified.</p>
                 <div class="roadmap-badges">
-                    <span class="badge-coming-soon">Coming Soon</span>
+                    <span class="status-partial">Partial; CDN/WAF scope unverified</span>
                     <span class="badge-phase">Phase 3</span>
                 </div>
             </div>
             <div class="roadmap-card animate-in" style="animation-delay:0.55s;">
                 <h3>API Test Generation</h3>
-                <p>Auto-generated curl commands and REST client snippets from deployed endpoints, post-deployment validation.</p>
+                <p>Planned: generated API test clients and post-deployment validation are not evidenced in the current capability inventory.</p>
                 <div class="roadmap-badges">
-                    <span class="badge-coming-soon">Coming Soon</span>
+                    <span class="status-planned">Not evidenced; planned</span>
                     <span class="badge-phase">Phase 3</span>
                 </div>
             </div>
             <div class="roadmap-card animate-in" style="animation-delay:0.6s;">
                 <h3>Multi-Cloud Module Interfaces</h3>
-                <p>Clean variable schemas for AWS/GCP module plug-in, provider-agnostic resource abstraction layer.</p>
+                <p>Planned: a consistent provider-agnostic module contract is not established. Existing cloud integrations and templates must be assessed individually rather than described as uniform multi-cloud support.</p>
                 <div class="roadmap-badges">
-                    <span class="badge-coming-soon">Coming Soon</span>
+                    <span class="status-planned">Not evidenced; planned</span>
                     <span class="badge-phase">Phase 3</span>
                 </div>
             </div>
         </div>
+        <p class="section-subtitle"><a class="btn" href="/manager">Review work, dependencies, and blockers in Manager</a></p>
     </div>
 
     <!-- 4. Tech Stack -->
@@ -592,17 +731,17 @@ nav a:hover,nav a.active{background:#4CAF50;color:#fff;}
             <div class="tech-card animate-in" style="animation-delay:0.25s;">
                 <span class="tech-icon">&#127959;&#65039;</span>
                 <h3>Terraform / HCL</h3>
-                <p>Infrastructure as Code, multi-cloud provisioning, and state management</p>
+                <p>Infrastructure-as-code generation and selected provider modules; deployment and state behavior are tool- and configuration-dependent.</p>
             </div>
             <div class="tech-card animate-in" style="animation-delay:0.3s;">
                 <span class="tech-icon">&#9729;&#65039;</span>
-                <h3>Azure / AWS / GCP</h3>
-                <p>Multi-cloud resource management, compute, storage, and networking</p>
+                <h3>Azure-focused integrations</h3>
+                <p>Azure has the broadest documented infrastructure paths. Other provider packages or integrations do not imply feature parity.</p>
             </div>
             <div class="tech-card animate-in" style="animation-delay:0.35s;">
                 <span class="tech-icon">&#128230;</span>
-                <h3>Docker / Kubernetes</h3>
-                <p>Container orchestration, microservices deployment, and scaling</p>
+                <h3>Containers and Kubernetes</h3>
+                <p>Optional tools and modules are present; MasterChief's primary application is a Flask web app, not a Kubernetes-native control plane.</p>
             </div>
             <div class="tech-card animate-in" style="animation-delay:0.4s;">
                 <span class="tech-icon">&#128200;</span>

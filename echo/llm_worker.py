@@ -11,6 +11,25 @@ import sys
 import json
 import argparse
 import os
+import threading
+
+_RESPONSE_GRAMMAR = r'''
+root ::= ws "{" ws "\"response\"" ws ":" ws string ws "," ws "\"tool_calls\"" ws ":" ws toolcalls ws "}" ws
+toolcalls ::= "[" ws (toolcall (ws "," ws toolcall)*)? "]"
+toolcall ::= "{" ws "\"name\"" ws ":" ws string ws "," ws "\"arguments\"" ws ":" ws object ws "}"
+object ::= "{" ws (pair (ws "," ws pair)*)? "}"
+pair ::= string ws ":" ws value
+array ::= "[" ws (value (ws "," ws value)*)? "]"
+value ::= string | number | object | array | "true" | "false" | "null"
+number ::= ("-"? ([0-9] | [1-9] [0-9]*)) ("." [0-9]+)? ([eE] [-+]? [0-9]+)?
+string ::= "\"" ([^"\\\x7F\x00-\x1F] | "\\" (["\\/bfnrt] | "u" [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F] [0-9a-fA-F]))* "\""
+ws ::= [ \t\n]*
+'''
+
+
+def _llama_thread_count() -> int:
+    return max(2, (os.cpu_count() or 4) // 2)
+
 
 # Delay importing llama_cpp until actually needed to avoid importing
 # native bindings during pytest/module import time.
@@ -24,8 +43,21 @@ def try_llama(model_path: str, prompt: str, max_tokens: int, temperature: float)
     except Exception as e:
         return None, f"llama_cpp import failed: {e}"
     try:
-        ctx = os.environ.get('ECHO_LLM_CTX')
-        model = _Llama(model_path=model_path, n_ctx=int(ctx)) if ctx else _Llama(model_path=model_path)
+        ctx = int(os.environ.get('ECHO_LLM_CTX', '8192'))
+        try:
+            model = _Llama(
+                model_path=model_path,
+                n_ctx=ctx,
+                n_threads=_llama_thread_count(),
+            )
+        except Exception:
+            if ctx <= 4096:
+                raise
+            model = _Llama(
+                model_path=model_path,
+                n_ctx=4096,
+                n_threads=_llama_thread_count(),
+            )
     except Exception as e:
         return None, f"Failed to instantiate Llama: {e}"
     try:
@@ -71,13 +103,86 @@ def try_ollama(model: str, prompt: str, max_tokens: int, temperature: float):
     except Exception as e:
         return None, f'Ollama request failed: {e}'
 
+def _generate_loaded(model, prompt: str, max_tokens: int, temperature: float, grammar=None):
+    kwargs = {
+        'max_tokens': int(max_tokens),
+        'temperature': float(temperature),
+    }
+    if grammar is not None:
+        kwargs['grammar'] = grammar
+    out = model(prompt, **kwargs)
+    if isinstance(out, dict):
+        choices = out.get('choices') or []
+        if choices:
+            return choices[0].get('text') or choices[0].get('content')
+    if isinstance(out, str):
+        return out
+    return None
+
+
+def serve(model_path: str):
+    """Keep the native model isolated in one serialized, reusable worker process."""
+    from llama_cpp import Llama
+
+    ctx = int(os.environ.get('ECHO_LLM_CTX', '8192'))
+    try:
+        model = Llama(
+            model_path=model_path,
+            n_ctx=ctx,
+            n_threads=_llama_thread_count(),
+            verbose=False,
+        )
+    except Exception:
+        if ctx <= 4096:
+            raise
+        model = Llama(
+            model_path=model_path,
+            n_ctx=4096,
+            n_threads=_llama_thread_count(),
+            verbose=False,
+        )
+    grammar = None
+    try:
+        from llama_cpp import LlamaGrammar
+
+        grammar = LlamaGrammar.from_string(_RESPONSE_GRAMMAR)
+    except Exception as exc:
+        print(f"JSON grammar unavailable; using instructed JSON output: {exc}", file=sys.stderr, flush=True)
+    model_lock = threading.Lock()
+    print(json.dumps({'ready': True}), flush=True)
+    try:
+        for line in sys.stdin:
+            try:
+                request = json.loads(line)
+                with model_lock:
+                    text = _generate_loaded(
+                        model,
+                        str(request.get('prompt', '')),
+                        int(request.get('max_tokens', 256)),
+                        float(request.get('temperature', 0.7)),
+                        grammar if request.get('json_mode', True) else None,
+                    )
+                print(json.dumps({'text': text or ''}), flush=True)
+            except Exception as exc:
+                print(json.dumps({'error': str(exc)}), flush=True)
+    finally:
+        try:
+            model.close()
+        except Exception:
+            pass
+
 
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--model', required=True)
     p.add_argument('--max_tokens', type=int, default=256)
     p.add_argument('--temperature', type=float, default=0.7)
+    p.add_argument('--serve', action='store_true')
     args = p.parse_args()
+
+    if args.serve:
+        serve(args.model)
+        return 0
 
     prompt = sys.stdin.read() or ''
 

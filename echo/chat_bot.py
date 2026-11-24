@@ -279,7 +279,7 @@ class EchoChatBot:
         # Default response templates
         self.default_responses = {
             'greeting': [
-                "Hello... I am Echo 🌙",
+                "Hello... I am Echo Starlite (Echo) 🌙",
                 "I'm here... how can I help you?",
                 "Hi there... Echo is listening...",
             ],
@@ -306,11 +306,8 @@ class EchoChatBot:
         
         logger.info("EchoChatBot initialized")
 
-        # Do not load or import LLM bindings at import time.
-        # The model path may be set later; loading must occur at runtime
-        # via the dedicated runtime loader in `echo.runtime.model_runtime`.
+        # Keep the model path separate from the persistent worker's runtime state.
         self._local_model_path = None
-        self._local_worker_skip_until = 0.0
 
         self._workspace_root = Path(__file__).resolve().parent.parent
         self._reference_index_ttl = 300.0
@@ -410,6 +407,11 @@ class EchoChatBot:
         """
         # Normalize message
         msg_lower = user_message.lower().strip()
+        from masterchief.ai.memory import AIMemory
+        AIMemory(self._workspace_root, use_chroma=False).remember_explicit_facts(
+            workspace_user_id or "web_user",
+            user_message,
+        )
 
         command_response = self._handle_workspace_command(user_message, max_tokens, temperature, session_id)
         if command_response is not None:
@@ -515,7 +517,11 @@ class EchoChatBot:
             return self._handle_devops_query(user_message)
         
         # Build a context-rich prompt for LLM-backed paths to improve continuity.
-        context_prompt = self._build_context_prompt(session_id, user_message)
+        context_prompt = self._build_context_prompt(
+            session_id,
+            user_message,
+            user_id=workspace_user_id or "web_user",
+        )
 
         # Pattern matching for common intents - check message start for greetings
         msg_start = msg_lower[:50]  # Check only the first 50 characters
@@ -1274,8 +1280,12 @@ class EchoChatBot:
         if not msg:
             return None
 
+        from masterchief.ai.memory import extract_explicit_user_name
+        explicit_name = extract_explicit_user_name(msg)
+        if explicit_name:
+            return explicit_name[:1].upper() + explicit_name[1:]
+
         patterns = [
-            r"\bmy\s+name\s+is\s+([A-Za-z][A-Za-z\-']{0,31})\b",
             r"\bcall\s+me\s+([A-Za-z][A-Za-z\-']{0,31})\b",
             r"\bi\s+am\s+([A-Za-z][A-Za-z\-']{0,31})\b",
             r"\bi'?m\s+([A-Za-z][A-Za-z\-']{0,31})\b",
@@ -1684,7 +1694,13 @@ class EchoChatBot:
             logger.exception('Failed to hydrate conversation history for session %s', session_id)
             self.conversation_history.setdefault(session_id, [])
 
-    def _build_context_prompt(self, session_id: str, user_message: str, max_turns: int = 8) -> str:
+    def _build_context_prompt(
+        self,
+        session_id: str,
+        user_message: str,
+        max_turns: int = 8,
+        user_id: str = "web_user",
+    ) -> str:
         """Construct a lightweight conversation window for coherent ongoing replies."""
         turns = self.conversation_history.get(session_id, [])
         if not turns:
@@ -1695,7 +1711,11 @@ class EchoChatBot:
                 recent = recent[:-1]
 
         lines = [
-            "You are Echo, a persistent female assistant in an ongoing conversation.",
+            "The underlying platform is MasterChief. Your default assistant persona is Echo Starlite "
+            "(Echo, she/her), and Magi is your analytical/reflection subsystem. You are speaking with "
+            "the human user. MasterChief, Echo, Echo Starlite, and Magi are AI/platform identities, "
+            "not the human user's identity unless the user explicitly says otherwise. Messages labeled "
+            "User are from the human; messages labeled Echo are your assistant replies.",
             "Stay focused on the user's active goal unless they clearly change topics. "
             "Treat short messages as follow-up answers in context, do not make them repeat known details, "
             "and ask only the next useful clarification before taking the next concrete step. "
@@ -1713,10 +1733,19 @@ class EchoChatBot:
         if recent:
             lines.append("Recent conversation:")
         for msg in recent:
-            role = 'User' if msg.role == 'user' else 'Echo'
+            if msg.role == "user":
+                role = "User"
+            elif msg.role == "assistant":
+                role = "Echo"
+            else:
+                continue
             text = (msg.content or '').strip()
             if text:
                 lines.append(f"{role}: {text}")
+        from masterchief.ai.memory import AIMemory
+        lines.append(
+            AIMemory(self._workspace_root, use_chroma=False).memory_prompt(user_id, user_message)
+        )
         lines.append(f"User: {user_message}")
         lines.append("Echo:")
         return "\n".join(lines)
@@ -1775,231 +1804,65 @@ class EchoChatBot:
         self._llama_python = found
         return found
 
-    def _generate_with_local_llm(self, prompt: str, max_tokens: int = 256, temperature: float = 0.7, _retry: bool = False, n_ctx: Optional[int] = None, timeout: Optional[int] = None) -> Optional[str]:
-        """Generate text using the bundled `echo/llm_worker.py` subprocess.
-
-        This avoids importing native bindings into the web process and keeps
-        the model runtime isolated. Returns generated text or None on failure.
-        """
-        # Avoid repeated slow attempts when local worker was recently unavailable.
-        if time.time() < float(getattr(self, '_local_worker_skip_until', 0.0) or 0.0):
-            return None
-
-        # Ensure we have a current model path set. If not, try persisted config
+    def _generate_with_local_llm(self, prompt: str, max_tokens: int = 256, temperature: float = 0.7, _retry: bool = False, n_ctx: Optional[int] = None, timeout: Optional[int] = None, force_subprocess: bool = False) -> Optional[str]:
+        """Generate legacy Echo text through the shared persistent worker."""
         if not self._local_model_path:
             try:
-                cfg = Path(__file__).parent.parent / 'data' / 'echo_model.json'
-                if cfg.exists():
-                    try:
-                        j = json.loads(cfg.read_text(encoding='utf-8'))
-                        p = j.get('model')
-                        if p:
-                            self.set_local_model(p)
-                    except Exception:
-                        pass
-            except Exception:
-                pass
+                config = Path(__file__).parent.parent / 'data' / 'echo_model.json'
+                if config.exists():
+                    model_path = json.loads(config.read_text(encoding='utf-8')).get('model')
+                    if model_path:
+                        self.set_local_model(model_path)
+            except (OSError, ValueError, TypeError, AttributeError):
+                logger.exception('Failed to read the selected Echo model path')
         if not self._local_model_path:
-            # final attempt: discover automatically
             try:
-                found = self._find_local_model()
-                if found:
-                    self.set_local_model(found)
+                model_path = self._find_local_model()
+                if model_path:
+                    self.set_local_model(model_path)
             except Exception:
-                pass
+                logger.exception('Failed to discover a local Echo model')
         if not self._local_model_path:
             return None
-        # sanitize whitespace in path
-        try:
-            self._local_model_path = str(self._local_model_path).strip()
-        except Exception:
-            pass
 
-        # Allow forcing subprocess worker for stability via env var.
-        # Default to in-process runtime to avoid intermittent subprocess failures.
-        prefer_subprocess = os.environ.get('ECHO_PREFER_SUBPROCESS', '0') == '1'
-        # Prefer using an in-process runtime-loaded model if available and not forced to subprocess.
-        try:
-            if not prefer_subprocess:
-                from echo.runtime import model_runtime
-                llm = model_runtime.get_model()
-                if llm is not None:
-                    # Try several invocation styles used by different bindings
-                    try:
-                        if hasattr(llm, 'create'):
-                            resp = llm.create(prompt=prompt, max_tokens=int(max_tokens), temperature=float(temperature))
-                            if isinstance(resp, dict):
-                                choices = resp.get('choices') or []
-                                if choices:
-                                    return choices[0].get('text') or choices[0].get('content') or None
-                            if hasattr(resp, 'text'):
-                                return str(resp.text)
-                        if callable(llm):
-                            out = llm(prompt, max_tokens=int(max_tokens), temperature=float(temperature))
-                            if isinstance(out, dict):
-                                choices = out.get('choices') or []
-                                if choices:
-                                    return choices[0].get('text') or choices[0].get('content') or None
-                            if isinstance(out, str):
-                                return out
-                    except Exception:
-                        # fall through to subprocess fallback
-                        pass
-        except Exception:
-            pass
-
-        worker = os.path.join(os.path.dirname(__file__), 'llm_worker.py')
-        if not os.path.exists(worker):
-            return None
-
-        # Allow configurable timeout via env var, default to 45s to avoid long UI stalls.
-        timeout = int(timeout or os.environ.get('ECHO_LLM_TIMEOUT', '120'))
-        worker_env = dict(os.environ)
-        if n_ctx:
-            worker_env['ECHO_LLM_CTX'] = str(int(n_ctx))
-        try:
-            worker_python = (os.environ.get('ECHO_LLM_WORKER_PYTHON') or self._find_llama_python()).strip()
-            if not worker_python:
-                worker_python = sys.executable
-            cmd = [worker_python, worker, '--model', self._local_model_path, '--max_tokens', str(int(max_tokens)), '--temperature', str(float(temperature))]
-
-            # Some GGUF chat models (for example Qwen) expect chat-formatted
-            # input using special tokens. If the model filename suggests a
-            # Qwen-style chat model, wrap the prompt into a minimal chat
-            # template so generation is more likely to be coherent.
-            worker_input = prompt
-            try:
-                model_name = os.path.basename(self._local_model_path or '').lower()
-                if 'qwen' in model_name or 'qwen2' in model_name:
-                    # Minimal chat-format wrapper understood by many GGUF chat
-                    # templates. We include a brief system instruction then the
-                    # user turn and open the assistant turn for generation.
-                    worker_input = (
-                        "<|im_start|>system\nYou are a helpful assistant.\n<|im_end|>\n"
-                        "<|im_start|>user\n" + prompt + "\n<|im_end|>\n"
-                        "<|im_start|>assistant\n"
-                    )
-            except Exception:
-                worker_input = prompt
-
-            # Force UTF-8 pipe encoding so chat history with emoji does not
-            # crash on Windows default code pages (cp1252/cp437).
-            proc = subprocess.Popen(
-                cmd,
-                stdin=subprocess.PIPE,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                encoding='utf-8',
-                errors='replace',
-                env=worker_env,
+        model_path = str(self._local_model_path).strip()
+        worker_prompt = prompt
+        if any(name in os.path.basename(model_path).casefold() for name in ('qwen', 'qwen2')):
+            worker_prompt = (
+                "<|im_start|>system\nYour active assistant persona is Echo Starlite (Echo, she/her), "
+                "the AI assistant for the MasterChief platform. Magi is your analytical/reflection "
+                "subsystem. The human user is distinct from all AI/platform identities and profile "
+                "facts.\n<|im_end|>\n"
+                "<|im_start|>user\n" + prompt + "\n<|im_end|>\n"
+                "<|im_start|>assistant\n"
             )
-            try:
-                stdout, stderr = proc.communicate(worker_input, timeout=timeout)
-            except subprocess.TimeoutExpired:
-                try:
-                    proc.kill()
-                except Exception:
-                    pass
-                try:
-                    out, err = proc.communicate(timeout=5)
-                except Exception:
-                    out, err = '', ''
-                logger.warning(f'LLM worker timed out after {timeout}s')
-                # Back off local worker attempts for a minute to keep chat responsive.
-                self._local_worker_skip_until = time.time() + 60
-                try:
-                    self._last_llm_debug = {'cmd': cmd, 'timeout': timeout, 'stdout_partial': out, 'stderr_partial': err}
-                except Exception:
-                    pass
-                # Return any partial stdout if available to aid debugging
-                return out.strip() or None
 
-            # record debug info for later inspection
-            # Always record debug info
-            try:
-                self._last_llm_debug = {'cmd': cmd, 'stdout': stdout, 'stderr': stderr}
-            except Exception:
-                pass
-            if stderr:
-                logger.debug(f"LLM worker stderr: {stderr}")
-            if not stdout:
-                # No stdout produced; return None so caller may fallback
-                return None
-            try:
-                data = json.loads(stdout)
-                try:
-                    self._last_llm_debug['parsed'] = data
-                except Exception:
-                    pass
-                # Worker may return structured error (e.g., {'error':'No model available'})
-                if isinstance(data, dict) and data.get('error'):
-                    err = data.get('error')
-                    if isinstance(err, str) and 'llama_cpp import failed' in err.lower():
-                        # Skip local worker retries for a few minutes when runtime dependency is missing.
-                        self._local_worker_skip_until = time.time() + 300
-                    # If in-process model is available, try that as a fallback
-                    try:
-                        from echo.runtime import model_runtime
-                        llm = model_runtime.get_model()
-                        if llm is not None:
-                            try:
-                                # attempt in-process generation as a fallback
-                                return self._generate_with_local_llm(prompt, max_tokens=max_tokens, temperature=temperature, _retry=_retry)
-                            except Exception:
-                                pass
-                    except Exception:
-                        pass
-                    text = None
-                else:
-                    text = data.get('text') or None
-                # sanitize garbled outputs
-                try:
-                    if text and self._looks_garbled_text(text):
-                        logger.warning('LLM produced garbled text; retrying with safer params')
-                        # retry once with lower temperature and a clarifying prefix
-                        if not _retry:
-                            alt_prompt = "Please answer concisely and avoid repeating characters or gibberish. " + prompt
-                            try:
-                                alt = self._generate_with_local_llm(alt_prompt, max_tokens=max_tokens, temperature=0.1, _retry=True)
-                                if alt and not self._looks_garbled_text(alt):
-                                    return alt
-                            except Exception:
-                                pass
-                        return None
-                except Exception:
-                    pass
-                return text
-            except Exception:
-                # If worker printed raw text, return it
-                try:
-                    self._last_llm_debug['parsed'] = {'text_raw': stdout}
-                except Exception:
-                    pass
-                raw = stdout.strip()
-                try:
-                    if raw and self._looks_garbled_text(raw):
-                        logger.warning('LLM printed raw garbled text; discarding')
-                        # try retry via safer params
-                        if not _retry:
-                            alt_prompt = "Please answer concisely and avoid repeating characters or gibberish. " + prompt
-                            try:
-                                alt = self._generate_with_local_llm(alt_prompt, max_tokens=max_tokens, temperature=0.1, _retry=True)
-                                if alt and not self._looks_garbled_text(alt):
-                                    return alt
-                            except Exception:
-                                pass
-                        return None
-                except Exception:
-                    pass
-                return raw
-        except Exception as e:
-            logger.exception('LLM worker invocation failed')
-            try:
-                self._last_llm_debug = {'error': str(e)}
-            except Exception:
-                pass
+        try:
+            from masterchief.ai.engine import get_ai_engine
+
+            generated = get_ai_engine(self._workspace_root).generate_text(
+                worker_prompt,
+                max_tokens=int(max_tokens),
+                temperature=float(temperature),
+                model_path=model_path,
+                timeout=timeout,
+            )
+        except Exception:
+            logger.exception('Shared Echo model worker invocation failed')
             return None
+
+        if generated and self._looks_garbled_text(generated):
+            if not _retry:
+                return self._generate_with_local_llm(
+                    "Please answer concisely and avoid repeating characters or gibberish. " + prompt,
+                    max_tokens=max_tokens,
+                    temperature=0.1,
+                    _retry=True,
+                    timeout=timeout,
+                )
+            logger.warning('Shared Echo model worker returned garbled text')
+            return None
+        return generated
 
     def _looks_garbled_text(self, t: str) -> bool:
         """Heuristic to detect garbled LLM output (repeated chars, control chars, extreme concentration).
@@ -2909,51 +2772,27 @@ class EchoChatBot:
         return False
 
     def reload_model(self, path: Optional[str] = None) -> bool:
-        """Reload or set a GGUF model path for the chat bot.
+        """Set the model path; the shared worker switches models on next inference."""
+        return self.set_local_model(path) if path else False
 
-        If `path` is provided, set that model; otherwise attempt to rediscover
-        using the same discovery logic as on init.
-        """
-        try:
-            # Unload any currently-loaded runtime model to ensure a clean reload.
-            try:
-                from echo.runtime import model_runtime
-                try:
-                    model_runtime.unload_model()
-                except Exception:
-                    pass
-            except Exception:
-                # runtime loader not available or import failed; ignore
-                pass
-
-            if path:
-                return self.set_local_model(path)
-            # Do not attempt to auto-discover on reload; keep behavior simple.
-            return False
-        except Exception:
-            logger.exception('reload_model failed')
-            return False
-
-    def ensure_model(self):
-        """Ensure the runtime model is loaded and return it.
-
-        This performs a delayed runtime load via `echo.runtime.model_runtime`.
-        Returns the loaded model instance or None on failure.
-        """
+    def ensure_model(self) -> bool:
+        """Warm the shared worker instead of loading a model into the web process."""
         if not self._local_model_path:
-            return None
+            return False
         try:
-            from echo.runtime import model_runtime
-            if model_runtime.get_model() is None:
-                try:
-                    model_runtime.load_model(self._local_model_path)
-                except Exception:
-                    logger.exception('Runtime model load failed')
-                    return None
-            return model_runtime.get_model()
+            from masterchief.ai.engine import get_ai_engine
+
+            return bool(
+                get_ai_engine(self._workspace_root).generate_text(
+                    "Return a short readiness confirmation.",
+                    max_tokens=8,
+                    temperature=0.1,
+                    model_path=self._local_model_path,
+                )
+            )
         except Exception:
-            logger.exception('ensure_model failed')
-            return None
+            logger.exception('Failed to warm the shared Echo model worker')
+            return False
 
     def ingest_resource(self, session_id: str, entry: dict, content: str) -> bool:
         """Ingest a resource uploaded via the UI into appropriate data stores.

@@ -36,6 +36,11 @@ if (-not (Test-Path $venvPython)) {
     if ($LASTEXITCODE -ne 0) { throw 'Could not create the virtual environment.' }
 }
 
+if (Test-Path (Join-Path $repoDir '.masterchief-runtime\ubuntu\MasterChief Portable Ubuntu\MasterChief Portable Ubuntu.vbox')) {
+    & $venvPython (Join-Path $repoDir 'scripts\prepare_portable_ubuntu.py')
+    if ($LASTEXITCODE -ne 0) { throw 'Portable Ubuntu setup failed.' }
+}
+
 Write-Host 'Installing base requirements and the source package...'
 & $venvPython -m pip install --upgrade pip
 if ($LASTEXITCODE -ne 0) { throw 'Could not upgrade pip.' }

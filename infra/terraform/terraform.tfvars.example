@@ -1,0 +1,5 @@
+app_name         = "masterchief"
+environment      = "prod"
+location         = "westus2"
+sku_name         = "B1"
+flask_secret_key = ""

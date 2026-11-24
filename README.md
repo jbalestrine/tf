@@ -45,6 +45,15 @@ can be reconnected. This VM uses NAT with network access; it is not a security
 sandbox. Exposing MasterChief on a network gives an authenticated admin control
 over this desktop, so use a strong password and HTTPS for network access.
 
+The same viewer also supports **Custom VNC** connections. Enter a VNC host name
+or IP address and port (5900 by default); the MasterChief server must be able
+to reach that target. The feature is protected by the same admin RBAC guard,
+and accepts optional username/password credentials in the connection form.
+If the server requests a different or additional credential, the browser prompts
+for it. Credentials are not saved by MasterChief. Use it only with machines you
+administer. The server-to-target VNC connection may be unencrypted, so use a
+trusted private network or VPN.
+
 The **Ubuntu app source** selector switches the guest app between the installed
 PyPI release and a separate checkout of the `Masterchief4` branch. It restarts
 the app on guest port 8080, checks its login page, and attempts to restore the

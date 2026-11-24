@@ -29,21 +29,42 @@ and use **Import SVG / PNG**. Review Microsoft's usage terms. Imported image
 data is embedded in the diagram; keep diagrams below 4 MB. Microsoft supplies
 its Azure icons as SVGs, not VSSX stencils.
 
-## Terraform export (first increment)
+## Azure resource plans and IaC exports
 
-Select each resource group, virtual network, subnet, peering, network security
-group, NSG rule, storage account, private endpoint, private DNS zone or VNet
-link and complete its **IaC configuration** in the
-inspector. References are explicitly selected, not inferred from drawn lines
-or containment. Save the diagram to retain this configuration.
+Architecture diagrams are informational by default. Change **Map purpose** to
+**Azure resource plan** to explicitly opt into infrastructure review and
+export. The separate Azure resource plan starter includes a resource group,
+VNet/subnet, Linux App Service plan and Web App, Log Analytics, and
+workspace-based Application Insights. Review all example names and settings
+before use. The resource-group shape is created by Terraform, but is only a
+scope marker for ARM; an ARM deployment target resource group must already
+exist and match the configured name.
 
-Use **Review IaC** to inspect the configuration, omissions, and limitations.
-Validated mode blocks export if a resource is unsupported or incomplete.
-Draft mode exports only complete supported resources and lists every omitted
-shape. Draft JSON is deliberately not named `.tf.json` to avoid accidental
-application; it is not deployment-ready. Validated output is `main.tf.json`
-and uses AzureRM provider 4.x; supply credentials and `ARM_SUBSCRIPTION_ID`
-separately. Do not store credentials in diagrams.
+The supported resource shapes are resource groups, VNets, subnets, directional
+VNet peerings, NSGs/rules, storage accounts, storage private endpoints and DNS,
+Linux App Service plans/Web Apps, API Management, Log Analytics workspaces,
+and workspace-based Application Insights. Configure each supported shape in
+the inspector. References are explicit; drawn lines do not create Azure
+dependencies. The same opt-in purpose and review/report approach is intended
+for future architecture maps, while each added Azure resource type still
+requires explicit validation and a translator.
+
+Use **Review IaC** to select Terraform or ARM and inspect the configuration,
+output, omissions, and limitations. Validated mode blocks export if a resource
+is unsupported or incomplete. Draft mode exports only complete supported
+resources and lists every omitted shape. Draft Terraform JSON is deliberately
+not named `.tf.json` to avoid accidental application; it is not
+deployment-ready. Validated Terraform output is `main.tf.json` and uses
+AzureRM provider 4.x; supply credentials and `ARM_SUBSCRIPTION_ID` separately.
+ARM is a resource-group-scope template (`azuredeploy.json`) for one existing
+resource group; it does not create that group. Do not store credentials in
+diagrams.
+
+PNG/JPEG reference images may be added as low-opacity tracing backgrounds
+(under 2 MB and 16 megapixels). They are embedded in JSON/server saves and SVG
+exports. Shapes are not recognized or proposed automatically from image
+pixels; add and configure resource stencils yourself. Any future AI image
+proposals must remain optional and require review before generating IaC.
 
 Peerings are directional; configure two shapes for bidirectional peering.
 Lines are visual only. To associate an NSG, select it in the subnet inspector.
@@ -67,8 +88,7 @@ quota, regional availability, security control or production requirement.
 Review the generated report, `terraform validate` and `terraform plan`, and
 obtain appropriate approval before applying. Generating code never deploys.
 
-ARM export, VMs, databases, ExpressRoute, non-storage private endpoints, Entra ID, native
-Visio stencil import and Visio export are not yet implemented. In particular,
-the existing architecture export does
-not preserve whiteboard positions or image artwork and is not offered here as
-a faithful Visio export.
+VMs, databases, ExpressRoute, non-storage private endpoints, Entra ID, native
+Visio stencil import and native VSDX export are not implemented. SVG is a
+presentation-oriented vector export, not an editable Visio document. Generated
+Terraform and ARM are review artifacts only; no Azure deployment is performed.

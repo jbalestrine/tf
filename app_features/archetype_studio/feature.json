@@ -1,6 +1,6 @@
 {
   "title": "Archetype Studio",
-  "description": "Interactive architecture whiteboard with reusable diagrams.",
+  "description": "Architecture whiteboard and opt-in Azure resource planner with reviewed Terraform/ARM exports, traceable diagram backgrounds, reusable maps, and Visio-ready SVG export.",
   "version": "0.1.0",
   "core": false,
   "enabled": true,

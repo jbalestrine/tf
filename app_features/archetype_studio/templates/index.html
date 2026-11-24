@@ -1,11 +1,18 @@
 <link rel="stylesheet" href="/ext/archetype_studio/assets/studio.css">
 <section class="studio" aria-label="Archetype Studio">
   <header class="studio-header">
-    <div><p class="eyebrow">MASTERCHIEF / DESIGN WORKSPACE</p><h1>Archetype Studio</h1><p>Sketch architecture, map relationships, and keep your ideas editable.</p></div>
+    <div><p class="eyebrow">MASTERCHIEF / DESIGN WORKSPACE</p><h1>Archetype Studio</h1><p>Build editable architecture maps, connect application capabilities, and turn designs into reviewed infrastructure.</p></div>
     <div class="actions">
-      <button id="template" type="button">Hub &amp; spoke</button>
+      <label class="button purpose-control">Map purpose<select id="map-purpose" aria-label="Map purpose"><option value="architecture">Architecture map</option><option value="azure-resource-plan">Azure resource plan</option></select></label>
+      <button id="masterchief-template" type="button">MasterChief hub-and-spoke</button>
+      <button id="masterchief-capability-template" type="button">Detailed capability map</button>
+      <button id="template" type="button">Hub &amp; spoke starter</button>
+      <button id="azure-plan-template" type="button">Azure resource plan starter</button>
+      <button id="download-svg" type="button">Download Visio-ready SVG</button>
       <button id="download" type="button">Download JSON</button>
       <label class="button">Open JSON<input id="open" type="file" accept=".json,application/json" hidden></label>
+      <label class="button">Trace diagram image<input id="reference-file" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" hidden></label>
+      <button id="clear-reference" type="button">Remove reference image</button>
       <button id="save" class="primary" type="button">Save to server</button>
       <button id="load" type="button">Open from server</button>
       <button id="iac-preview" type="button">Review IaC</button>
@@ -16,12 +23,14 @@
       <div class="section-title"><h2>Stencil library</h2><span>CLICK TO ADD</span></div>
       <input id="search" type="search" placeholder="Search stencils" aria-label="Search stencils">
       <div id="palette"></div>
+      <div class="import"><label>Reference image opacity<input id="reference-opacity" type="range" min="10" max="80" value="35"></label><p>Tracing images are saved with the diagram. Azure resource types are not inferred from pixels; add and configure resource stencils explicitly.</p></div>
       <div class="import"><label class="button">Import SVG / PNG<input id="icon-file" type="file" accept=".svg,.png,image/svg+xml,image/png" hidden></label>
         <p>For official Azure artwork, download SVGs from <a href="https://learn.microsoft.com/en-us/azure/architecture/icons/" target="_blank" rel="noopener noreferrer">Microsoft's icon library</a> and import them here. Imported icons stay in the diagram.</p></div>
+      <div class="notice"><strong>MasterChief reference maps</strong><p>Start with the hub-and-spoke overview for a clear product view, or open the detailed capability map for the full inventory. Both include the end-to-end project storyline and can be saved as server diagrams.</p></div>
     </aside>
     <main class="workspace">
-      <div class="toolbar"><div><button id="select" class="active" type="button">Select</button><button id="connect" type="button">Connect</button><button id="pan" type="button">Pan</button></div><div><button id="zoom-out" type="button" aria-label="Zoom out">−</button><span id="zoom-label">100%</span><button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="fit" type="button">Reset view</button></div></div>
-      <div id="viewport" tabindex="0" aria-label="Architecture whiteboard"><svg id="board" xmlns="http://www.w3.org/2000/svg"><defs><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#b9c9dc"/></pattern><marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0 0 L10 4 L0 8 Z" fill="#527596"/></marker></defs><g id="scene"><rect x="-10000" y="-10000" width="20000" height="20000" fill="url(#grid)"/><g id="edges"></g><g id="nodes"></g></g></svg></div>
+      <div class="toolbar"><div><button id="select" class="active" type="button">Select</button><button id="connect" type="button">Connect</button><button id="pan" type="button">Pan</button><button id="presentation" type="button">Presentation view</button></div><div><button id="zoom-out" type="button" aria-label="Zoom out">−</button><span id="zoom-label">100%</span><button id="zoom-in" type="button" aria-label="Zoom in">+</button><button id="fit" type="button">Fit diagram</button></div></div>
+      <div id="viewport" tabindex="0" aria-label="Architecture whiteboard"><svg id="board" xmlns="http://www.w3.org/2000/svg"><defs><pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#b9c9dc"/></pattern><marker id="arrow" markerWidth="10" markerHeight="8" refX="9" refY="4" orient="auto"><path d="M0 0 L10 4 L0 8 Z" fill="#527596"/></marker></defs><g id="scene"><rect x="-10000" y="-10000" width="20000" height="20000" fill="url(#grid)"/><g id="reference-image"></g><g id="edges"></g><g id="nodes"></g></g></svg></div>
       <div class="statusbar"><span id="status" role="status">Ready. Click a stencil to add it; drag it to move.</span><span>Wheel: zoom · Pan tool: drag canvas</span></div>
     </main>
     <aside class="panel inspector">
@@ -39,13 +48,14 @@
         <label><input id="edge-dashed" type="checkbox"> Dashed line</label>
         <button id="delete-edge" class="danger" type="button">Delete connection</button>
       </div>
-      <div class="notice"><strong>Infrastructure preview</strong><p>Configure supported shapes, then select Review IaC. Lines are visual only. Visio artwork export and VSSX import are not yet available.</p></div>
+      <div class="notice"><strong>Infrastructure preview</strong><p>Switch to Azure resource plan, configure supported resource shapes, then review Terraform or ARM output. Architecture-only shapes remain informational; lines do not generate infrastructure dependencies. SVG exports open in Visio, but native VSDX import/export is not supported.</p></div>
     </aside>
   </div>
 </section>
 <dialog id="iac-dialog" class="studio-dialog iac-dialog">
-  <h2>Review Terraform configuration</h2>
+  <h2>Review infrastructure configuration</h2>
   <p>Validated export blocks incomplete and unsupported resources. Draft exports only complete supported shapes; omissions are listed in the included report.</p>
+  <label>Target <select id="iac-target"><option value="terraform">Terraform</option><option value="arm">ARM template</option></select></label>
   <label>Export mode <select id="iac-mode"><option value="validated">Validated</option><option value="draft">Draft</option></select></label>
   <button id="iac-check" type="button">Check diagram</button>
   <pre id="iac-report" aria-live="polite"></pre>

@@ -59,6 +59,66 @@
         .release-highlight p {
             color: #d0d0d0;
         }
+        .platform-catalog {
+            margin: 18px 0 30px;
+            padding: 20px;
+            border: 1px solid #3f5b50;
+            border-radius: 10px;
+            background: rgba(15, 23, 42, 0.72);
+        }
+        .platform-catalog h2 {
+            color: #a7f3d0;
+            margin-bottom: 6px;
+        }
+        .platform-catalog > p {
+            color: #b7c3d0;
+            margin-bottom: 12px;
+        }
+        .catalog-actions {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin: 12px 0;
+        }
+        .catalog-status {
+            color: #b7c3d0;
+            min-height: 24px;
+            margin: 8px 0;
+        }
+        .catalog-card {
+            min-width: 0;
+        }
+        .catalog-card h3 {
+            color: #a7f3d0;
+            margin-bottom: 6px;
+        }
+        .catalog-category {
+            display: inline-block;
+            color: #cbd5e1;
+            font-size: 0.78em;
+            border: 1px solid #475569;
+            border-radius: 999px;
+            padding: 2px 9px;
+            margin-bottom: 8px;
+        }
+        .catalog-links {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-top: 12px;
+        }
+        .catalog-links a {
+            color: #93c5fd;
+            text-decoration: none;
+        }
+        .catalog-links a:hover {
+            text-decoration: underline;
+        }
+        .catalog-files {
+            margin: 10px 0 0 18px;
+            color: #9ca3af;
+            font-size: 0.84em;
+        }
         .features-grid {
             display: grid;
             grid-template-columns: repeat(auto-fit, minmax(350px, 1fr));
@@ -399,9 +459,22 @@
             <p>The architecture-to-code workflow now includes guided Terraform designs, live blueprint-style hub-and-spoke diagrams, subnet grouping, labeled peering, and SVG/Visio export. Echo ChatServ adds persistent account-based rooms, moderation, persona bots, MOTD management, allowlisted page transfers, and platform-admin-only script/model operations. The local pipeline studio supports YAML/JSON interchange and approval gates; the Observability Center connects existing Prometheus, Grafana, and Loki services. Admins can preview and confirm source-bundle staging for local, WSL/WSL2, and USB targets. Optional CI/CD templates validate and plan only; generated infrastructure is not applied automatically. Cloud actions use the user's supplied credentials and remain limited by cloud-provider IAM. See <a href="/about" style="color:#81c784;">About</a> for the full milestone highlights.</p>
         </section>
 
+        <section class="platform-catalog" id="capability-catalog" aria-labelledby="capability-catalog-title">
+            <h2 id="capability-catalog-title">MasterChief capability and source catalog</h2>
+            <p>This curated index links product components to live pages and code references. Use the live route/file map for the full workspace inventory; imported uploads and generated artifacts are not first-party features.</p>
+            <div class="catalog-actions">
+                <a class="btn btn-primary" href="/source-map">Open Source Map</a>
+                <a class="btn btn-secondary" href="/site-map">Open live route/file map</a>
+                <a class="btn btn-secondary" href="/manager">Review work and dependencies</a>
+                <a class="btn btn-secondary" href="/catalog/file?path=docs/masterchief-platform-guide.md">Maintainer guide</a>
+            </div>
+            <p class="catalog-status" id="platform-catalog-status" role="status" aria-live="polite">Loading source references...</p>
+            <div class="features-grid" id="platform-catalog-grid"></div>
+        </section>
+
         <div id="management-inventory"></div>
         <h2>Configured features</h2>
-        <p>Changes to feature handlers require a MasterChief restart. Only platform administrators can change features.</p>
+        <p>These are configured dynamic feature handlers, not the complete list of platform capabilities. Changes to handlers require a MasterChief restart. Only platform administrators can change features.</p>
         <div class="features-grid" id="features-grid">
             <div class="loading">Loading features...</div>
         </div>
@@ -870,6 +943,7 @@ def register_ui(app):
         // Load features on page load
         document.addEventListener('DOMContentLoaded', function() {
             loadFeatures();
+            loadPlatformCatalog();
         });
 
         // Template selection
@@ -916,6 +990,80 @@ def register_ui(app):
             } catch (error) {
                 showAlert('Error loading features: ' + error.message, 'error');
                 document.getElementById('features-grid').textContent = 'Could not load configured features.';
+            }
+        }
+
+        async function loadPlatformCatalog() {
+            const status = document.getElementById('platform-catalog-status');
+            const grid = document.getElementById('platform-catalog-grid');
+            try {
+                const response = await fetch('/api/source-map', { credentials: 'same-origin' });
+                if (response.status === 401 || response.status === 403 || response.redirected) {
+                    status.textContent = 'Code-level references require platform-admin access. The live route/file map and maintainer guide remain available from the links above.';
+                    return;
+                }
+                const data = await response.json();
+                if (!response.ok || data.ok === false) {
+                    throw new Error(data.error || `HTTP ${response.status}`);
+                }
+                if (!Array.isArray(data.components) || !Array.isArray(data.routes)) {
+                    throw new Error('Source map response is missing component or route inventories.');
+                }
+
+                const components = data.components;
+                status.textContent = `${components.length} curated components and ${data.routes.length} live routes. Select a page or source link to continue.`;
+                grid.replaceChildren();
+
+                for (const component of components) {
+                    const card = document.createElement('article');
+                    card.className = 'feature-card catalog-card';
+
+                    const title = document.createElement('h3');
+                    title.textContent = component.title || 'Untitled component';
+                    const category = document.createElement('span');
+                    category.className = 'catalog-category';
+                    category.textContent = component.category || 'Other';
+                    const summary = document.createElement('p');
+                    summary.textContent = component.summary || '';
+                    card.append(title, category, summary);
+
+                    if (component.warning) {
+                        const warning = document.createElement('p');
+                        warning.className = 'form-help';
+                        warning.textContent = `Note: ${component.warning}`;
+                        card.append(warning);
+                    }
+
+                    const links = document.createElement('div');
+                    links.className = 'catalog-links';
+                    for (const route of component.urls || []) {
+                        if (typeof route !== 'string' || !route.startsWith('/') || route.startsWith('//')) continue;
+                        const link = document.createElement('a');
+                        link.href = route;
+                        link.textContent = route;
+                        links.append(link);
+                    }
+                    for (const file of component.files || []) {
+                        if (!file.exists || typeof file.path !== 'string') continue;
+                        const link = document.createElement('a');
+                        link.href = '/masterchief_code_ui?open=' + encodeURIComponent(file.path) + (file.line ? '&line=' + encodeURIComponent(file.line) : '');
+                        link.textContent = `Open ${file.path}${file.line ? `:${file.line}` : ''}`;
+                        link.target = '_blank';
+                        link.rel = 'noopener';
+                        links.append(link);
+                    }
+                    if (links.childElementCount) card.append(links);
+
+                    if (component.how_to_edit) {
+                        const editHint = document.createElement('p');
+                        editHint.className = 'form-help';
+                        editHint.textContent = `How to maintain: ${component.how_to_edit}`;
+                        card.append(editHint);
+                    }
+                    grid.append(card);
+                }
+            } catch (error) {
+                status.textContent = `Could not load the code-level catalog: ${error.message}`;
             }
         }
 

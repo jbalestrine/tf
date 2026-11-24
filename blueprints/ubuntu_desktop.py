@@ -1,9 +1,12 @@
 import ipaddress
+import json
 import os
-import re
-import socket
 from pathlib import Path
+import re
+import shutil
+import socket
 import subprocess
+import sys
 import threading
 import time
 from urllib.parse import urlsplit
@@ -13,11 +16,22 @@ from simple_websocket import ConnectionClosed, Server
 
 
 ubuntu_desktop_bp = Blueprint('ubuntu_desktop', __name__)
-_vm_name = 'MasterChief Ubuntu Test'
+_portable_vm_name = 'MasterChief Portable Ubuntu'
+_legacy_vm_name = 'MasterChief Ubuntu Test'
 _connections = threading.BoundedSemaphore(2)
 
 
+def _portable_dir():
+    return Path(__file__).resolve().parent.parent / '.masterchief-runtime' / 'ubuntu'
+
+
+def _vm_name():
+    return _portable_vm_name if _portable_vm_file().is_file() else _legacy_vm_name
+
+
 def _credential_dir():
+    if _vm_name() == _portable_vm_name:
+        return _portable_dir()
     local_app_data = os.environ.get('LOCALAPPDATA')
     if not local_app_data:
         raise RuntimeError('LOCALAPPDATA is not available on the MasterChief server.')
@@ -25,19 +39,52 @@ def _credential_dir():
 
 
 def _vbox():
+    if sys.platform != 'win32':
+        executable = shutil.which('VBoxManage')
+        if not executable:
+            raise RuntimeError('VBoxManage is not installed or is not on PATH.')
+        return executable
     program_files = os.environ.get('PROGRAMFILES')
     if not program_files:
         raise RuntimeError('This desktop requires VirtualBox on a Windows MasterChief server.')
     return str(Path(program_files) / 'Oracle' / 'VirtualBox' / 'VBoxManage.exe')
 
 
+def _portable_vm_file():
+    return _portable_dir() / _portable_vm_name / f'{_portable_vm_name}.vbox'
+
+
+def _ensure_portable_vm():
+    vm_file = _portable_vm_file()
+    if not vm_file.is_file():
+        return
+    options = dict(capture_output=True, text=True, check=True, timeout=30,
+                   creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    result = subprocess.run([_vbox(), 'list', 'vms'], **options)
+    if not any(line.startswith(f'"{_portable_vm_name}" ') for line in result.stdout.splitlines()):
+        subprocess.run([_vbox(), 'registervm', str(vm_file)], **options)
+        return
+    result = subprocess.run([_vbox(), 'showvminfo', _portable_vm_name, '--machinereadable'], **options)
+    for line in result.stdout.splitlines():
+        if line.startswith('CfgFile='):
+            try:
+                configured_path = Path(json.loads(line.partition('=')[2]))
+            except (ValueError, TypeError) as exc:
+                raise RuntimeError('VirtualBox reported an invalid portable VM path.') from exc
+            if configured_path.resolve() != vm_file.resolve():
+                raise RuntimeError('A different portable Ubuntu VM is already registered on this host.')
+            return
+    raise RuntimeError('VirtualBox did not report the portable VM configuration path.')
+
+
 def _vm_command(*args):
+    _ensure_portable_vm()
     return subprocess.run([_vbox(), *args], capture_output=True, text=True,
                           check=True, timeout=30, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
 
 
 def _vm_state():
-    result = _vm_command('showvminfo', _vm_name, '--machinereadable')
+    result = _vm_command('showvminfo', _vm_name(), '--machinereadable')
     for line in result.stdout.splitlines():
         if line.startswith('VMState='):
             return line.split('=', 1)[1].strip('"')
@@ -50,7 +97,8 @@ def _ssh_base():
     known_hosts = credentials / 'ubuntu-known-hosts'
     if not key.is_file() or not known_hosts.is_file():
         raise RuntimeError('Ubuntu test VM SSH credentials are not configured on this server.')
-    return ['ssh.exe', '-i', str(key), '-p', '22242',
+    ssh = 'ssh.exe' if sys.platform == 'win32' else 'ssh'
+    return [ssh, '-i', str(key), '-p', '22242',
             '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10',
             '-o', 'StrictHostKeyChecking=yes', '-o', f'UserKnownHostsFile={known_hosts}']
 
@@ -138,7 +186,7 @@ def start():
             return jsonify(ok=True, message='Ubuntu test VM is already running.')
         if state not in ('poweroff', 'saved', 'aborted'):
             return jsonify(ok=False, error=f'Cannot start the VM while its state is {state}.'), 409
-        _vm_command('startvm', _vm_name, '--type', 'headless')
+        _vm_command('startvm', _vm_name(), '--type', 'headless')
         return jsonify(ok=True, message='Ubuntu is starting. Wait for the desktop, then connect.')
     except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
         current_app.logger.warning('Unable to start Ubuntu test VM: %s', exc)
@@ -153,9 +201,13 @@ def source_status():
         if data.get('source') not in ('pypi', 'github', 'stopped', 'conflict'):
             raise RuntimeError('The guest did not report a valid app source.')
         return jsonify(ok=True, source=data['source'], github_commit=data.get('github_commit'))
+    except subprocess.CalledProcessError as exc:
+        message = (exc.stderr or exc.stdout or 'The Ubuntu source check failed.').strip()
+        current_app.logger.warning('Unable to inspect Ubuntu app source: %s', message)
+        return jsonify(ok=False, error=f'Unable to inspect Ubuntu app source: {message}'), 503
     except (OSError, RuntimeError, subprocess.SubprocessError) as exc:
         current_app.logger.warning('Unable to inspect Ubuntu app source: %s', exc)
-        return jsonify(ok=False, error='Unable to inspect the Ubuntu app source. Check that the VM and source switch are configured.'), 503
+        return jsonify(ok=False, error=f'Unable to inspect Ubuntu app source: {exc}'), 503
 
 
 @ubuntu_desktop_bp.post('/api/ubuntu-desktop/source')

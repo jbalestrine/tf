@@ -6,7 +6,7 @@ import sys
 import threading
 import uuid
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from flask import Blueprint, current_app, jsonify, render_template, render_template_string, request, send_file
@@ -15,6 +15,9 @@ from utils.feature_flags import MASTER_MENU_ITEMS, is_feature_enabled, load_feat
 
 
 manager_bp = Blueprint('manager', __name__)
+_MANAGER_TASKS_LOCK = threading.RLock()
+_MANAGER_ITEM_TYPES = {'epic', 'story', 'task', 'impediment'}
+_MANAGER_ITEM_STATUSES = {'todo', 'inprogress', 'blocked', 'done'}
 
 
 def _root() -> Path:
@@ -30,14 +33,16 @@ def _manager_tests_file() -> Path:
 
 
 def _load_manager_tasks():
-    try:
-        tasks_file = _manager_tasks_file()
-        if not tasks_file.exists():
-            return []
-        return json.loads(tasks_file.read_text(encoding='utf-8') or '[]')
-    except Exception:
-        current_app.logger.exception('Failed to load manager tasks')
+    tasks_file = _manager_tasks_file()
+    if not tasks_file.exists():
         return []
+    try:
+        tasks = json.loads(tasks_file.read_text(encoding='utf-8') or '[]')
+    except json.JSONDecodeError as exc:
+        raise RuntimeError('Manager task data contains invalid JSON.') from exc
+    if not isinstance(tasks, list) or any(not isinstance(task, dict) for task in tasks):
+        raise RuntimeError('Manager task data must be a list of work items.')
+    return tasks
 
 
 def _normalize_manager_tags(raw_tags):
@@ -55,22 +60,209 @@ def _normalize_manager_tags(raw_tags):
 
 def _normalize_manager_task(task):
     t = dict(task or {})
+    if t.get('id') is not None:
+        t['id'] = str(t['id'])
+    t['title'] = str(t.get('title') or '').strip()
+    t['description'] = str(t.get('description') or '').strip()
+    t['assignee'] = str(t.get('assignee') or '').strip()
     t['module'] = str(t.get('module') or '').strip()
     t['feature'] = str(t.get('feature') or '').strip()
     t['workflow_item'] = str(t.get('workflow_item') or '').strip()
     t['tags'] = _normalize_manager_tags(t.get('tags'))
+    t['type'] = str(t.get('type') or 'task').strip().lower()
+    t['status'] = str(t.get('status') or 'todo').strip().lower()
+    t['priority'] = str(t.get('priority') or 'medium').strip().lower()
+    t['parent_id'] = str(t.get('parent_id') or '').strip() or None
+    raw_dependencies = t.get('depends_on', [])
+    if isinstance(raw_dependencies, str):
+        raw_dependencies = raw_dependencies.split(',')
+    if not isinstance(raw_dependencies, list):
+        raise ValueError('Dependencies must be a list of work item IDs.')
+    dependencies = []
+    for dependency in raw_dependencies:
+        dependency_id = str(dependency or '').strip()
+        if dependency_id and dependency_id not in dependencies:
+            dependencies.append(dependency_id)
+    t['depends_on'] = dependencies
+    raw_progress = t.get('progress', 0)
+    if isinstance(raw_progress, float) and not raw_progress.is_integer():
+        raise ValueError('Progress must be a whole number from 0 to 100.')
+    try:
+        progress = int(raw_progress)
+    except (TypeError, ValueError) as exc:
+        raise ValueError('Progress must be a whole number from 0 to 100.') from exc
+    if isinstance(raw_progress, bool) or not 0 <= progress <= 100:
+        raise ValueError('Progress must be a whole number from 0 to 100.')
+    t['progress'] = 100 if t['status'] == 'done' else progress
+    t['blocked_reason'] = str(t.get('blocked_reason') or '').strip()
     return t
 
 
-def _save_manager_tasks(tasks):
-    try:
-        tasks_file = _manager_tasks_file()
-        tasks_file.parent.mkdir(parents=True, exist_ok=True)
-        tasks_file.write_text(json.dumps(tasks, indent=2), encoding='utf-8')
+def _manager_parent_type_valid(child_type, parent_type):
+    if child_type == 'story':
+        return parent_type == 'epic'
+    if child_type == 'task':
+        return parent_type == 'story'
+    if child_type == 'impediment':
+        return parent_type in {'epic', 'story', 'task'}
+    return False
+
+
+def _manager_dependency_reaches(start_id, target_id, items_by_id, visited=None):
+    if start_id == target_id:
         return True
-    except Exception:
-        current_app.logger.exception('Failed to save manager tasks')
+    visited = visited or set()
+    if start_id in visited:
         return False
+    visited.add(start_id)
+    item = items_by_id.get(start_id)
+    if not item:
+        return False
+    return any(
+        _manager_dependency_reaches(dependency_id, target_id, items_by_id, visited)
+        for dependency_id in item.get('depends_on', [])
+    )
+
+
+def _validate_manager_task(task, tasks, current_id=None):
+    if not task['title'] or len(task['title']) > 200:
+        raise ValueError('Title must contain 1 to 200 characters.')
+    if task['type'] not in _MANAGER_ITEM_TYPES:
+        raise ValueError('Type must be an epic, story, task, or impediment.')
+    if task['status'] not in _MANAGER_ITEM_STATUSES:
+        raise ValueError('Status must be to do, in progress, blocked, or done.')
+    if task['priority'] not in {'low', 'medium', 'high'}:
+        raise ValueError('Priority must be low, medium, or high.')
+    if len(task['description']) > 4000 or len(task['blocked_reason']) > 1000:
+        raise ValueError('Description or blocker reason is too long.')
+    if task['status'] == 'blocked' and not task['blocked_reason']:
+        raise ValueError('Add a blocker reason before marking this item blocked.')
+
+    normalized_tasks = [_normalize_manager_task(item) for item in tasks]
+    items_by_id = {
+        item['id']: item for item in normalized_tasks if item.get('id')
+    }
+    parent_id = task.get('parent_id')
+    if parent_id:
+        parent = items_by_id.get(parent_id)
+        if not parent or parent_id == current_id:
+            raise ValueError('Choose an existing parent work item.')
+        if not _manager_parent_type_valid(task['type'], parent.get('type', 'task')):
+            raise ValueError('Stories belong under epics, tasks under stories, and impediments under work items.')
+        if parent.get('status', 'todo') == 'done' and task['status'] != 'done':
+            raise ValueError('Reopen the completed parent before adding active child work.')
+    elif task['type'] == 'epic':
+        task['parent_id'] = None
+
+    for child in normalized_tasks:
+        if child.get('parent_id') == current_id and current_id:
+            if not _manager_parent_type_valid(
+                child.get('type', 'task'), task['type']
+            ):
+                raise ValueError('This type change would invalidate a child work item.')
+
+    for dependency_id in task['depends_on']:
+        if dependency_id == current_id:
+            raise ValueError('A work item cannot depend on itself.')
+        if dependency_id not in items_by_id:
+            raise ValueError(f'Dependency not found: {dependency_id}')
+        if task['status'] == 'done' and items_by_id[dependency_id].get('status', 'todo') != 'done':
+            raise ValueError('Complete dependencies before marking this item done.')
+
+    if current_id:
+        candidate_items = [
+            task if str(item.get('id')) == current_id else item
+            for item in normalized_tasks
+        ]
+        candidate_by_id = {
+            str(item.get('id')): item for item in candidate_items if item.get('id')
+        }
+        for dependency_id in task['depends_on']:
+            if _manager_dependency_reaches(dependency_id, current_id, candidate_by_id):
+                raise ValueError('This dependency would create a cycle.')
+
+    children = [
+        item for item in normalized_tasks
+        if item.get('parent_id') == current_id and current_id
+    ]
+    if task['status'] == 'done' and any(
+        child.get('status', 'todo') != 'done' for child in children
+    ):
+        raise ValueError('Complete the child work items before marking this item done.')
+
+
+def _manager_work_item_views(tasks):
+    items = [_normalize_manager_task(task) for task in tasks]
+    items_by_id = {str(item.get('id')): item for item in items if item.get('id')}
+    children_by_parent = {}
+    for item in items:
+        if item.get('parent_id'):
+            children_by_parent.setdefault(item['parent_id'], []).append(item)
+
+    progress_cache = {}
+
+    def progress_for(item, active=None):
+        item_id = str(item.get('id'))
+        if item_id in progress_cache:
+            return progress_cache[item_id]
+        active = active or set()
+        if item_id in active:
+            return 100 if item['status'] == 'done' else item['progress']
+        active.add(item_id)
+        children = children_by_parent.get(item_id, [])
+        if children:
+            progress = round(
+                sum(progress_for(child, active) for child in children) / len(children)
+            )
+        else:
+            progress = 100 if item['status'] == 'done' else item['progress']
+        active.remove(item_id)
+        progress_cache[item_id] = progress
+        return progress
+
+    views = []
+    for item in items:
+        view = dict(item)
+        children = children_by_parent.get(str(item.get('id')), [])
+        view['progress'] = progress_for(item)
+        view['progress_derived'] = bool(children)
+        view['child_count'] = len(children)
+        dependencies = []
+        for dependency_id in item['depends_on']:
+            dependency = items_by_id.get(dependency_id)
+            dependencies.append({
+                'id': dependency_id,
+                'title': dependency['title'] if dependency else 'Missing dependency',
+                'status': dependency['status'] if dependency else 'missing',
+            })
+        view['dependency_items'] = dependencies
+        view['dependency_blocked'] = any(
+            dependency['status'] != 'done' for dependency in dependencies
+        )
+        view['effectively_blocked'] = (
+            item['status'] == 'blocked' or view['dependency_blocked']
+        )
+        views.append(view)
+    return views
+
+
+def _save_manager_tasks(tasks):
+    tasks_file = _manager_tasks_file()
+    tasks_file.parent.mkdir(parents=True, exist_ok=True)
+    temporary_path = tasks_file.with_name(
+        f'.{tasks_file.name}.{uuid.uuid4().hex}.tmp'
+    )
+    try:
+        temporary_path.write_text(json.dumps(tasks, indent=2), encoding='utf-8')
+        temporary_path.replace(tasks_file)
+    except Exception as exc:
+        current_app.logger.exception('Failed to save manager tasks')
+        if temporary_path.exists():
+            try:
+                temporary_path.unlink()
+            except OSError:
+                current_app.logger.exception('Failed to clean up temporary manager task data')
+        raise RuntimeError('Failed to persist manager tasks.') from exc
 
 
 def _load_flags():
@@ -562,68 +754,95 @@ def manager_dashboard():
 @manager_bp.route('/api/manager/tasks', methods=['GET', 'POST', 'PUT', 'DELETE'])
 def api_manager_tasks():
     try:
-        if request.method == 'GET':
-            return jsonify([_normalize_manager_task(t) for t in _load_manager_tasks()])
+        with _MANAGER_TASKS_LOCK:
+            tasks = _load_manager_tasks()
+            if request.method == 'GET':
+                return jsonify(_manager_work_item_views(tasks))
 
-        data_in = request.get_json(silent=True) or {}
-        tasks = _load_manager_tasks()
+            data_in = request.get_json(silent=True) or {}
+            if not isinstance(data_in, dict):
+                return jsonify({'error': 'A work item object is required.'}), 400
 
-        if request.method == 'POST':
-            new = {
-                'id': str(uuid.uuid4()),
-                'title': data_in.get('title') or 'Untitled',
-                'description': data_in.get('description') or '',
-                'assignee': data_in.get('assignee') or '',
-                'module': (data_in.get('module') or '').strip(),
-                'feature': (data_in.get('feature') or '').strip(),
-                'workflow_item': (data_in.get('workflow_item') or '').strip(),
-                'tags': _normalize_manager_tags(data_in.get('tags')),
-                'priority': data_in.get('priority') or 'medium',
-                'status': data_in.get('status') or 'todo',
-                'created_at': datetime.utcnow().isoformat(),
-            }
-            tasks.append(new)
-            _save_manager_tasks(tasks)
-            return jsonify(new)
+            if request.method == 'POST':
+                new = _normalize_manager_task({
+                    'id': str(uuid.uuid4()),
+                    'title': data_in.get('title'),
+                    'description': data_in.get('description'),
+                    'assignee': data_in.get('assignee'),
+                    'module': data_in.get('module'),
+                    'feature': data_in.get('feature'),
+                    'workflow_item': data_in.get('workflow_item'),
+                    'tags': data_in.get('tags'),
+                    'priority': data_in.get('priority', 'medium'),
+                    'status': data_in.get('status', 'todo'),
+                    'type': data_in.get('type', 'task'),
+                    'parent_id': data_in.get('parent_id'),
+                    'depends_on': data_in.get('depends_on', []),
+                    'progress': data_in.get('progress', 0),
+                    'blocked_reason': data_in.get('blocked_reason'),
+                    'created_at': datetime.now(timezone.utc).isoformat(),
+                })
+                _validate_manager_task(new, tasks)
+                tasks.append(new)
+                _save_manager_tasks(tasks)
+                return jsonify(_manager_work_item_views(tasks)[-1]), 201
 
-        if request.method == 'PUT':
-            tid = data_in.get('id')
-            if not tid:
-                return jsonify({'error': 'id required'}), 400
+            if request.method == 'PUT':
+                item_id = str(data_in.get('id') or '').strip()
+                if not item_id:
+                    return jsonify({'error': 'Work item ID is required.'}), 400
 
-            updated = False
-            for task in tasks:
-                if task.get('id') == tid:
-                    for key in ('title', 'description', 'assignee', 'module', 'feature', 'workflow_item', 'priority', 'status'):
-                        if key in data_in:
-                            task[key] = data_in[key]
-                    if 'tags' in data_in:
-                        task['tags'] = _normalize_manager_tags(data_in.get('tags'))
+                item_index = next(
+                    (index for index, item in enumerate(tasks) if str(item.get('id')) == item_id),
+                    None,
+                )
+                if item_index is None:
+                    return jsonify({'error': 'Work item not found.'}), 404
 
-                    normalized = _normalize_manager_task(task)
-                    task['module'] = normalized['module']
-                    task['feature'] = normalized['feature']
-                    task['workflow_item'] = normalized['workflow_item']
-                    task['tags'] = normalized['tags']
-                    task['updated_at'] = datetime.utcnow().isoformat()
-                    updated = True
-                    break
+                item = tasks[item_index]
+                editable_fields = {
+                    'title', 'description', 'assignee', 'module', 'feature',
+                    'workflow_item', 'tags', 'priority', 'status', 'type',
+                    'parent_id', 'depends_on', 'progress', 'blocked_reason',
+                }
+                candidate = dict(item)
+                candidate.update({
+                    key: value for key, value in data_in.items()
+                    if key in editable_fields
+                })
+                if (
+                    item.get('status', 'todo') == 'done'
+                    and candidate.get('status') != 'done'
+                    and 'progress' not in data_in
+                ):
+                    candidate['progress'] = 0
+                candidate = _normalize_manager_task(candidate)
+                _validate_manager_task(candidate, tasks, current_id=item_id)
+                candidate['updated_at'] = datetime.now(timezone.utc).isoformat()
+                tasks[item_index] = candidate
+                _save_manager_tasks(tasks)
+                return jsonify({'ok': True, 'result': _manager_work_item_views(tasks)[item_index]})
 
-            if not updated:
-                return jsonify({'error': 'task not found'}), 404
-
-            _save_manager_tasks(tasks)
-            return jsonify({'ok': True})
-
-        if request.method == 'DELETE':
-            tid = request.args.get('id')
-            if not tid:
-                return jsonify({'error': 'id required'}), 400
-
-            tasks = [t for t in tasks if t.get('id') != tid]
-            _save_manager_tasks(tasks)
-            return jsonify({'ok': True})
+            if request.method == 'DELETE':
+                item_id = str(request.args.get('id') or '').strip()
+                if not item_id:
+                    return jsonify({'error': 'Work item ID is required.'}), 400
+                if not any(str(item.get('id')) == item_id for item in tasks):
+                    return jsonify({'error': 'Work item not found.'}), 404
+                normalized_items = [_normalize_manager_task(item) for item in tasks]
+                if any(
+                    item.get('parent_id') == item_id or item_id in item['depends_on']
+                    for item in normalized_items
+                ):
+                    return jsonify({
+                        'error': 'Reassign child work and dependencies before deleting this item.'
+                    }), 409
+                tasks = [item for item in tasks if item.get('id') != item_id]
+                _save_manager_tasks(tasks)
+                return jsonify({'ok': True})
     except Exception as exc:
+        if isinstance(exc, ValueError):
+            return jsonify({'error': str(exc)}), 400
         current_app.logger.exception('Manager tasks error')
         return jsonify({'error': str(exc)}), 500
 

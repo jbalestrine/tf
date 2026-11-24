@@ -21,7 +21,27 @@
 
 .echo-stats .stat-item{display:flex;justify-content:space-between;padding:8px;background:#1a1a1a;margin-bottom:5px;border-radius:5px;}
 
-.chat-header{background:#9370DB;color:#fff;padding:15px 20px;border-radius:10px 10px 0 0;font-size:1.2em;font-weight:bold;}
+.chat-header{background:#9370DB;color:#fff;padding:15px 20px;border-radius:10px 10px 0 0;font-size:1.2em;font-weight:bold;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;}
+.echo-mode-control{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.8rem;font-weight:600;}
+.echo-mode-control .mode-label{color:#e7dcff;opacity:.72;}
+.echo-mode-control .mode-label.active{color:#fff;opacity:1;}
+.echo-persona-control{display:flex;align-items:center;gap:6px;font-size:.78rem;font-weight:600;}
+.echo-persona-control select{padding:5px 8px;border:1px solid #d5c6ff;border-radius:6px;background:#39265f;color:#fff;}
+.echo-mode-switch{position:relative;display:inline-flex;width:42px;height:24px;align-items:center;}
+.echo-mode-switch input{width:0;height:0;opacity:0;}
+.echo-mode-slider{position:absolute;inset:0;border-radius:24px;background:#39265f;cursor:pointer;transition:background .2s;}
+.echo-mode-slider:before{content:"";position:absolute;width:18px;height:18px;left:3px;top:3px;border-radius:50%;background:#fff;transition:transform .2s;}
+.echo-mode-switch input:checked + .echo-mode-slider{background:#174a34;}
+.echo-mode-switch input:checked + .echo-mode-slider:before{transform:translateX(18px);}
+.echo-mode-switch input:focus-visible + .echo-mode-slider{outline:2px solid #fff;outline-offset:2px;}
+.echo-mode-description{flex-basis:100%;font-size:.72rem;font-weight:400;color:#f0e9ff;margin-top:-6px;}
+.echo-file-proposal{margin-top:12px;padding:12px;background:#171326;border:1px solid #8a6cce;border-radius:8px;}
+.echo-file-proposal h4{margin:0 0 6px;color:#e2d4ff;}
+.echo-file-proposal .proposal-file{margin-top:8px;font-size:.85rem;}
+.echo-file-proposal details{margin-top:6px;}
+.echo-file-proposal pre{max-height:280px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#0d0b14;padding:10px;border-radius:6px;color:#e6e1ef;}
+.echo-file-proposal .proposal-actions{display:flex;gap:8px;margin-top:10px;}
+.echo-file-proposal .proposal-status{margin-top:8px;font-size:.86rem;}
 
 .chat-messages{flex:1;overflow-y:auto;padding:20px;background:#1a1a1a;display:flex;flex-direction:column;gap:15px;}
 
@@ -209,7 +229,25 @@
 
 <div class="echo-main">
 
-<div class="chat-header">🌙 Echo Starlite - Chat <a href="/echo-commands" class="btn btn-sm" style="margin-left:8px;color:#fff;">⌨ Command Center</a><button class="btn btn-sm" style="margin-left:8px;" onclick="openImagePrompt()">Generate Image</button></div>
+<div class="chat-header">
+  <span>🌙 Echo Starlite - Chat <a href="/echo-commands" class="btn btn-sm" style="margin-left:8px;color:#fff;">⌨ Command Center</a><button class="btn btn-sm" style="margin-left:8px;" onclick="openImagePrompt()">Generate Image</button></span>
+  <div class="echo-mode-control" aria-label="Assistant settings">
+    <label class="echo-persona-control" for="echoPersonaSelect">Assistant
+      <select id="echoPersonaSelect" aria-label="Assistant persona">
+        <option value="echo">Echo Starlite</option>
+        <option value="masterchief">MasterChief</option>
+        <option value="magi">Magi</option>
+      </select>
+    </label>
+    <span id="echoChatModeLabel" class="mode-label">Chat / Brainstorm</span>
+    <label class="echo-mode-switch">
+      <input id="echoModeToggle" type="checkbox" role="switch" aria-label="Enable Agent / Site-Builder mode">
+      <span class="echo-mode-slider" aria-hidden="true"></span>
+    </label>
+    <span id="echoAgentModeLabel" class="mode-label">Agent / Site-Builder</span>
+    <span id="echoModeDescription" class="echo-mode-description">Read-only inspection only. Navigation and file changes are disabled.</span>
+  </div>
+</div>
 
 <div class="chat-messages" id="chatMessages">
 
@@ -219,7 +257,7 @@
 
 <div>
 
-<div class="chat-bubble">Hello... I am Echo 🌙<br>I'm here to help with DevOps tasks and learn from our conversations... 💜</div>
+<div class="chat-bubble">Hello... I am Echo 🌙<br>I'm here to have a real conversation about whatever is on your mind, and to help with MasterChief whenever you need it... 💜</div>
 
 </div>
 
@@ -252,7 +290,7 @@
 
     <label style="font-size:0.85em;color:#ccc;display:flex;align-items:center;gap:6px;"><input type="checkbox" id="autoContinueToggle"> <span id="autoContinueLabel">Auto-continue</span></label>
 
-    <label style="font-size:0.85em;color:#ccc;display:flex;align-items:center;gap:6px;"><input type="checkbox" id="saveToFileToggle"> <span id="saveToFileLabel">Save to file</span></label>
+    <span style="font-size:0.85em;color:#c9b0ff;">File changes require approval before saving.</span>
 
     <label style="font-size:0.85em;color:#ccc;display:flex;align-items:center;gap:6px;">
 
@@ -315,7 +353,7 @@
   <div style="margin-top:10px;font-size:0.78em;color:#666;">💡 Tip: click the 🎤 mic button then speak a phrase to execute it, or just chat naturally.</div>
   <div style="border-top:1px solid #333;padding-top:12px;margin-top:12px;">
     <strong style="color:#c9b0ff;">Echo Code &amp; Admin Commands</strong>
-    <div style="font-size:0.78em;color:#aaa;margin:6px 0 10px;">Click a command to put it in chat; review it and press Send to execute. `!run` runs with the MasterChief server account's operating-system permissions.</div>
+    <div style="font-size:0.78em;color:#aaa;margin:6px 0 10px;">Chat mode is read-only. Agent mode can interact with the current page; file proposals require approval and scripts are never run from Echo chat.</div>
     <div id="echoCommandCatalog" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px;">
       <button type="button" onclick="insertEchoCommand('!help')" class="btn btn-sm">!help — script-writing help</button>
       <button type="button" onclick="insertEchoCommand('!commands')" class="btn btn-sm">!commands — full command list</button>
@@ -325,7 +363,6 @@
       <button type="button" onclick="insertEchoCommand('!status')" class="btn btn-sm">!status — auth and operator status</button>
       <button type="button" onclick="insertEchoCommand('!library find ')" class="btn btn-sm">!library find — locate source</button>
       <button type="button" onclick="openEchoScriptWizard()" class="btn btn-sm">!write — open function-by-function wizard</button>
-      <button type="button" onclick="insertEchoCommand('!run data/scripts/')" class="btn btn-sm">!run — run a named project script</button>
     </div>
   </div>
 </div>
@@ -362,7 +399,7 @@
     <div id="echoWizardStep3" style="display:none;">
       <h3 style="color:#c9b0ff;">Review your request</h3>
       <pre id="echoWizardPreview" style="white-space:pre-wrap;background:#111;padding:12px;border-radius:6px;max-height:320px;overflow:auto;"></pre>
-      <p style="color:#ffca80;">Echo will draft the code only. It will not save or run it unless you explicitly choose a separate action.</p>
+      <p style="color:#ffca80;">Use Agent / Site-Builder mode to draft a file proposal. Nothing is saved until you approve it, and Echo will not run the script.</p>
     </div>
     <div style="display:flex;justify-content:space-between;gap:8px;margin-top:16px;">
       <button id="echoWizardBack" type="button" class="btn btn-sm" onclick="echoWizardBack()" style="display:none;">Back</button>
@@ -372,13 +409,60 @@
   </div>
 </div>
 
+<script src="{{ url_for('api_echo_ai_bridge') }}"></script>
 <script>
 
+let userId=window.MasterChiefAIBridge ? window.MasterChiefAIBridge.getUserId() : 'local_profile';
 let sessionId='web_'+Date.now();
 
 let messageCount=0;
-let pendingScriptDraftFilename=null;
 let echoWizardStep=1;
+let echoMode='chat';
+const echoPersonas=['echo','masterchief','magi'];
+let echoPersona='echo';
+try{
+    const savedPersona=localStorage.getItem('echo_persona');
+    if(echoPersonas.includes(savedPersona))echoPersona=savedPersona;
+}catch(error){
+    console.warn('Echo persona preference could not be loaded:',error);
+}
+
+function getEchoPersona(){
+    return echoPersona;
+}
+
+const echoPersonaSelect=document.getElementById('echoPersonaSelect');
+if(echoPersonaSelect){
+    echoPersonaSelect.value=echoPersona;
+    echoPersonaSelect.addEventListener('change',function(){
+        echoPersona=echoPersonas.includes(this.value)?this.value:'echo';
+        try{localStorage.setItem('echo_persona',echoPersona);}
+        catch(error){console.warn('Echo persona preference could not be saved:',error);}
+    });
+}
+
+function getEchoMode(){
+    return echoMode;
+}
+
+function updateEchoModeUI(){
+    const toggle=document.getElementById('echoModeToggle');
+    const chatLabel=document.getElementById('echoChatModeLabel');
+    const agentLabel=document.getElementById('echoAgentModeLabel');
+    const description=document.getElementById('echoModeDescription');
+    if(toggle)toggle.checked=echoMode==='agent';
+    if(chatLabel)chatLabel.classList.toggle('active',echoMode==='chat');
+    if(agentLabel)agentLabel.classList.toggle('active',echoMode==='agent');
+    if(description)description.textContent=echoMode==='agent'
+        ?'Site actions enabled. File changes stay pending until you approve them.'
+        :'Read-only assistance: repository and page inspection are allowed; navigation and mutations are blocked.';
+}
+
+updateEchoModeUI();
+document.getElementById('echoModeToggle').addEventListener('change',function(){
+    echoMode=this.checked?'agent':'chat';
+    updateEchoModeUI();
+});
 
 // Simple client-side translations (expandable)
 
@@ -388,8 +472,6 @@ const TRANSLATIONS = {
 
         auto_continue: 'Auto-continue',
 
-        save_to_file: 'Save to file',
-
         saved_outputs: 'Saved Outputs',
 
         download: 'Download',
@@ -398,15 +480,12 @@ const TRANSLATIONS = {
 
         no_saved: 'No saved outputs',
 
-        saved_prefix: 'Saved:'
 
     },
 
     es: {
 
         auto_continue: 'Auto-continuar',
-
-        save_to_file: 'Guardar en archivo',
 
         saved_outputs: 'Salidas guardadas',
 
@@ -416,7 +495,6 @@ const TRANSLATIONS = {
 
         no_saved: 'No hay salidas guardadas',
 
-        saved_prefix: 'Guardado:'
 
     }
 
@@ -467,7 +545,7 @@ function echoWizardRequest(){
     const safeName=filename.split(/[\\/]/).pop().replace(/[^\w.-]/g,'_').replace(/^\.+/,'');
     if(!safeName)return {language,scriptName:'',task:goal};
     const scriptName=safeName.toLowerCase().endsWith(extension)?safeName:safeName.replace(/\.[^.]+$/,'')+extension;
-    const sections=['Create a script named '+scriptName+'. Goal: '+goal];
+    const sections=['Create a script at scripts/'+scriptName+'. Goal: '+goal];
     if(functions.length) sections.push('Implement these functions, each with a clear responsibility: '+functions.join('; '));
     if(requirements) sections.push('Requirements and safety checks: '+requirements.replace(/\s+/g,' '));
     return {language,scriptName,task:sections.join('. ')};
@@ -485,49 +563,56 @@ function echoWizardNext(){
         if(!request.scriptName){alert('Enter a valid script filename.');return;}
         const lineBreak=String.fromCharCode(10);
         document.getElementById('echoWizardPreview').textContent=
-            'Language: '+request.language+lineBreak+'Filename: data/scripts/'+request.scriptName+lineBreak+lineBreak+request.task;
+            'Language: '+request.language+lineBreak+'Filename: scripts/'+request.scriptName+lineBreak+lineBreak+request.task;
         echoWizardSetStep(3);
         return;
     }
     const request=echoWizardRequest();
-    pendingScriptDraftFilename=request.scriptName;
     closeEchoScriptWizard();
     insertEchoCommand('!write '+request.language+' '+request.task);
     const form=document.getElementById('chatInput').closest('form');
     form.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}));
 }
 
-function offerSaveGeneratedScript(messageElement,responseText,filename){
-    const match=String(responseText||'').match(/```(?:[\w+#.-]+)?[ \t]*\r?\n([\s\S]*?)```/);
-    if(!match)return;
-    const saveButton=document.createElement('button');
-    saveButton.type='button';
-    saveButton.className='btn btn-sm btn-success';
-    saveButton.style.marginTop='8px';
-    saveButton.textContent='Save draft to data/scripts/'+filename;
-    saveButton.addEventListener('click',async()=>{
-        const path='data/scripts/'+filename;
-        if(!window.confirm('Save this generated draft to '+path+'? An existing file with this name will be overwritten.'))return;
-        saveButton.disabled=true;
+document.getElementById('chatInput').addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();this.closest('form').dispatchEvent(new Event('submit',{cancelable:true}));}});
+
+function executeEchoToolCalls(data,mode,depth=0,persona='echo'){
+    if(depth>=5||!data||!Array.isArray(data.tool_calls)||!data.tool_calls.length)return;
+    const browserResults=[];
+    let navigating=false;
+    data.tool_calls.forEach(call=>{
+        if(!window.MasterChiefAIBridge||!call.client_action){
+            browserResults.push({tool:call.tool||call.name,result:{ok:false,error:'Unsupported browser action.'}});
+            return;
+        }
+        if(mode==='chat'&&call.client_action!=='read_page_dom'){
+            browserResults.push({tool:call.tool,result:{ok:false,error:'Page actions are disabled in Chat / Brainstorm mode.'}});
+            return;
+        }
+        if(mode==='agent'&&getEchoMode()!=='agent'&&call.client_action!=='read_page_dom'){
+            browserResults.push({tool:call.tool,result:{ok:false,error:'Agent mode was turned off before this page action ran.'}});
+            return;
+        }
         try{
-            const response=await fetch('/api/ide/save',{
-                method:'POST',
-                headers:{'Content-Type':'application/json'},
-                body:JSON.stringify({filename:path,content:match[1]})
-            });
-            const result=await response.json();
-            if(!result.ok)throw new Error(result.error||'Save failed');
-            saveButton.textContent='Saved '+path+' — open Code UI';
-            saveButton.onclick=()=>window.open('/masterchief_code_ui','_blank');
+            const result=window.MasterChiefAIBridge.execute(call,mode);
+            if(call.client_action==='navigate')navigating=true;
+            else if(result)browserResults.push({tool:call.tool,result:result});
         }catch(error){
-            saveButton.disabled=false;
-            alert('Could not save the script. Sign in with Code UI permission and try again. '+error.message);
+            browserResults.push({tool:call.tool,result:{ok:false,error:error.message}});
         }
     });
-    messageElement.appendChild(saveButton);
+    if(!browserResults.length||navigating||!window.MasterChiefAIBridge)return;
+    const followupMode=mode==='agent'&&getEchoMode()!=='agent'?'chat':mode;
+    window.MasterChiefAIBridge.sendToolResults('/api/echo/chat',sessionId,browserResults,followupMode,persona)
+        .then(result=>{
+            if(result&&result.response){
+                addEchoMessage(result.response,result.message_id,result.action_card);
+                voiceTTSSpeak(result.response);
+            }
+            executeEchoToolCalls(result,followupMode,depth+1,persona);
+        })
+        .catch(error=>console.error('Echo browser tool follow-up failed:',error));
 }
-
-document.getElementById('chatInput').addEventListener('keydown',function(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();this.closest('form').dispatchEvent(new Event('submit',{cancelable:true}));}});
 
 function sendMessage(e){
 
@@ -538,8 +623,8 @@ const input=document.getElementById('chatInput');
 const message=input.value.trim();
 
 if(!message)return;
-const draftFilename=pendingScriptDraftFilename;
-pendingScriptDraftFilename=null;
+const mode=getEchoMode();
+const persona=getEchoPersona();
 
 // Run client-side action manager first (for actions like 'clear chat' that don't need the server)
 if(echoActionManager.dispatch(message, 'text')){ input.value=''; return; }
@@ -554,22 +639,19 @@ showTyping();
 
 const autoContinue = document.getElementById('autoContinueToggle') ? document.getElementById('autoContinueToggle').checked : false;
 
-const saveToFile = document.getElementById('saveToFileToggle') ? document.getElementById('saveToFileToggle').checked : false;
-
 fetch('/api/echo/chat',{
 
 method:'POST',
 
 headers:{'Content-Type':'application/json'},
 
-body:JSON.stringify({message:message,session_id:sessionId,auto_continue:autoContinue,save_to_file:saveToFile})
+body:JSON.stringify({message:message,session_id:sessionId,user_id:userId,mode:mode,persona:persona,auto_continue:autoContinue,page_summary:window.MasterChiefAIBridge ? window.MasterChiefAIBridge.readPage() : null})
 
 }).then(r=>r.json()).then(data=>{
 
 hideTyping();
 
-const echoMessage=addEchoMessage(data.response,data.message_id);
-if(draftFilename) offerSaveGeneratedScript(echoMessage,data.response,draftFilename);
+addEchoMessage(data.response || 'No response', data.message_id, data.action_card);
 
 updateStats();
 
@@ -588,15 +670,7 @@ if(data && data.play_youtube && data.youtube_query){
 // TTS: speak Echo's reply
 if(data && data.response){ voiceTTSSpeak(data.response); }
 
-// if server returned saved path, show small link
-
-if(data && data.saved_to){
-
-    try{ const el = document.createElement('div'); el.style.fontSize='0.85em'; el.style.marginTop='6px'; const t = TRANSLATIONS[CURRENT_LANG] || TRANSLATIONS['en']; el.innerHTML = t.saved_prefix + ' <a href="/'+data.saved_to+'" target="_blank">'+data.saved_to.split('/').slice(-1)[0]+'</a>'; document.getElementById('chatMessages').appendChild(el);}catch(e){}
-
-    try{ if(typeof fetchSavedOutputs==='function') fetchSavedOutputs(); }catch(e){}
-
-}
+executeEchoToolCalls(data,mode,0,persona);
 
 }).catch(err=>{
 
@@ -1431,7 +1505,78 @@ messageCount++;
 
 }
 
-function addEchoMessage(text,messageId){
+function renderActionCard(card) {
+    if (!card) return '';
+    if (card.type === 'file_change_proposal') return '<div class="echo-file-proposal-placeholder"></div>';
+    return '';
+}
+
+function createFileProposalCard(card){
+    const section=document.createElement('section');
+    section.className='echo-file-proposal';
+    const heading=document.createElement('h4');
+    heading.textContent='Proposed file change — approval required';
+    section.appendChild(heading);
+    const summary=document.createElement('div');
+    summary.textContent=String(card.summary||'Review the proposed file change.');
+    section.appendChild(summary);
+    (Array.isArray(card.files)?card.files:[]).forEach(file=>{
+        const fileWrap=document.createElement('div');
+        fileWrap.className='proposal-file';
+        const path=document.createElement('strong');
+        path.textContent=(file.is_new?'New file: ':'Update: ')+String(file.path||'');
+        fileWrap.appendChild(path);
+        const details=document.createElement('details');
+        const summaryEl=document.createElement('summary');
+        summaryEl.textContent='Review proposed contents';
+        const pre=document.createElement('pre');
+        pre.textContent=String(file.content||'');
+        details.append(summaryEl,pre);
+        fileWrap.appendChild(details);
+        section.appendChild(fileWrap);
+    });
+    const actions=document.createElement('div');
+    actions.className='proposal-actions';
+    const status=document.createElement('div');
+    status.className='proposal-status';
+    status.setAttribute('aria-live','polite');
+    const addDecisionButton=(label,action,className)=>{
+        const button=document.createElement('button');
+        button.type='button';
+        button.className='btn btn-sm '+className;
+        button.textContent=label;
+        button.addEventListener('click',()=>decideFileProposal(
+            actions,status,String(card.proposal_id||''),action
+        ));
+        actions.appendChild(button);
+    };
+    addDecisionButton('Approve and save','confirm','btn-success');
+    addDecisionButton('Reject proposal','cancel','btn-secondary');
+    section.append(actions,status);
+    return section;
+}
+
+async function decideFileProposal(actions,status,proposalId,action){
+    if(!proposalId){status.textContent='The proposal ID is missing.';return;}
+    actions.querySelectorAll('button').forEach(button=>button.disabled=true);
+    status.textContent=action==='confirm'?'Applying approved change…':'Rejecting proposal…';
+    try{
+        const response=await fetch('/api/echo/approvals/'+encodeURIComponent(sessionId)+'/'+action,{
+            method:'POST',
+            headers:{'Content-Type':'application/json'},
+            body:JSON.stringify({proposal_id:proposalId})
+        });
+        const result=await response.json();
+        if(!response.ok||!result.ok)throw new Error(result.error||'Approval request failed.');
+        status.textContent=result.message||'Proposal decision recorded.';
+        actions.remove();
+    }catch(error){
+        status.textContent='Could not complete the proposal decision: '+error.message;
+        actions.querySelectorAll('button').forEach(button=>button.disabled=false);
+    }
+}
+
+function addEchoMessage(text,messageId,actionCard){
 
 const container=document.getElementById('chatMessages');
 
@@ -1441,19 +1586,15 @@ msgDiv.className='chat-message echo';
 
 msgDiv.dataset.messageId=messageId;
 
-let html='<div class="chat-icon">🌙</div><div><div class="chat-bubble">'+escapeHtml(text)+'<div class="training-buttons">';
+const cardHtml = renderActionCard(actionCard);
 
-html+='<button class="training-btn excellent" onclick="rateResponse(this,&quot;excellent&quot;)">👍 Excellent</button>';
-
-html+='<button class="training-btn good" onclick="rateResponse(this,&quot;good&quot;)">✨ Good</button>';
-
-html+='<button class="training-btn fair" onclick="rateResponse(this,&quot;acceptable&quot;)">👌 Fair</button>';
-
-html+='<button class="training-btn poor" onclick="rateResponse(this,&quot;poor&quot;)">👎 Poor</button>';
-
-html+='</div></div></div>';
+let html='<div class="chat-icon">🌙</div><div><div class="chat-bubble">'+escapeHtml(text)+cardHtml+'</div><div class="echo-feedback"><button class="training-btn good" onclick="rateResponse(this,&quot;good&quot;)">Helpful</button><button class="training-btn poor" onclick="rateResponse(this,&quot;poor&quot;)">Not helpful</button></div></div>';
 
 msgDiv.innerHTML=html;
+if(actionCard&&actionCard.type==='file_change_proposal'){
+    const placeholder=msgDiv.querySelector('.echo-file-proposal-placeholder');
+    if(placeholder)placeholder.replaceWith(createFileProposalCard(actionCard));
+}
 
 container.appendChild(msgDiv);
 
@@ -1713,11 +1854,7 @@ function loadSessionPrefs(){
 
         const ac = document.getElementById('autoContinueToggle');
 
-        const st = document.getElementById('saveToFileToggle');
-
         if(ac && typeof prefs.auto_continue !== 'undefined') ac.checked = !!prefs.auto_continue;
-
-        if(st && typeof prefs.save_to_file !== 'undefined') st.checked = !!prefs.save_to_file;
 
         // language
 
@@ -1731,7 +1868,6 @@ function loadSessionPrefs(){
 
         if(ac) ac.addEventListener('change', ()=> saveSessionPrefs());
 
-        if(st) st.addEventListener('change', ()=> saveSessionPrefs());
 
     }).catch(e=>{console.error('Failed to load session prefs',e);});
 
@@ -1758,10 +1894,6 @@ function applyTranslations(){
 
     }
 
-    const stWrap = document.getElementById('saveToFileToggle');
-
-    if(stWrap && stWrap.parentElement){ stWrap.parentElement.childNodes[1] && (stWrap.parentElement.childNodes[1].textContent = ' ' + t.save_to_file); }
-
     // Saved outputs header
 
     const so = document.querySelector('#savedOutputs') ? document.querySelector('#savedOutputs').previousElementSibling : null;
@@ -1777,9 +1909,7 @@ function saveSessionPrefs(){
 
         const ac = document.getElementById('autoContinueToggle') ? document.getElementById('autoContinueToggle').checked : null;
 
-        const st = document.getElementById('saveToFileToggle') ? document.getElementById('saveToFileToggle').checked : null;
-
-        fetch('/api/echo/session_prefs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id:sessionId,prefs:{auto_continue:ac,save_to_file:st}})}).then(()=>{}).catch(e=>console.error('Failed to save prefs',e));
+        fetch('/api/echo/session_prefs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({session_id:sessionId,prefs:{auto_continue:ac}})}).then(()=>{}).catch(e=>console.error('Failed to save prefs',e));
 
     }catch(e){console.error(e)}
 
@@ -2111,7 +2241,7 @@ function clearChat(){
 
 if(!confirm('Clear chat history?'))return;
 
-document.getElementById('chatMessages').innerHTML='<div class="chat-message echo"><div class="chat-icon">🌙</div><div><div class="chat-bubble">Hello... I am Echo 🌙<br>I\'m here to help with DevOps tasks and learn from our conversations... 💜</div></div></div>';
+document.getElementById('chatMessages').innerHTML='<div class="chat-message echo"><div class="chat-icon">🌙</div><div><div class="chat-bubble">Hello... I am Echo 🌙<br>I\'m here to have a real conversation about whatever is on your mind, and to help with MasterChief whenever you need it... 💜</div></div></div>';
 
 sessionId='web_'+Date.now();
 
@@ -2178,6 +2308,18 @@ fetchModel();
 setInterval(fetchModel, 5000);
 
 updateStats();
+
+fetch('/api/echo/reflections').then(r=>r.json()).then(data=>{
+    const seenKey='echo_seen_reflections';
+    const seen=new Set(JSON.parse(localStorage.getItem(seenKey)||'[]'));
+    const fresh=(data.reflections||[]).filter(item=>!seen.has(item.id));
+    if(fresh.length){
+        const reflection=fresh[0];
+        addEchoMessage('A thought from my background reflection: '+reflection.content,null);
+        seen.add(reflection.id);
+        localStorage.setItem(seenKey,JSON.stringify(Array.from(seen).slice(-20)));
+    }
+}).catch(error=>console.debug('Reflection refresh unavailable:',error));
 
 </script>
 

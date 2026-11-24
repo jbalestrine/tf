@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MasterChief · Project Landing Zone</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b1220;
+      --panel: #111c2e;
+      --panel-raised: #17243a;
+      --border: #263650;
+      --text: #e6edf7;
+      --muted: #9aabc1;
+      --accent: #38bdf8;
+      --green: #34d399;
+      --yellow: #fbbf24;
+      --red: #fb7185;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: radial-gradient(ellipse at 75% -20%, #12334a 0, transparent 42%), var(--bg);
+      color: var(--text);
+      font: 14px/1.5 "Segoe UI", system-ui, sans-serif;
+    }
+    button, input, select, textarea { font: inherit; }
+    button, a, select { -webkit-tap-highlight-color: transparent; }
+    a { color: inherit; }
+    .topbar {
+      min-height: 72px;
+      padding: 14px clamp(16px, 3vw, 42px);
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      border-bottom: 1px solid var(--border);
+      background: #0b1220e8;
+    }
+    .brand-mark {
+      width: 40px;
+      height: 40px;
+      display: grid;
+      place-items: center;
+      flex: 0 0 auto;
+      border: 1px solid #38bdf866;
+      border-radius: 12px;
+      background: #38bdf81a;
+      color: var(--accent);
+      font-size: 20px;
+    }
+    .brand-copy { min-width: 0; }
+    .brand-copy strong { display: block; letter-spacing: .04em; }
+    .brand-copy span { color: var(--muted); font-size: 12px; }
+    .top-actions { display: flex; gap: 8px; margin-left: auto; }
+    .button {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      min-height: 36px;
+      padding: 7px 12px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--panel-raised);
+      color: var(--text);
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .button:hover { border-color: #38bdf880; background: #1c3048; }
+    .button.primary { border-color: #0284c7; background: #0369a1; }
+    .button.primary:hover { background: #0284c7; }
+    .page-shell {
+      width: min(1540px, 100%);
+      min-height: calc(100vh - 72px);
+      margin: 0 auto;
+      padding: 24px clamp(14px, 2.5vw, 36px) 40px;
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      gap: 22px;
+    }
+    .sidebar, .panel, .stage-card, .hero-card {
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      background: linear-gradient(160deg, #142137, #101a2b 75%);
+    }
+    .sidebar { align-self: start; padding: 14px; }
+    .sidebar-heading, .section-heading {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .sidebar-heading { margin: 2px 0 12px; }
+    .sidebar-heading h2, .section-heading h2 { margin: 0; font-size: 14px; }
+    .project-list { display: grid; gap: 7px; }
+    .project-item {
+      width: 100%;
+      padding: 10px 11px;
+      border: 1px solid transparent;
+      border-radius: 9px;
+      background: transparent;
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+    }
+    .project-item:hover { background: #1b2b42; }
+    .project-item.active { border-color: #38bdf866; background: #0c3850; }
+    .project-item strong, .project-item span { display: block; overflow: hidden; text-overflow: ellipsis; }
+    .project-item span { color: var(--muted); font-size: 11px; }
+    .sidebar-note { margin: 14px 2px 0; color: var(--muted); font-size: 11px; }
+    .workspace { min-width: 0; }
+    .eyebrow {
+      margin: 2px 0 5px;
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .12em;
+      text-transform: uppercase;
+    }
+    h1 { margin: 0; font-size: clamp(24px, 3vw, 34px); line-height: 1.15; }
+    .intro { max-width: 780px; margin: 8px 0 20px; color: var(--muted); }
+    .notice {
+      display: none;
+      margin: 0 0 14px;
+      padding: 10px 12px;
+      border: 1px solid #38bdf866;
+      border-radius: 9px;
+      background: #0c3850;
+      color: #d7f3ff;
+    }
+    .notice.error { display: block; border-color: #fb718566; background: #431d2a; color: #ffe4e9; }
+    .notice.info { display: block; }
+    .hero-card { padding: clamp(16px, 2vw, 24px); }
+    .hero-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 18px; }
+    .hero-title { min-width: 0; }
+    .hero-title h2 { margin: 0; overflow-wrap: anywhere; font-size: clamp(20px, 2.4vw, 28px); }
+    .hero-title p { margin: 6px 0 0; color: var(--muted); overflow-wrap: anywhere; }
+    .hero-actions { display: flex; gap: 8px; flex: 0 0 auto; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(110px, 1fr));
+      gap: 10px;
+      margin-top: 20px;
+    }
+    .stat {
+      padding: 11px 12px;
+      border: 1px solid #263650;
+      border-radius: 10px;
+      background: #0b1525;
+    }
+    .stat span { display: block; color: var(--muted); font-size: 11px; }
+    .stat strong { display: block; margin-top: 3px; overflow-wrap: anywhere; }
+    .progress-head { display: flex; justify-content: space-between; gap: 8px; margin-top: 18px; color: var(--muted); font-size: 12px; }
+    .progress-track { height: 7px; margin-top: 7px; overflow: hidden; border-radius: 99px; background: #25334a; }
+    .progress-fill { width: 0; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #0ea5e9, #34d399); transition: width .2s ease; }
+    .section-heading { margin: 24px 0 5px; }
+    .section-heading p { margin: 0; color: var(--muted); font-size: 12px; }
+    .stage-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 285px), 1fr)); gap: 12px; margin-top: 14px; }
+    .stage-card { min-width: 0; padding: 15px; }
+    .stage-top { display: flex; align-items: flex-start; gap: 11px; }
+    .stage-number {
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      flex: 0 0 auto;
+      border: 1px solid #38bdf84d;
+      border-radius: 10px;
+      background: #38bdf817;
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .stage-title { min-width: 0; flex: 1; }
+    .stage-title h3 { margin: 0; font-size: 14px; }
+    .stage-title p { margin: 4px 0 0; color: var(--muted); font-size: 12px; }
+    .stage-status { margin-top: 13px; display: flex; align-items: center; gap: 8px; }
+    .stage-status label { color: var(--muted); font-size: 11px; }
+    .stage-status select {
+      min-width: 140px;
+      padding: 5px 8px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: #0b1525;
+      color: var(--text);
+      font-size: 12px;
+    }
+    .tool-links { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 13px; }
+    .tool-link {
+      padding: 5px 8px;
+      border: 1px solid #334661;
+      border-radius: 7px;
+      background: #17243a;
+      color: #cbe8ff;
+      font-size: 11px;
+      text-decoration: none;
+    }
+    .tool-link:hover { border-color: var(--accent); color: #fff; }
+    .activity-section { margin-top: 26px; }
+    .activity-list { display: grid; gap: 8px; margin: 12px 0 0; padding: 0; list-style: none; }
+    .activity-item {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 14px;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: #0b1525;
+    }
+    .activity-item strong { display: block; }
+    .activity-item p { margin: 3px 0 0; color: var(--muted); font-size: 12px; }
+    .activity-item time { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; }
+    .activity-item a { flex: 0 0 auto; color: #cbe8ff; font-size: 12px; }
+    .activity-loading { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
+    .empty-state {
+      margin-top: 14px;
+      padding: 35px 20px;
+      border: 1px dashed #3b506b;
+      border-radius: 14px;
+      background: #111c2e99;
+      text-align: center;
+    }
+    .empty-state .empty-icon { font-size: 34px; }
+    .empty-state h2 { margin: 9px 0 5px; }
+    .empty-state p { max-width: 540px; margin: 0 auto 16px; color: var(--muted); }
+    .muted { color: var(--muted); }
+    dialog {
+      width: min(520px, calc(100% - 28px));
+      padding: 0;
+      border: 1px solid #3b506b;
+      border-radius: 14px;
+      background: #111c2e;
+      color: var(--text);
+      box-shadow: 0 24px 80px #000a;
+    }
+    dialog::backdrop { background: #020617bb; backdrop-filter: blur(3px); }
+    .dialog-content { padding: 20px; }
+    .dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; }
+    .dialog-head h2 { margin: 0; font-size: 19px; }
+    .form-grid { display: grid; gap: 11px; }
+    .field { display: grid; gap: 5px; }
+    .field label { color: #c8d7e9; font-size: 12px; font-weight: 600; }
+    .field input, .field select, .field textarea {
+      width: 100%;
+      padding: 9px 10px;
+      border: 1px solid #334661;
+      border-radius: 8px;
+      outline: none;
+      background: #0b1525;
+      color: var(--text);
+    }
+    .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); }
+    .field textarea { min-height: 70px; resize: vertical; }
+    .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 17px; }
+    @media (max-width: 760px) {
+      .page-shell { grid-template-columns: 1fr; gap: 14px; }
+      .sidebar { order: 2; }
+      .project-list { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+      .hero-row { flex-direction: column; }
+      .stats { grid-template-columns: 1fr; }
+      .topbar { flex-wrap: wrap; }
+      .top-actions { margin-left: 0; }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand-mark" aria-hidden="true">✦</div>
+    <div class="brand-copy">
+      <strong>MASTERCHIEF · PROJECT LANDING ZONE</strong>
+      <span>A provider-neutral starting point for your project lifecycle</span>
+    </div>
+    <nav class="top-actions" aria-label="Workspace navigation">
+      <a class="button" href="/enterprise-layout">Enterprise Hub</a>
+      <a class="button" href="/">Dashboard</a>
+    </nav>
+  </header>
+
+  <div class="page-shell">
+    <aside class="sidebar" aria-label="Project workspaces">
+      <div class="sidebar-heading">
+        <h2>Workspaces</h2>
+        <button class="button primary" type="button" onclick="openWorkspaceDialog()">＋ New</button>
+      </div>
+      <div id="project-list" class="project-list" aria-live="polite"></div>
+      <p class="sidebar-note">Workspace details and stage progress are saved locally by MasterChief. Project links open in a separate tab so this journey stays available.</p>
+    </aside>
+
+    <main class="workspace">
+      <p class="eyebrow">Plan · Build · Validate · Deliver</p>
+      <h1>Your project, connected</h1>
+      <p class="intro">Create a workspace for a project, then move through the stages that apply. MasterChief keeps your project context and progress here while its specialist tools remain available in their own pages.</p>
+      <div id="notice" class="notice" role="status" aria-live="polite"></div>
+
+      <section id="workspace-view" hidden>
+        <div class="hero-card">
+          <div class="hero-row">
+            <div class="hero-title">
+              <p class="eyebrow">Active workspace</p>
+              <h2 id="active-name"></h2>
+              <p id="active-description"></p>
+            </div>
+            <div class="hero-actions">
+              <button class="button" type="button" onclick="editActiveWorkspace()">Edit context</button>
+            </div>
+          </div>
+          <div class="stats">
+            <div class="stat"><span>Repository / workspace</span><strong id="active-repo">Not set</strong></div>
+            <div class="stat"><span>Framework</span><strong id="active-framework"></strong></div>
+            <div class="stat"><span>Target</span><strong id="active-target"></strong></div>
+          </div>
+          <div class="progress-head">
+            <span id="progress-label">Workflow progress</span>
+            <span id="next-action">Next action</span>
+          </div>
+          <div class="progress-track" role="progressbar" aria-label="Project workflow progress" aria-valuemin="0" aria-valuemax="100">
+            <div id="progress-fill" class="progress-fill"></div>
+          </div>
+        </div>
+
+        <div class="section-heading">
+          <div>
+            <h2>Project journey</h2>
+            <p>Update a stage as you work, or skip stages that are not relevant.</p>
+          </div>
+        </div>
+        <div id="stage-grid" class="stage-grid"></div>
+        <section class="activity-section" aria-labelledby="activity-title">
+          <div class="section-heading">
+            <div>
+              <h2 id="activity-title">Recent project activity</h2>
+              <p>Diagnostics scans, completed pipeline runs, and staged bundles appear here.</p>
+            </div>
+          </div>
+          <p id="activity-status" class="activity-loading" role="status" aria-live="polite"></p>
+          <ol id="activity-list" class="activity-list"></ol>
+        </section>
+      </section>
+
+      <section id="empty-state" class="empty-state">
+        <div class="empty-icon" aria-hidden="true">🧭</div>
+        <h2 id="empty-title">Start a project workspace</h2>
+        <p id="empty-description">Choose a repository, framework, and target. You can then launch architecture, code, validation, IaC, pipeline, deployment, and observability tools from one project view.</p>
+        <button class="button primary" type="button" onclick="openWorkspaceDialog()">Create project workspace</button>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="workspace-dialog" aria-labelledby="dialog-title">
+    <form id="workspace-form" class="dialog-content">
+      <div class="dialog-head">
+        <h2 id="dialog-title">New project workspace</h2>
+        <button class="button" type="button" onclick="closeWorkspaceDialog()" aria-label="Close dialog">✕</button>
+      </div>
+      <div class="form-grid">
+        <div class="field">
+          <label for="workspace-name">Project name</label>
+          <input id="workspace-name" name="name" maxlength="100" required autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="workspace-description">Description</label>
+          <textarea id="workspace-description" name="description" maxlength="500" placeholder="What are you building?"></textarea>
+        </div>
+        <div class="field">
+          <label for="workspace-repo">Repository / workspace path (optional)</label>
+          <input id="workspace-repo" name="repo_path" maxlength="500" placeholder="C:\work\my-app">
+        </div>
+        <div class="field">
+          <label for="workspace-framework">Framework / runtime</label>
+          <select id="workspace-framework" name="framework">
+            <option value="flask">Python · Flask</option>
+            <option value="fastapi">Python · FastAPI</option>
+            <option value="django">Python · Django</option>
+            <option value="streamlit">Python · Streamlit</option>
+            <option value="node">Node.js</option>
+            <option value="other">Other / decide later</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="workspace-target">Initial target</label>
+          <select id="workspace-target" name="target">
+            <option value="local">Local development</option>
+            <option value="docker">Container / Docker</option>
+            <option value="azure">Microsoft Azure</option>
+            <option value="aws">Amazon Web Services</option>
+            <option value="gcp">Google Cloud</option>
+            <option value="other">Other / decide later</option>
+          </select>
+        </div>
+      </div>
+      <div class="dialog-actions">
+        <button class="button" type="button" onclick="closeWorkspaceDialog()">Cancel</button>
+        <button id="save-workspace-button" class="button primary" type="submit">Create workspace</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script>
+    const stages = [
+      {
+        id: 'architecture', title: 'Architecture & archetype',
+        description: 'Shape the design and choose a reusable starting pattern.',
+        tools: [
+          ['Archetype Studio', '/ext/archetype_studio/'],
+          ['Code Archetypes', '/archetypes'],
+        ],
+      },
+      {
+        id: 'build', title: 'Build the application',
+        description: 'Create or refine the application using the existing code tools.',
+        tools: [
+          ['MasterChief Code UI', '/masterchief_code_ui'],
+          ['Web IDE', '/web_ide'],
+          ['Modules', '/modules'],
+        ],
+      },
+      {
+        id: 'validate', title: 'Validate & preview',
+        description: 'Inspect the codebase, check behavior, and run a local preview.',
+        tools: [
+          ['Diagnostics', '/sys/diagnostics'],
+          ['Pipeline Studio', '/pipelines'],
+        ],
+      },
+      {
+        id: 'iac', title: 'Infrastructure as code',
+        description: 'Prepare infrastructure definitions for the selected target.',
+        tools: [
+          ['Terraform Wizard', '/tf_wizard'],
+          ['ARM Creator', '/arm_creator'],
+          ['IaC Manager', '/iac_manager'],
+        ],
+      },
+      {
+        id: 'pipeline', title: 'CI/CD & release',
+        description: 'Connect build, test, approval, and release automation.',
+        tools: [
+          ['Pipelines', '/pipelines'],
+          ['CI/CD Center', '/cicd'],
+        ],
+      },
+      {
+        id: 'deploy', title: 'Deploy',
+        description: 'Choose a supported hosting or cloud destination and deploy.',
+        tools: [
+          ['Deployment Center', '/deploy-center'],
+          ['Azure Studio', '/azure-studio'],
+          ['Cloud Dashboard', '/cloud'],
+        ],
+      },
+      {
+        id: 'observe', title: 'Operate & observe',
+        description: 'Review health, logs, metrics, and operational status.',
+        tools: [
+          ['Observability', '/observability'],
+          ['Ops Center', '/sys/ops'],
+        ],
+      },
+    ];
+    const statusLabels = {
+      not_started: 'Not started',
+      in_progress: 'In progress',
+      blocked: 'Blocked',
+      done: 'Complete',
+      skipped: 'Skipped',
+    };
+    const frameworkLabels = {
+      flask: 'Python · Flask',
+      fastapi: 'Python · FastAPI',
+      django: 'Python · Django',
+      streamlit: 'Python · Streamlit',
+      node: 'Node.js',
+      other: 'Other / decide later',
+    };
+    const targetLabels = {
+      local: 'Local development',
+      docker: 'Container / Docker',
+      azure: 'Microsoft Azure',
+      aws: 'Amazon Web Services',
+      gcp: 'Google Cloud',
+      other: 'Other / decide later',
+    };
+    const activeWorkspaceKey = 'masterchief.activeProjectWorkspace';
+    let workspaces = [];
+    let activeWorkspaceId = '';
+    let loadedEventsWorkspaceId = '';
+    let dialogMode = 'create';
+
+    function escapeHtml(value) {
+      return String(value == null ? '' : value).replace(/[&<>"']/g, character => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+      })[character]);
+    }
+
+    function setNotice(message, isError) {
+      const notice = document.getElementById('notice');
+      notice.textContent = message || '';
+      notice.className = message ? `notice ${isError ? 'error' : 'info'}` : 'notice';
+    }
+
+    async function requestJson(url, options) {
+      const response = await fetch(url, options);
+      let payload;
+      try {
+        payload = await response.json();
+      } catch (error) {
+        throw new Error(`The server returned an unreadable response (${response.status}).`);
+      }
+      if (!response.ok) throw new Error(payload.error || `Request failed (${response.status}).`);
+      return payload;
+    }
+
+    function selectedWorkspace() {
+      return workspaces.find(workspace => workspace.id === activeWorkspaceId) || null;
+    }
+
+    function rememberActiveWorkspace(id) {
+      activeWorkspaceId = id || '';
+      try {
+        if (activeWorkspaceId) localStorage.setItem(activeWorkspaceKey, activeWorkspaceId);
+        else localStorage.removeItem(activeWorkspaceKey);
+      } catch (error) {
+        setNotice('Workspace is active, but this browser could not remember it for next time.', true);
+      }
+    }
+
+    function renderWorkspaceList() {
+      const list = document.getElementById('project-list');
+      if (!workspaces.length) {
+        list.innerHTML = '<p class="muted">No workspaces yet.</p>';
+        return;
+      }
+      list.innerHTML = workspaces.map(workspace => `
+        <button type="button" class="project-item ${workspace.id === activeWorkspaceId ? 'active' : ''}"
+          data-workspace-id="${escapeHtml(workspace.id)}">
+          <strong>${escapeHtml(workspace.name)}</strong>
+          <span>${escapeHtml(frameworkLabels[workspace.framework] || workspace.framework)} · ${escapeHtml(targetLabels[workspace.target] || workspace.target)}</span>
+        </button>`).join('');
+      list.querySelectorAll('[data-workspace-id]').forEach(button => {
+        button.addEventListener('click', () => {
+          rememberActiveWorkspace(button.dataset.workspaceId);
+          render();
+        });
+      });
+    }
+
+    function renderProgress(workspace) {
+      const values = stages.map(stage => workspace.stages[stage.id] || 'not_started');
+      const resolved = values.filter(status => status === 'done' || status === 'skipped').length;
+      const percent = Math.round((resolved / stages.length) * 100);
+      const nextIndex = values.findIndex(status => status !== 'done' && status !== 'skipped');
+      let nextText = 'All stages resolved';
+      if (nextIndex >= 0) {
+        const nextStage = stages[nextIndex];
+        nextText = values[nextIndex] === 'blocked'
+          ? `Unblock: ${nextStage.title}`
+          : `Next: ${nextStage.title}`;
+      }
+      document.getElementById('progress-label').textContent =
+        `${resolved} of ${stages.length} stages complete or skipped`;
+      document.getElementById('next-action').textContent = nextText;
+      document.getElementById('progress-fill').style.width = `${percent}%`;
+      document.querySelector('.progress-track').setAttribute('aria-valuenow', String(percent));
+    }
+
+    function renderStages(workspace) {
+      const grid = document.getElementById('stage-grid');
+      grid.innerHTML = stages.map((stage, index) => {
+        const status = workspace.stages[stage.id] || 'not_started';
+        const tools = stage.tools.map(([label, path]) => {
+          const url = new URL(path, window.location.origin);
+          url.searchParams.set('workspace_id', workspace.id);
+          return `<a class="tool-link" href="${escapeHtml(url.pathname + url.search)}"
+            target="_blank" rel="noopener">${escapeHtml(label)} ↗</a>`;
+        }).join('');
+        const options = Object.entries(statusLabels).map(([value, label]) =>
+          `<option value="${value}" ${status === value ? 'selected' : ''}>${label}</option>`).join('');
+        return `
+          <article class="stage-card">
+            <div class="stage-top">
+              <div class="stage-number">${index + 1}</div>
+              <div class="stage-title"><h3>${escapeHtml(stage.title)}</h3><p>${escapeHtml(stage.description)}</p></div>
+            </div>
+            <div class="stage-status">
+              <label for="stage-${stage.id}">Status</label>
+              <select id="stage-${stage.id}" data-stage-id="${stage.id}" aria-label="${escapeHtml(stage.title)} status">
+                ${options}
+              </select>
+            </div>
+            <div class="tool-links">${tools}</div>
+          </article>`;
+      }).join('');
+      grid.querySelectorAll('[data-stage-id]').forEach(select => {
+        select.addEventListener('change', () => updateStage(select.dataset.stageId, select.value));
+      });
+    }
+
+    async function loadWorkspaceEvents(workspaceId) {
+      const status = document.getElementById('activity-status');
+      const list = document.getElementById('activity-list');
+      status.textContent = 'Loading project activity…';
+      list.replaceChildren();
+      try {
+        const result = await requestJson(
+          `/api/project-workspaces/${encodeURIComponent(workspaceId)}/events`
+        );
+        const activeWorkspace = selectedWorkspace();
+        if (!activeWorkspace || activeWorkspace.id !== workspaceId) return;
+        if (!result.events.length) {
+          status.textContent = 'No tool outcomes recorded yet.';
+          return;
+        }
+        status.textContent = '';
+        list.innerHTML = result.events.map(event => {
+          const date = new Date(event.created_at);
+          const timestamp = Number.isNaN(date.getTime()) ? event.created_at : date.toLocaleString();
+          const artifact = event.artifact_url
+            ? `<a href="${escapeHtml(event.artifact_url)}" target="_blank" rel="noopener">Open result ↗</a>`
+            : '';
+          return `<li class="activity-item">
+            <div>
+              <strong>${escapeHtml(event.summary)}</strong>
+              <p>${escapeHtml(event.event_type.split('_').join(' '))}</p>
+              <time datetime="${escapeHtml(event.created_at)}">${escapeHtml(timestamp)}</time>
+            </div>
+            ${artifact}
+          </li>`;
+        }).join('');
+      } catch (error) {
+        const activeWorkspace = selectedWorkspace();
+        if (!activeWorkspace || activeWorkspace.id !== workspaceId) return;
+        status.textContent = 'Could not load project activity: ' + error.message;
+      }
+    }
+
+    function render() {
+      renderWorkspaceList();
+      const workspace = selectedWorkspace();
+      const workspaceView = document.getElementById('workspace-view');
+      const emptyState = document.getElementById('empty-state');
+      workspaceView.hidden = !workspace;
+      emptyState.hidden = !!workspace;
+      if (!workspace) {
+        loadedEventsWorkspaceId = '';
+        return;
+      }
+
+      document.getElementById('active-name').textContent = workspace.name;
+      document.getElementById('active-description').textContent =
+        workspace.description || 'No project description added.';
+      document.getElementById('active-repo').textContent = workspace.repo_path || 'Not set';
+      document.getElementById('active-framework').textContent =
+        frameworkLabels[workspace.framework] || workspace.framework;
+      document.getElementById('active-target').textContent =
+        targetLabels[workspace.target] || workspace.target;
+      renderProgress(workspace);
+      renderStages(workspace);
+      if (loadedEventsWorkspaceId !== workspace.id) {
+        loadedEventsWorkspaceId = workspace.id;
+        loadWorkspaceEvents(workspace.id);
+      }
+    }
+
+    function openWorkspaceDialog(workspace) {
+      const form = document.getElementById('workspace-form');
+      dialogMode = workspace ? 'edit' : 'create';
+      form.reset();
+      document.getElementById('dialog-title').textContent =
+        workspace ? 'Edit project context' : 'New project workspace';
+      document.getElementById('save-workspace-button').textContent =
+        workspace ? 'Save changes' : 'Create workspace';
+      if (workspace) {
+        document.getElementById('workspace-name').value = workspace.name;
+        document.getElementById('workspace-description').value = workspace.description;
+        document.getElementById('workspace-repo').value = workspace.repo_path;
+        document.getElementById('workspace-framework').value = workspace.framework;
+        document.getElementById('workspace-target').value = workspace.target;
+      }
+      document.getElementById('workspace-dialog').showModal();
+      document.getElementById('workspace-name').focus();
+    }
+
+    function editActiveWorkspace() {
+      const workspace = selectedWorkspace();
+      if (workspace) openWorkspaceDialog(workspace);
+    }
+
+    function closeWorkspaceDialog() {
+      document.getElementById('workspace-dialog').close();
+    }
+
+    async function saveWorkspace(event) {
+      event.preventDefault();
+      const form = event.currentTarget;
+      const payload = Object.fromEntries(new FormData(form).entries());
+      const button = document.getElementById('save-workspace-button');
+      button.disabled = true;
+      setNotice('');
+      try {
+        if (dialogMode === 'edit') {
+          const workspace = selectedWorkspace();
+          const result = await requestJson(`/api/project-workspaces/${encodeURIComponent(workspace.id)}`, {
+            method: 'PATCH',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload),
+          });
+          workspaces = workspaces.map(item => item.id === result.project.id ? result.project : item);
+          rememberActiveWorkspace(result.project.id);
+        } else {
+          const result = await requestJson('/api/project-workspaces', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify(payload),
+          });
+          workspaces.unshift(result.project);
+          rememberActiveWorkspace(result.project.id);
+        }
+        closeWorkspaceDialog();
+        render();
+      } catch (error) {
+        setNotice(error.message, true);
+      } finally {
+        button.disabled = false;
+      }
+    }
+
+    async function updateStage(stageId, stageStatus) {
+      const workspace = selectedWorkspace();
+      if (!workspace) return;
+      setNotice('');
+      try {
+        const result = await requestJson(`/api/project-workspaces/${encodeURIComponent(workspace.id)}`, {
+          method: 'PATCH',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({stage_id: stageId, stage_status: stageStatus}),
+        });
+        workspaces = workspaces.map(item => item.id === result.project.id ? result.project : item);
+        render();
+      } catch (error) {
+        setNotice(error.message, true);
+        render();
+      }
+    }
+
+    async function loadWorkspaces() {
+      try {
+        const result = await requestJson('/api/project-workspaces');
+        workspaces = result.projects;
+        const requestedWorkspaceId =
+          new URLSearchParams(window.location.search).get('workspace_id') || '';
+        try {
+          activeWorkspaceId = localStorage.getItem(activeWorkspaceKey) || '';
+        } catch (error) {
+          activeWorkspaceId = '';
+          setNotice('This browser cannot remember the active workspace, so the most recent one will be selected on reload.', false);
+        }
+        if (requestedWorkspaceId) activeWorkspaceId = requestedWorkspaceId;
+        if (requestedWorkspaceId && !workspaces.some(item => item.id === requestedWorkspaceId)) {
+          setNotice('The linked project workspace is unavailable to this account.', true);
+          activeWorkspaceId = '';
+        }
+        if (!selectedWorkspace() && workspaces.length) {
+          rememberActiveWorkspace(workspaces[0].id);
+        }
+        render();
+      } catch (error) {
+        setNotice(error.message, true);
+        document.getElementById('empty-title').textContent = 'Could not load project workspaces';
+        document.getElementById('empty-description').textContent =
+          'Check that MasterChief is running, then retry the page. Your saved workspace data was not changed.';
+        document.querySelector('#empty-state .button').hidden = true;
+        document.getElementById('empty-state').hidden = false;
+      }
+    }
+
+    document.getElementById('workspace-form').addEventListener('submit', saveWorkspace);
+    document.getElementById('workspace-dialog').addEventListener('click', event => {
+      if (event.target === event.currentTarget) closeWorkspaceDialog();
+    });
+    window.addEventListener('focus', () => {
+      const workspace = selectedWorkspace();
+      if (workspace) loadWorkspaceEvents(workspace.id);
+    });
+    loadWorkspaces();
+  </script>
+</body>
+</html>

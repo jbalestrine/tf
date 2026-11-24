@@ -1,7 +1,19 @@
 // Minimal, robust chat UI JS (modeled after static chat.html)
 let sessionId = localStorage.getItem('echo_session_id') || ('web_' + Date.now());
 localStorage.setItem('echo_session_id', sessionId);
+let userId = window.MasterChiefAIBridge
+    ? window.MasterChiefAIBridge.getUserId()
+    : (localStorage.getItem('echo_user_id') || 'local_profile');
 let messageCount = 0;
+function getEchoMode() {
+    const toggle = document.getElementById('echoModeToggle');
+    return toggle && toggle.checked ? 'agent' : 'chat';
+}
+function getEchoPersona() {
+    const select = document.getElementById('echoPersonaSelect');
+    const persona = select && select.value;
+    return ['echo', 'masterchief', 'magi'].includes(persona) ? persona : 'echo';
+}
 function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
@@ -36,6 +48,8 @@ function sendMessage() {
     const input = document.getElementById('chatInput');
     let message = input.value.trim();
     if (!message) return;
+    const mode = getEchoMode();
+    const persona = getEchoPersona();
     // If command mode is enabled, ensure message begins with '!'
     const cmdToggle = document.getElementById('cmdToggle');
     if (cmdToggle && cmdToggle.checked) {
@@ -47,10 +61,44 @@ function sendMessage() {
     fetch('/api/echo/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: message, session_id: sessionId })
+        body: JSON.stringify({
+            message: message,
+            session_id: sessionId,
+            user_id: userId,
+            mode: mode,
+            persona: persona,
+            page_summary: window.MasterChiefAIBridge ? window.MasterChiefAIBridge.readPage() : null
+        })
     }).then(r => r.json()).then(data => {
         setStatus('Response received', true);
         addEchoMessage(data.response || 'No response');
+
+        // Multi-page App Interaction Bridge: Execute Tool Calls
+        if (data && Array.isArray(data.tool_calls) && data.tool_calls.length > 0) {
+            const browserResults = [];
+            let navigating = false;
+            data.tool_calls.forEach(call => {
+                if (window.MasterChiefAIBridge && call.client_action) {
+                    if (mode === 'chat' && call.client_action !== 'read_page_dom') {
+                        browserResults.push({tool: call.tool, result: {ok: false, error: 'Page actions are disabled in Chat / Brainstorm mode.'}});
+                        return;
+                    }
+                    try {
+                        const result = window.MasterChiefAIBridge.execute(call, mode);
+                        if (call.client_action === 'navigate') navigating = true;
+                        else if (result) browserResults.push({tool: call.tool, result: result});
+                    } catch (e) { console.warn('Echo browser tool error:', e); }
+                    return;
+                }
+                browserResults.push({tool: call.tool || call.name, result: {ok: false, error: 'Unsupported browser action.'}});
+            });
+            if (browserResults.length && !navigating && window.MasterChiefAIBridge) {
+                const followupMode = mode === 'agent' && getEchoMode() !== 'agent' ? 'chat' : mode;
+                window.MasterChiefAIBridge.sendToolResults('/api/echo/chat', sessionId, browserResults, followupMode, persona)
+                    .then(result => { if (result && result.response) addEchoMessage(result.response); })
+                    .catch(error => console.error('Echo browser tool follow-up failed:', error));
+            }
+        }
         // Forward the Echo response to the selected bridged IRC channel when enabled
         try{
             const enabled = (localStorage.getItem('ircBridgeEnabled') === '1');
@@ -77,7 +125,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
     });
     document.getElementById('clearBtn').onclick = function() {
-        document.getElementById('chatMessages').innerHTML = '<div class="chat-message echo"><div class="chat-icon">🌙</div><div class="chat-bubble">Hello... I am Echo 🌙<br>I\'m here to help with DevOps tasks and learn from our conversations... 💜</div></div>';
+        document.getElementById('chatMessages').innerHTML = '<div class="chat-message echo"><div class="chat-icon">🌙</div><div class="chat-bubble">Hello... I am Echo 🌙<br>I\'m here to have a real conversation about whatever is on your mind, and to help with MasterChief whenever you need it... 💜</div></div>';
         sessionId = 'web_' + Date.now();
         localStorage.setItem('echo_session_id', sessionId);
         messageCount = 0;
@@ -86,7 +134,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     // Load persisted conversation history for this session
     try{
-        fetch('/api/echo/history?session_id=' + encodeURIComponent(sessionId) + '&limit=200').then(r=>r.json()).then(j=>{
+        fetch('/api/echo/history?session_id=' + encodeURIComponent(sessionId) + '&user_id=' + encodeURIComponent(userId) + '&limit=200').then(r=>r.json()).then(j=>{
             if(j && j.history){
                 const container = document.getElementById('chatMessages');
                 container.innerHTML = '';

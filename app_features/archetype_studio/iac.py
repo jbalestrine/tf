@@ -7,14 +7,25 @@ import re
 from collections import Counter
 
 SUPPORTED = {"resource-group", "network", "subnet", "peering", "nsg", "storage",
-             "nsg-rule", "private-endpoint", "private-dns-zone", "private-dns-link"}
-ANNOTATIONS = {"boundary", "note", "decision", "user", "external"}
+             "nsg-rule", "private-endpoint", "private-dns-zone", "private-dns-link",
+             "app-service-plan", "app-service", "api-management", "log-analytics",
+             "application-insights"}
+ANNOTATIONS = {"boundary", "note", "decision", "user", "external", "component",
+               "integration", "data-store", "workflow"}
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,78}[A-Za-z0-9_]$")
 LOCATION = re.compile(r"^[a-z][a-z0-9]{1,39}$")
 STORAGE = re.compile(r"^[a-z0-9]{3,24}$")
 SAFE_ID = re.compile(r"^[A-Za-z0-9_-]{1,80}$")
 SKU = {"Standard_LRS", "Standard_ZRS", "Standard_GRS", "Standard_RAGRS", "Standard_GZRS", "Standard_RAGZRS"}
 STORAGE_DNS = {name: f"privatelink.{name}.core.windows.net" for name in ("blob", "file", "queue", "table", "dfs")}
+APP_SERVICE_SKUS = {"B1", "B2", "S1", "P1v3", "P2v3"}
+APP_SERVICE_RUNTIMES = {
+    "PYTHON|3.12": ("python_version", "3.12"),
+    "NODE|22-lts": ("node_version", "22-lts"),
+    "DOTNETCORE|8.0": ("dotnet_version", "8.0"),
+}
+APIM_SKUS = {"Developer_1", "Basic_1", "Standard_1", "Premium_1", "Consumption_0"}
+APIM_PUBLISHER_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
 
 def _port(value):
@@ -37,7 +48,7 @@ def _address(value):
 
 
 def build(diagram: dict, mode: str) -> dict:
-    if mode not in {"draft", "validated"}:
+    if not isinstance(mode, str) or mode not in {"draft", "validated"}:
         raise ValueError("Choose draft or validated mode.")
     if not isinstance(diagram, dict) or diagram.get("version") != 1:
         raise ValueError("Invalid diagram version.")
@@ -77,11 +88,37 @@ def build(diagram: dict, mode: str) -> dict:
         name = cfg.get("name")
         if not isinstance(name, str) or not (STORAGE.fullmatch(name) if kind == "storage" else NAME.fullmatch(name)):
             errors.append("Enter a valid Azure resource name" + (" (3–24 lowercase letters and digits)." if kind == "storage" else "."))
-        if kind in {"resource-group", "network", "nsg", "storage", "private-endpoint"}:
+        if kind in {"resource-group", "network", "nsg", "storage", "private-endpoint",
+                    "app-service-plan", "app-service", "api-management", "log-analytics",
+                    "application-insights"}:
             if not isinstance(cfg.get("location"), str) or not LOCATION.fullmatch(cfg["location"]):
                 errors.append("Enter an Azure region code, such as eastus.")
         if kind == "storage" and cfg.get("sku") not in SKU:
             errors.append("Select a supported storage redundancy SKU.")
+        if kind == "app-service-plan" and cfg.get("sku") not in APP_SERVICE_SKUS:
+            errors.append("Select a supported Linux App Service plan SKU.")
+        if kind == "app-service":
+            app_name = cfg.get("name", "")
+            if not isinstance(app_name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,58}[A-Za-z0-9]", app_name):
+                errors.append("Enter a 2–60 character App Service name using letters, numbers, and hyphens.")
+            if cfg.get("runtime") not in APP_SERVICE_RUNTIMES:
+                errors.append("Select a supported Linux App Service runtime.")
+        if kind == "api-management":
+            apim_name = cfg.get("name", "")
+            if not isinstance(apim_name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,48}[A-Za-z0-9]", apim_name):
+                errors.append("Enter a 2–50 character API Management name using letters, numbers, and hyphens.")
+            if cfg.get("sku") not in APIM_SKUS:
+                errors.append("Select a supported API Management SKU.")
+            if not isinstance(cfg.get("publisher_name"), str) or not cfg["publisher_name"].strip():
+                errors.append("Enter the API publisher name.")
+            if not isinstance(cfg.get("publisher_email"), str) or not APIM_PUBLISHER_EMAIL.fullmatch(cfg["publisher_email"]):
+                errors.append("Enter a valid API publisher email address.")
+        if kind == "log-analytics":
+            workspace_name = cfg.get("name", "")
+            if not isinstance(workspace_name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{2,61}[A-Za-z0-9]", workspace_name):
+                errors.append("Enter a 4–63 character Log Analytics workspace name using letters, numbers, and hyphens.")
+            if cfg.get("retention_days") not in {"30", "90", "180", "365"}:
+                errors.append("Select a supported Log Analytics retention period.")
         if kind == "private-dns-zone" and name not in STORAGE_DNS.values():
             errors.append("Select a supported Azure Storage private DNS zone.")
         if kind == "private-endpoint" and cfg.get("subresource") not in STORAGE_DNS:
@@ -120,6 +157,11 @@ def build(diagram: dict, mode: str) -> dict:
             "network": {"resource_group": "resource-group"},
             "nsg": {"resource_group": "resource-group"},
             "storage": {"resource_group": "resource-group"},
+            "app-service-plan": {"resource_group": "resource-group"},
+            "app-service": {"resource_group": "resource-group", "plan": "app-service-plan"},
+            "api-management": {"resource_group": "resource-group"},
+            "log-analytics": {"resource_group": "resource-group"},
+            "application-insights": {"resource_group": "resource-group", "workspace": "log-analytics"},
             "subnet": {"vnet": "network"},
             "peering": {"source": "network", "target": "network"},
             "nsg-rule": {"nsg": "nsg"},
@@ -146,7 +188,7 @@ def build(diagram: dict, mode: str) -> dict:
         cfg = configs.get(ident, {})
         if ident not in issues or not cfg:
             continue
-        if kind in {"resource-group", "storage"} and names[(kind, str(cfg.get("name", "")).lower())] > 1:
+        if kind in {"resource-group", "storage", "app-service", "api-management"} and names[(kind, str(cfg.get("name", "")).lower())] > 1:
             issues[ident].append("Duplicate resource name.")
         if kind == "subnet" and ident in networks and cfg.get("vnet") in networks:
             if not networks[ident].subnet_of(networks[cfg["vnet"]]):
@@ -154,14 +196,24 @@ def build(diagram: dict, mode: str) -> dict:
     scoped_names = Counter()
     for node in nodes:
         cfg = configs.get(node["id"], {})
-        if node["kind"] in {"network", "nsg", "subnet", "peering", "private-endpoint", "private-dns-link"} and cfg.get("name"):
-            scope = cfg.get("resource_group") if node["kind"] in {"network", "nsg", "private-endpoint"} else cfg.get("vnet") if node["kind"] == "subnet" else cfg.get("zone") if node["kind"] == "private-dns-link" else cfg.get("source")
+        if node["kind"] in {"network", "nsg", "subnet", "peering", "private-endpoint",
+                           "private-dns-link", "app-service-plan", "log-analytics",
+                           "application-insights"} and cfg.get("name"):
+            scope = cfg.get("resource_group") if node["kind"] in {
+                "network", "nsg", "private-endpoint", "app-service-plan",
+                "log-analytics", "application-insights"
+            } else cfg.get("vnet") if node["kind"] == "subnet" else cfg.get("zone") if node["kind"] == "private-dns-link" else cfg.get("source")
             scoped_names[(node["kind"], scope, str(cfg["name"]).lower())] += 1
     for node in nodes:
         cfg = configs.get(node["id"], {})
         kind = node["kind"]
-        if kind in {"network", "nsg", "subnet", "peering", "private-endpoint", "private-dns-link"} and cfg.get("name"):
-            scope = cfg.get("resource_group") if kind in {"network", "nsg", "private-endpoint"} else cfg.get("vnet") if kind == "subnet" else cfg.get("zone") if kind == "private-dns-link" else cfg.get("source")
+        if kind in {"network", "nsg", "subnet", "peering", "private-endpoint",
+                    "private-dns-link", "app-service-plan", "log-analytics",
+                    "application-insights"} and cfg.get("name"):
+            scope = cfg.get("resource_group") if kind in {
+                "network", "nsg", "private-endpoint", "app-service-plan",
+                "log-analytics", "application-insights"
+            } else cfg.get("vnet") if kind == "subnet" else cfg.get("zone") if kind == "private-dns-link" else cfg.get("source")
             if scoped_names[(kind, scope, str(cfg["name"]).lower())] > 1:
                 issues[node["id"]].append("Duplicate name within the same parent.")
     subnets = [n for n in nodes if n["kind"] == "subnet" and n["id"] in networks]
@@ -212,6 +264,10 @@ def build(diagram: dict, mode: str) -> dict:
             nsg = configs[cfg["nsg"]]
             if vnet.get("location") and nsg.get("location") and vnet["location"] != nsg["location"]:
                 issues[ident].append("Subnet VNet and NSG must use the same region.")
+        if kind == "app-service":
+            plan = configs.get(cfg.get("plan"), {})
+            if cfg.get("location") and plan.get("location") and cfg["location"] != plan["location"]:
+                issues[ident].append("Web App and App Service plan must use the same region.")
 
     links = [n for n in nodes if n["kind"] == "private-dns-link" and n["id"] in configs]
     link_pairs = Counter((configs[n["id"]].get("zone"), configs[n["id"]].get("vnet")) for n in links)
@@ -235,6 +291,11 @@ def build(diagram: dict, mode: str) -> dict:
             kind = by_id[ident]["kind"]
             fields = {"network": ["resource_group"], "nsg": ["resource_group"],
                       "storage": ["resource_group"], "subnet": ["vnet"],
+                      "app-service-plan": ["resource_group"],
+                      "app-service": ["resource_group", "plan"],
+                      "api-management": ["resource_group"],
+                      "log-analytics": ["resource_group"],
+                      "application-insights": ["resource_group", "workspace"],
                       "peering": ["source", "target"], "nsg-rule": ["nsg"],
                       "private-dns-zone": ["resource_group"],
                       "private-dns-link": ["zone", "vnet"],
@@ -316,6 +377,37 @@ def build(diagram: dict, mode: str) -> dict:
                     "subresource_names": [c["subresource"]]}],
                 "private_dns_zone_group": [{"name": "default",
                     "private_dns_zone_ids": ["${azurerm_private_dns_zone." + tfname(c["zone"]) + ".id}"]}]})
+        elif kind == "app-service-plan":
+            add("azurerm_service_plan", ident, {
+                "name": c["name"], "location": c["location"],
+                "resource_group_name": rg_expr(c["resource_group"]),
+                "os_type": "Linux", "sku_name": c["sku"]})
+        elif kind == "app-service":
+            runtime_key, runtime_value = APP_SERVICE_RUNTIMES[c["runtime"]]
+            add("azurerm_linux_web_app", ident, {
+                "name": c["name"], "location": c["location"],
+                "resource_group_name": rg_expr(c["resource_group"]),
+                "service_plan_id": "${azurerm_service_plan." + tfname(c["plan"]) + ".id}",
+                "https_only": True, "identity": [{"type": "SystemAssigned"}],
+                "site_config": [{"minimum_tls_version": "1.2", "ftps_state": "Disabled",
+                                 "application_stack": [{runtime_key: runtime_value}]}]})
+        elif kind == "api-management":
+            add("azurerm_api_management", ident, {
+                "name": c["name"], "location": c["location"],
+                "resource_group_name": rg_expr(c["resource_group"]),
+                "publisher_name": c["publisher_name"], "publisher_email": c["publisher_email"],
+                "sku_name": c["sku"]})
+        elif kind == "log-analytics":
+            add("azurerm_log_analytics_workspace", ident, {
+                "name": c["name"], "location": c["location"],
+                "resource_group_name": rg_expr(c["resource_group"]),
+                "sku": "PerGB2018", "retention_in_days": int(c["retention_days"])})
+        elif kind == "application-insights":
+            add("azurerm_application_insights", ident, {
+                "name": c["name"], "location": c["location"],
+                "resource_group_name": rg_expr(c["resource_group"]),
+                "application_type": "web",
+                "workspace_id": "${azurerm_log_analytics_workspace." + tfname(c["workspace"]) + ".id}"})
         summaries.append({"id": ident, "label": str(node.get("label", ""))[:160], "type": kind, "configuration": c})
     errors = [{"id": ident, "label": str(by_id[ident].get("label", ""))[:160], "messages": messages}
               for ident, messages in issues.items() if messages]
@@ -326,6 +418,8 @@ def build(diagram: dict, mode: str) -> dict:
         "Peering is directional. Add and configure a second peering shape for the reverse direction.",
         "NSGs retain Azure default rules; custom rules and subnet associations are generated only when explicitly configured.",
         "Storage public network access is disabled. Configure private endpoints, matching DNS zones, and links explicitly for every client VNet.",
+        "Linux Web Apps use HTTPS-only settings and a system-assigned identity; application code, authentication, and authorization are not deployed.",
+        "API Management SKU cost and regional availability vary; verify them before deployment.",
         "Review provider settings, identity, security, cost, connectivity and naming; validation is not a production-readiness guarantee.",
     ]
     for node in nodes:
@@ -348,5 +442,277 @@ def build(diagram: dict, mode: str) -> dict:
     }
 
 
+def arm_template(diagram: dict, report: dict) -> dict:
+    resources = report["resources"]
+    groups = [item for item in resources if item["type"] == "resource-group"]
+    deployable = [item for item in resources if item["type"] != "resource-group"]
+    issues = list(report["issues"])
+    arm_issues = []
+    warnings = [
+        "ARM output is a resource-group-scope template. The target resource group must already exist.",
+        "The resource-group stencil is a deployment-scope marker and is not created by this template.",
+        "Generated templates are review artifacts, not Marketplace packages or deployment approval.",
+    ]
+    if len(groups) != 1:
+        arm_issues.append({
+            "id": "", "label": "ARM deployment scope",
+            "messages": ["ARM export requires exactly one fully configured resource-group stencil."],
+        })
+    if not deployable:
+        arm_issues.append({
+            "id": "", "label": "ARM resources",
+            "messages": ["Add at least one configured deployable Azure resource."],
+        })
+
+    nodes = {node["id"]: node for node in diagram["nodes"]}
+
+    def resource_group_for(ident, visited=None):
+        visited = visited or set()
+        if ident in visited or ident not in nodes:
+            return None
+        visited.add(ident)
+        node = nodes[ident]
+        kind = node["kind"]
+        cfg = node.get("iac", {})
+        if kind == "resource-group":
+            return ident
+        if kind in {"subnet"}:
+            return resource_group_for(cfg.get("vnet"), visited)
+        if kind == "peering":
+            source_group = resource_group_for(cfg.get("source"), visited.copy())
+            target_group = resource_group_for(cfg.get("target"), visited.copy())
+            if source_group != target_group:
+                arm_issues.append({
+                    "id": ident, "label": node.get("label", ""),
+                    "messages": ["A single resource-group ARM template cannot export cross-resource-group VNet peering."],
+                })
+            return source_group
+        if kind == "nsg-rule":
+            return resource_group_for(cfg.get("nsg"), visited)
+        if kind == "private-dns-link":
+            return resource_group_for(cfg.get("zone"), visited)
+        return cfg.get("resource_group")
+
+    expected_group = groups[0]["id"] if len(groups) == 1 else None
+    for item in deployable:
+        actual_group = resource_group_for(item["id"])
+        if expected_group and actual_group != expected_group:
+            arm_issues.append({
+                "id": item["id"], "label": item["label"],
+                "messages": ["All resources in an ARM export must use the single configured resource group."],
+            })
+
+    template = None
+    if expected_group and not arm_issues:
+        group_name = groups[0]["configuration"]["name"]
+        arm_resources = []
+
+        def rid(resource_type, *names):
+            arguments = ", ".join(f"'{name}'" for name in names)
+            return f"[resourceId('{resource_type}', {arguments})]"
+
+        for item in deployable:
+            ident, kind, cfg = item["id"], item["type"], item["configuration"]
+            if kind == "network":
+                arm_resources.append({
+                    "type": "Microsoft.Network/virtualNetworks", "apiVersion": "2023-09-01",
+                    "name": cfg["name"], "location": cfg["location"],
+                    "properties": {"addressSpace": {"addressPrefixes": [cfg["address"]]}},
+                })
+            elif kind == "nsg":
+                arm_resources.append({
+                    "type": "Microsoft.Network/networkSecurityGroups", "apiVersion": "2023-09-01",
+                    "name": cfg["name"], "location": cfg["location"], "properties": {},
+                })
+            elif kind == "storage":
+                arm_resources.append({
+                    "type": "Microsoft.Storage/storageAccounts", "apiVersion": "2023-05-01",
+                    "name": cfg["name"], "location": cfg["location"],
+                    "sku": {"name": cfg["sku"]}, "kind": "StorageV2",
+                    "properties": {
+                        "accessTier": "Hot", "allowBlobPublicAccess": False,
+                        "minimumTlsVersion": "TLS1_2", "publicNetworkAccess": "Disabled",
+                        "supportsHttpsTrafficOnly": True,
+                    },
+                })
+            elif kind == "subnet":
+                vnet = nodes[cfg["vnet"]]["iac"]
+                properties = {"addressPrefix": cfg["address"]}
+                dependencies = [rid("Microsoft.Network/virtualNetworks", vnet["name"])]
+                if cfg.get("nsg"):
+                    nsg = nodes[cfg["nsg"]]["iac"]
+                    properties["networkSecurityGroup"] = {
+                        "id": rid("Microsoft.Network/networkSecurityGroups", nsg["name"])
+                    }
+                    dependencies.append(rid("Microsoft.Network/networkSecurityGroups", nsg["name"]))
+                arm_resources.append({
+                    "type": "Microsoft.Network/virtualNetworks/subnets", "apiVersion": "2023-09-01",
+                    "name": f"{vnet['name']}/{cfg['name']}", "dependsOn": dependencies,
+                    "properties": properties,
+                })
+            elif kind == "peering":
+                source = nodes[cfg["source"]]["iac"]["name"]
+                target = nodes[cfg["target"]]["iac"]["name"]
+                arm_resources.append({
+                    "type": "Microsoft.Network/virtualNetworks/virtualNetworkPeerings",
+                    "apiVersion": "2023-09-01", "name": f"{source}/{cfg['name']}",
+                    "dependsOn": [rid("Microsoft.Network/virtualNetworks", source),
+                                  rid("Microsoft.Network/virtualNetworks", target)],
+                    "properties": {
+                        "remoteVirtualNetwork": {"id": rid("Microsoft.Network/virtualNetworks", target)},
+                        "allowVirtualNetworkAccess": True, "allowForwardedTraffic": False,
+                        "allowGatewayTransit": False, "useRemoteGateways": False,
+                    },
+                })
+            elif kind == "nsg-rule":
+                nsg = nodes[cfg["nsg"]]["iac"]["name"]
+                arm_resources.append({
+                    "type": "Microsoft.Network/networkSecurityGroups/securityRules",
+                    "apiVersion": "2023-09-01", "name": f"{nsg}/{cfg['name']}",
+                    "dependsOn": [rid("Microsoft.Network/networkSecurityGroups", nsg)],
+                    "properties": {
+                        "priority": int(cfg["priority"]), "direction": cfg["direction"],
+                        "access": cfg["access"], "protocol": cfg["protocol"],
+                        "sourcePortRange": cfg["source_port"],
+                        "destinationPortRange": cfg["destination_port"],
+                        "sourceAddressPrefix": cfg["source_address"],
+                        "destinationAddressPrefix": cfg["destination_address"],
+                    },
+                })
+            elif kind == "private-dns-zone":
+                arm_resources.append({
+                    "type": "Microsoft.Network/privateDnsZones", "apiVersion": "2020-06-01",
+                    "name": cfg["name"], "location": "global", "properties": {},
+                })
+            elif kind == "private-dns-link":
+                zone = nodes[cfg["zone"]]["iac"]["name"]
+                vnet = nodes[cfg["vnet"]]["iac"]["name"]
+                arm_resources.append({
+                    "type": "Microsoft.Network/privateDnsZones/virtualNetworkLinks",
+                    "apiVersion": "2020-06-01", "name": f"{zone}/{cfg['name']}",
+                    "dependsOn": [rid("Microsoft.Network/privateDnsZones", zone),
+                                  rid("Microsoft.Network/virtualNetworks", vnet)],
+                    "properties": {
+                        "registrationEnabled": False,
+                        "virtualNetwork": {"id": rid("Microsoft.Network/virtualNetworks", vnet)},
+                    },
+                })
+            elif kind == "private-endpoint":
+                subnet = nodes[cfg["subnet"]]
+                storage = nodes[cfg["storage"]]["iac"]["name"]
+                zone = nodes[cfg["zone"]]["iac"]["name"]
+                subnet_vnet = nodes[subnet["iac"]["vnet"]]["iac"]["name"]
+                arm_resources.append({
+                    "type": "Microsoft.Network/privateEndpoints", "apiVersion": "2023-09-01",
+                    "name": cfg["name"], "location": cfg["location"],
+                    "dependsOn": [rid("Microsoft.Network/virtualNetworks/subnets",
+                                      subnet_vnet, subnet["iac"]["name"]),
+                                  rid("Microsoft.Storage/storageAccounts", storage)],
+                    "properties": {
+                        "subnet": {"id": rid("Microsoft.Network/virtualNetworks/subnets",
+                                             subnet_vnet, subnet["iac"]["name"])},
+                        "privateLinkServiceConnections": [{
+                            "name": "storage-connection",
+                            "properties": {
+                                "privateLinkServiceId": rid("Microsoft.Storage/storageAccounts", storage),
+                                "groupIds": [cfg["subresource"]],
+                            },
+                        }],
+                    },
+                })
+                arm_resources.append({
+                    "type": "Microsoft.Network/privateEndpoints/privateDnsZoneGroups",
+                    "apiVersion": "2023-09-01", "name": f"{cfg['name']}/default",
+                    "dependsOn": [rid("Microsoft.Network/privateEndpoints", cfg["name"]),
+                                  rid("Microsoft.Network/privateDnsZones", zone)],
+                    "properties": {
+                        "privateDnsZoneConfigs": [{
+                            "name": "default",
+                            "properties": {"privateDnsZoneId": rid("Microsoft.Network/privateDnsZones", zone)},
+                        }],
+                    },
+                })
+            elif kind == "app-service-plan":
+                arm_resources.append({
+                    "type": "Microsoft.Web/serverfarms", "apiVersion": "2023-12-01",
+                    "name": cfg["name"], "location": cfg["location"], "kind": "linux",
+                    "sku": {"name": cfg["sku"]}, "properties": {"reserved": True},
+                })
+            elif kind == "app-service":
+                plan = nodes[cfg["plan"]]["iac"]["name"]
+                arm_resources.append({
+                    "type": "Microsoft.Web/sites", "apiVersion": "2023-12-01",
+                    "name": cfg["name"], "location": cfg["location"], "kind": "app,linux",
+                    "identity": {"type": "SystemAssigned"},
+                    "dependsOn": [rid("Microsoft.Web/serverfarms", plan)],
+                    "properties": {
+                        "serverFarmId": rid("Microsoft.Web/serverfarms", plan),
+                        "httpsOnly": True,
+                        "siteConfig": {
+                            "linuxFxVersion": cfg["runtime"], "minTlsVersion": "1.2",
+                            "ftpsState": "Disabled", "http20Enabled": True,
+                        },
+                    },
+                })
+            elif kind == "api-management":
+                sku_name, capacity = cfg["sku"].rsplit("_", 1)
+                arm_resources.append({
+                    "type": "Microsoft.ApiManagement/service", "apiVersion": "2022-08-01",
+                    "name": cfg["name"], "location": cfg["location"],
+                    "sku": {"name": sku_name, "capacity": int(capacity)},
+                    "properties": {
+                        "publisherName": cfg["publisher_name"],
+                        "publisherEmail": cfg["publisher_email"],
+                        "virtualNetworkType": "None", "publicNetworkAccess": "Enabled",
+                    },
+                })
+            elif kind == "log-analytics":
+                arm_resources.append({
+                    "type": "Microsoft.OperationalInsights/workspaces", "apiVersion": "2022-10-01",
+                    "name": cfg["name"], "location": cfg["location"],
+                    "sku": {"name": "PerGB2018"},
+                    "properties": {"retentionInDays": int(cfg["retention_days"])},
+                })
+            elif kind == "application-insights":
+                workspace = nodes[cfg["workspace"]]["iac"]["name"]
+                arm_resources.append({
+                    "type": "Microsoft.Insights/components", "apiVersion": "2020-02-02",
+                    "name": cfg["name"], "location": cfg["location"], "kind": "web",
+                    "dependsOn": [rid("Microsoft.OperationalInsights/workspaces", workspace)],
+                    "properties": {
+                        "Application_Type": "web",
+                        "WorkspaceResourceId": rid("Microsoft.OperationalInsights/workspaces", workspace),
+                    },
+                })
+
+        template = {
+            "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+            "contentVersion": "1.0.0.0",
+            "parameters": {},
+            "resources": arm_resources,
+            "outputs": {
+                "plannedResourceGroupName": {"type": "string", "value": group_name},
+                "deploymentTargetResourceGroupName": {
+                    "type": "string", "value": "[resourceGroup().name]"
+                },
+            },
+        }
+
+    issues.extend(arm_issues)
+    can_export = bool(deployable) and (
+        report["mode"] == "draft" or not report["issues"]
+    ) and not arm_issues
+    return {
+        "can_export": can_export,
+        "issues": issues,
+        "warnings": [*report["warnings"], *warnings],
+        "template": template,
+    }
+
+
 def terraform_json(report: dict) -> str:
     return json.dumps(report["terraform"], indent=2, ensure_ascii=False) + "\n"
+
+
+def arm_json(template: dict) -> str:
+    return json.dumps(template, indent=2, ensure_ascii=False) + "\n"

@@ -92,7 +92,19 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg0);color:var
 
 /* ── Graph pane ──────────────────────────────────────────── */
 #graph-toolbar{background:var(--bg2);border-bottom:1px solid var(--border);
-  padding:6px 12px;display:flex;align-items:center;gap:8px;flex-shrink:0}
+  padding:6px 12px;display:flex;align-items:center;gap:8px;flex-shrink:0;flex-wrap:wrap}
+.graph-mode-control{display:flex;align-items:center;gap:6px}
+.graph-mode-label{font-size:11px;color:var(--muted);font-weight:600}
+.graph-mode-buttons{display:flex;gap:3px}
+.graph-mode-button{background:var(--bg3);border:1px solid var(--border);color:var(--muted);
+  padding:3px 9px;border-radius:4px;cursor:pointer;font-size:11px;transition:all .15s}
+.graph-mode-button:hover,.graph-mode-button.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.graph-mode-context{font-size:10px;color:var(--muted);white-space:nowrap;overflow:hidden;
+  text-overflow:ellipsis;max-width:230px}
+.graph-depth-control{display:flex;align-items:center;gap:5px;color:var(--muted);font-size:10px}
+.graph-depth-control select{background:var(--bg3);border:1px solid var(--border);
+  border-radius:4px;color:var(--text);padding:3px 5px;font-size:11px}
+.graph-depth-control[hidden],#graph-focus-root[hidden]{display:none}
 .zoom-btns{display:flex;gap:3px}
 .zb{background:var(--bg3);border:1px solid var(--border);color:var(--muted);
   padding:3px 10px;border-radius:4px;cursor:pointer;font-size:11px;transition:all .15s}
@@ -106,7 +118,29 @@ body{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg0);color:var
 .fb.inactive{opacity:.4}
 #graph-container{flex:1;overflow:hidden;position:relative;cursor:grab}
 #graph-container:active{cursor:grabbing}
-#graph-svg{width:100%;height:100%}
+#graph-svg,#graph-3d-canvas{width:100%;height:100%}
+#graph-3d-canvas{display:none;cursor:grab;touch-action:none}
+#graph-3d-canvas:active{cursor:grabbing}
+#graph-container.rotate-3d #graph-svg{display:none}
+#graph-container.rotate-3d #graph-3d-canvas{display:block}
+#graph-container.rotate-3d .legend{display:none}
+.graph-3d-legend{display:none;position:absolute;bottom:12px;left:12px;gap:12px;
+  background:var(--bg2)ee;border:1px solid var(--border);border-radius:8px;
+  padding:9px 12px;color:var(--muted);font-size:10px;flex-wrap:wrap;max-width:70%}
+#graph-container.rotate-3d .graph-3d-legend{display:flex}
+.graph-3d-legend span{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.graph-3d-legend i{width:8px;height:8px;border-radius:50%}
+.graph-3d-help{display:none;position:absolute;top:10px;right:12px;padding:7px 10px;
+  background:var(--bg2)dd;border:1px solid var(--border);border-radius:6px;
+  color:var(--muted);font-size:10px;pointer-events:none}
+#graph-container.rotate-3d .graph-3d-help{display:block}
+.graph-3d-controls{display:none;position:absolute;top:44px;right:12px;align-items:center;
+  gap:5px;padding:5px;background:var(--bg2)ee;border:1px solid var(--border);border-radius:7px}
+#graph-container.rotate-3d .graph-3d-controls{display:flex}
+.graph-3d-controls button{width:28px;height:26px;border:1px solid var(--border);border-radius:4px;
+  background:var(--bg3);color:var(--text);font-size:17px;line-height:1;cursor:pointer}
+.graph-3d-controls button:hover{background:var(--accent);border-color:var(--accent)}
+.graph-3d-zoom-level{min-width:52px;text-align:center;color:var(--muted);font-size:10px}
 .legend{position:absolute;bottom:12px;left:12px;background:var(--bg2)ee;
   border:1px solid var(--border);border-radius:8px;padding:10px 14px;
   display:grid;grid-template-columns:1fr 1fr;gap:4px 20px;min-width:280px}
@@ -307,6 +341,8 @@ td.link:hover{text-decoration:underline}
   <button class="header-btn primary" onclick="startScan()">⟳ Scan Workspace</button>
 </div>
 
+<div id="project-workspace-context" hidden></div>
+
 <!-- Body -->
 <div id="body">
 
@@ -336,6 +372,37 @@ td.link:hover{text-decoration:underline}
       <!-- GRAPH TAB -->
       <div class="tab-pane active" id="pane-graph">
         <div id="graph-toolbar">
+          <div class="graph-mode-control">
+            <span class="graph-mode-label">MODE</span>
+            <div class="graph-mode-buttons" role="group" aria-label="Graph exploration mode">
+              <button type="button" class="graph-mode-button active" id="gm-overview"
+                aria-pressed="true" title="Show the full application relationship graph"
+                onclick="setGraphMode('overview')">Overview</button>
+              <button type="button" class="graph-mode-button" id="gm-focus"
+                aria-pressed="false" title="Focus on a selected node and its direct relationships"
+                onclick="setGraphMode('focus')">Focus</button>
+              <button type="button" class="graph-mode-button" id="gm-deep-dive"
+                aria-pressed="false" title="Explore multiple relationship layers around a selected node"
+                onclick="setGraphMode('deep-dive')">Deep Dive</button>
+            </div>
+          </div>
+          <span id="graph-mode-context" class="graph-mode-context" aria-live="polite">
+            Full application map
+          </span>
+          <label id="graph-depth-control" class="graph-depth-control" hidden>
+            <span>HOPS</span>
+            <select id="graph-depth-select" aria-label="Relationship depth"
+              onchange="setGraphDepth(this.value)">
+              <option value="1">1</option>
+              <option value="2">2</option>
+              <option value="3" selected>3</option>
+              <option value="4">4</option>
+              <option value="5">5</option>
+            </select>
+          </label>
+          <button type="button" class="header-btn" id="graph-focus-root" hidden
+            title="Center the exploration on main.py" onclick="focusGraphRoot()"
+            style="padding:3px 8px;font-size:10px">main.py</button>
           <span style="font-size:11px;color:var(--muted);font-weight:600">ZOOM LEVEL</span>
           <div class="zoom-btns">
             <div class="zb active" id="zb-overview" onclick="setZoom('overview')">Overview</div>
@@ -362,10 +429,28 @@ td.link:hover{text-decoration:underline}
             </div>
           </div>
           <div class="spacer"></div>
+          <button class="header-btn" id="graph-3d-toggle" aria-pressed="false"
+            title="Show the Diagnostics relationship graph as a rotating 3D sphere"
+            onclick="toggleGraph3D()" style="padding:3px 10px;font-size:11px">3D Sphere</button>
           <button class="header-btn" onclick="resetGraphView()" style="padding:3px 10px;font-size:11px">⊙ Reset View</button>
         </div>
         <div id="graph-container">
           <svg id="graph-svg"></svg>
+          <canvas id="graph-3d-canvas" aria-label="Rotatable spherical 3D Diagnostics relationship graph centered on main.py"></canvas>
+          <div class="graph-3d-help">Drag: rotate · Shift/right-drag: pan · Wheel: zoom</div>
+          <div class="graph-3d-controls" aria-label="3D zoom controls">
+            <button type="button" aria-label="Zoom out" title="Zoom out" onclick="adjustGraph3DZoom(0.75)">−</button>
+            <span class="graph-3d-zoom-level" id="graph-3d-zoom-level">100%</span>
+            <button type="button" aria-label="Zoom in" title="Zoom in" onclick="adjustGraph3DZoom(1.5)">+</button>
+          </div>
+          <div class="graph-3d-legend" aria-label="Graph relationships">
+            <span><i style="background:#f0c674"></i>main.py</span>
+            <span><i style="background:#0891b2"></i>Files</span>
+            <span><i style="background:#7c3aed"></i>Routes</span>
+            <span><i style="background:#2563eb"></i>Functions</span>
+            <span><i style="background:#dc2626"></i>External</span>
+            <span><i style="background:#8b949e"></i>Orphans</span>
+          </div>
           <div class="graph-tooltip" id="graph-tooltip">
             <div class="tt-type" id="tt-type"></div>
             <div class="tt-name" id="tt-name"></div>
@@ -544,11 +629,30 @@ td.link:hover{text-decoration:underline}
 // ════════════════════════════════════════════════════════════
 let _data = null;
 let _graphData = null;
+let _graphFileTree = null;
 let _simulation = null;
 let _zoomLevel = 'overview';
 let _activeFilters = new Set(['route','function','file','external','orphan']);
+let _graphMode = 'overview';
+let _graphFocusNodeId = 'file:main.py';
+let _graphModeDepths = {focus:1, 'deep-dive':3};
+let _overviewZoomLevel = 'overview';
 let _sortStates = {};
 let _inspItem = null;
+let _inspectRequestId = 0;
+let _graph3dEnabled = false;
+let _graph3dNodes = [];
+let _graph3dEdges = [];
+let _graph3dProjected = [];
+let _graph3dRootNodeId = 'file:main.py';
+let _graph3dRotationX = 0.3;
+let _graph3dRotationY = 0.5;
+let _graph3dZoom = 3;
+let _graph3dPanX = 0;
+let _graph3dPanY = 0;
+let _graph3dDrag = null;
+let _graph3dSelectedNode = '';
+let _graph3dHoveredNode = '';
 
 // ════════════════════════════════════════════════════════════
 //  Bootstrap
@@ -556,8 +660,371 @@ let _inspItem = null;
 document.addEventListener('DOMContentLoaded', () => {
   setupTabs();
   setupResizeHandle();
+  setupGraphRotation();
   startScan();
 });
+
+function setupGraphRotation() {
+  const canvas = document.getElementById('graph-3d-canvas');
+  canvas.addEventListener('pointerdown', event => {
+    if (!_graph3dEnabled) return;
+    const pan = event.button === 1 || event.button === 2 || event.shiftKey;
+    if (!pan && event.button !== 0) return;
+    _graph3dDrag = {
+      pointerId: event.pointerId,
+      x: event.clientX,
+      y: event.clientY,
+      moved: false,
+      pan,
+    };
+    canvas.setPointerCapture(event.pointerId);
+    event.preventDefault();
+  });
+  canvas.addEventListener('pointermove', event => {
+    if (!_graph3dEnabled) return;
+    if (_graph3dDrag && event.pointerId === _graph3dDrag.pointerId) {
+      const dx = event.clientX - _graph3dDrag.x;
+      const dy = event.clientY - _graph3dDrag.y;
+      if (Math.abs(dx) + Math.abs(dy) > 2) _graph3dDrag.moved = true;
+      if (_graph3dDrag.pan) {
+        _graph3dPanX += dx;
+        _graph3dPanY += dy;
+      } else {
+        _graph3dRotationY += dx * 0.008;
+        _graph3dRotationX = Math.max(-1.4, Math.min(1.4, _graph3dRotationX + dy * 0.008));
+      }
+      _graph3dDrag.x = event.clientX;
+      _graph3dDrag.y = event.clientY;
+    } else {
+      const hovered = _nearestGraph3dNode(event);
+      _graph3dHoveredNode = hovered ? hovered.id : '';
+      if (hovered) showTooltip(event, hovered);
+      else hideTooltip();
+    }
+    _drawGraphSphere();
+  });
+  canvas.addEventListener('pointerup', event => {
+    if (!_graph3dDrag || event.pointerId !== _graph3dDrag.pointerId) return;
+    if (!_graph3dDrag.pan && !_graph3dDrag.moved) {
+      const selected = _nearestGraph3dNode(event);
+      _graph3dSelectedNode = selected ? selected.id : '';
+      if (selected) nodeClick(selected);
+    }
+    _graph3dDrag = null;
+    _drawGraphSphere();
+  });
+  canvas.addEventListener('pointercancel', () => {
+    _graph3dDrag = null;
+  });
+  canvas.addEventListener('contextmenu', event => event.preventDefault());
+  canvas.addEventListener('wheel', event => {
+    if (!_graph3dEnabled) return;
+    event.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const anchorX = event.clientX - rect.left - canvas.clientWidth / 2 - _graph3dPanX;
+    const anchorY = event.clientY - rect.top - canvas.clientHeight / 2 - _graph3dPanY;
+    const previousZoom = _graph3dZoom;
+    _graph3dZoom = Math.max(0.15, Math.min(80, _graph3dZoom * (event.deltaY < 0 ? 1.18 : 0.85)));
+    const zoomRatio = _graph3dZoom / previousZoom;
+    _graph3dPanX -= anchorX * (zoomRatio - 1);
+    _graph3dPanY -= anchorY * (zoomRatio - 1);
+    _updateGraph3DZoomLabel();
+    _drawGraphSphere();
+  }, {passive: false});
+  if (window.ResizeObserver) {
+    new ResizeObserver(() => {
+      if (_graph3dEnabled) _drawGraphSphere();
+    }).observe(canvas);
+  }
+  window.addEventListener('resize', () => {
+    if (_graph3dEnabled) _drawGraphSphere();
+  });
+}
+
+function _collectGraphFiles(tree, files = []) {
+  if (!tree) return files;
+  files.push(...(tree.files || []));
+  for (const child of tree.children || []) _collectGraphFiles(child, files);
+  return files;
+}
+
+function _graph3dNodeColor(node) {
+  if (node.id === _graph3dRootNodeId) return '#f0c674';
+  return _nodeColor(node);
+}
+
+function _graph3dNodeRadius(node) {
+  if (node.id === _graph3dRootNodeId) return 9;
+  if (node.type === 'route') return 7;
+  if (node.type === 'file') return 5.5;
+  return 4;
+}
+
+function _graph3dDepths(nodes, edges, rootId) {
+  const adjacency = new Map(nodes.map(node => [node.id, []]));
+  edges.forEach(edge => {
+    if (adjacency.has(edge.source) && adjacency.has(edge.target)) {
+      adjacency.get(edge.source).push(edge.target);
+      adjacency.get(edge.target).push(edge.source);
+    }
+  });
+  const depths = new Map([[rootId, 0]]);
+  const queue = [rootId];
+  let head = 0;
+  while (head < queue.length) {
+    const current = queue[head++];
+    for (const neighbor of adjacency.get(current) || []) {
+      if (depths.has(neighbor)) continue;
+      depths.set(neighbor, depths.get(current) + 1);
+      queue.push(neighbor);
+    }
+  }
+  return depths;
+}
+
+function _updateGraph3DZoomLabel() {
+  const label = document.getElementById('graph-3d-zoom-level');
+  if (label) label.textContent = `${Math.round(_graph3dZoom * 100)}%`;
+}
+
+function adjustGraph3DZoom(factor) {
+  _graph3dZoom = Math.max(0.15, Math.min(80, _graph3dZoom * factor));
+  _updateGraph3DZoomLabel();
+  _drawGraphSphere();
+}
+
+function _setGraphSphereData(graphData, fileTree) {
+  if (!graphData) graphData = {nodes: [], edges: []};
+  const fileByPath = new Map(_collectGraphFiles(fileTree).map(file => [file.rel_path, file]));
+  const nodesById = new Map();
+  const includeFiles = _activeFilters.has('file');
+  const requestedRootId = _graphCenterNodeId();
+  const rootId = graphData.nodes.some(node => node.id === requestedRootId)
+    ? requestedRootId : 'file:main.py';
+  _graph3dRootNodeId = rootId;
+
+  const visible = _visibleNodes(_zoomLevel);
+  visible.nodes.forEach(node => {
+    if (node.type === 'file') {
+      if (includeFiles || node.id === rootId || node.id === 'file:main.py') {
+        nodesById.set(node.id, {
+          ...node,
+          ext: (fileByPath.get(node.file) || {}).ext || '.py',
+        });
+      }
+    } else {
+      nodesById.set(node.id, {...node});
+    }
+  });
+
+  const rootNode = graphData.nodes.find(node => node.id === rootId);
+  if (rootNode && !nodesById.has(rootId)) {
+    nodesById.set(rootId, {...rootNode});
+  } else if (rootId === 'file:main.py' && !nodesById.has(rootId)) {
+    const mainFile = fileByPath.get('main.py');
+    nodesById.set('file:main.py', {
+      id: 'file:main.py',
+      label: 'main.py',
+      type: 'file',
+      file: 'main.py',
+      status: (mainFile || {}).status || 'active',
+      ext: '.py',
+      group: 'files',
+    });
+  }
+
+  const edgesByKey = new Map();
+  visible.edges.forEach(edge => {
+    if (!nodesById.has(edge.source) || !nodesById.has(edge.target)) return;
+    edgesByKey.set(`${edge.type}:${edge.source}:${edge.target}`, {...edge});
+  });
+  nodesById.forEach(node => {
+    if (node.type === 'file' || !node.file) return;
+    const fileId = `file:${node.file}`;
+    if (nodesById.has(fileId)) {
+      edgesByKey.set(`belongs:${fileId}:${node.id}`, {
+        source: fileId, target: node.id, type: 'belongs', status: 'active',
+      });
+    }
+  });
+
+  const nodes = [...nodesById.values()];
+  const edges = [...edgesByKey.values()];
+  const depths = _graph3dDepths(nodes, edges, rootId);
+  const maxDepth = nodes.reduce((max, node) =>
+    Math.max(max, depths.has(node.id) ? depths.get(node.id) : 0), 0);
+  const layers = new Map();
+  nodes.forEach(node => {
+    const depth = node.id === rootId ? 0 :
+      depths.has(node.id) ? depths.get(node.id) : maxDepth + 1;
+    node.depth = depth;
+    node.connected = depths.has(node.id);
+    if (!layers.has(depth)) layers.set(depth, []);
+    layers.get(depth).push(node);
+  });
+
+  const spacing = 260;
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  let previousRadius = 0;
+  const layoutNodes = [];
+  [...layers.keys()].sort((a, b) => a - b).forEach(depth => {
+    const layer = layers.get(depth).sort((a, b) => a.id.localeCompare(b.id));
+    if (depth === 0) {
+      layoutNodes.push({...layer[0], x: 0, y: 0, z: 0});
+      return;
+    }
+    const densityRadius = spacing * Math.sqrt(layer.length / (4 * Math.PI));
+    const shellRadius = Math.max(previousRadius + spacing * 1.4, depth * spacing, densityRadius);
+    previousRadius = shellRadius;
+    layer.forEach((node, index) => {
+      const vertical = 1 - 2 * (index + 0.5) / layer.length;
+      const ringRadius = Math.sqrt(1 - vertical * vertical);
+      const angle = index * goldenAngle + depth * 0.73;
+      layoutNodes.push({
+        ...node,
+        x: Math.cos(angle) * ringRadius * shellRadius,
+        y: vertical * shellRadius,
+        z: Math.sin(angle) * ringRadius * shellRadius,
+      });
+    });
+  });
+
+  _graph3dNodes = layoutNodes;
+  _graph3dEdges = edges;
+  _graph3dProjected = [];
+  _graph3dSelectedNode = '';
+  _graph3dHoveredNode = '';
+}
+
+function _drawGraphSphere() {
+  const canvas = document.getElementById('graph-3d-canvas');
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const width = canvas.clientWidth;
+  const height = canvas.clientHeight;
+  if (!width || !height) return;
+  const ratio = window.devicePixelRatio || 1;
+  canvas.width = Math.round(width * ratio);
+  canvas.height = Math.round(height * ratio);
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.clearRect(0, 0, width, height);
+
+  if (!_graph3dNodes.length) return;
+  const cy = Math.cos(_graph3dRotationY), sy = Math.sin(_graph3dRotationY);
+  const cx = Math.cos(_graph3dRotationX), sx = Math.sin(_graph3dRotationX);
+  const maxRadius = _graph3dNodes.reduce((max, node) => Math.max(max,
+    Math.sqrt(node.x * node.x + node.y * node.y + node.z * node.z)), 1);
+  const scale = Math.min(width, height) * 0.44 / maxRadius * _graph3dZoom;
+  const positions = new Map();
+  _graph3dProjected = _graph3dNodes.map(node => {
+    const x = node.x * cy + node.z * sy;
+    const z0 = -node.x * sy + node.z * cy;
+    const y = node.y * cx - z0 * sx;
+    const z = node.y * sx + z0 * cx;
+    const perspective = 1.25 / (1.25 + z * scale / Math.min(width, height));
+    const point = {
+      node,
+      x: width / 2 + _graph3dPanX + x * scale * perspective,
+      y: height / 2 + _graph3dPanY + y * scale * perspective,
+      z,
+      perspective,
+    };
+    point.radius = _graph3dNodeRadius(node) * Math.max(0.7, Math.min(1.8, perspective));
+    positions.set(node.id, point);
+    return point;
+  });
+
+  for (const edge of _graph3dEdges) {
+    const source = positions.get(edge.source), target = positions.get(edge.target);
+    if (!source || !target) continue;
+    const focused = _graph3dSelectedNode &&
+      (edge.source === _graph3dSelectedNode || edge.target === _graph3dSelectedNode);
+    const opacity = focused ? 0.92 : source.z > 0 && target.z > 0 ? 0.035 :
+      source.z > 0 || target.z > 0 ? 0.08 : edge.type === 'imports' ? 0.32 : 0.2;
+    ctx.strokeStyle = focused ? `rgba(125,211,252,${opacity})` :
+      `rgba(148,163,184,${opacity})`;
+    ctx.lineWidth = focused ? 1.8 : edge.type === 'imports' ? 1.1 : 0.75;
+    ctx.beginPath();
+    ctx.moveTo(source.x, source.y);
+    ctx.lineTo(target.x, target.y);
+    ctx.stroke();
+  }
+
+  const selectedNeighbors = new Set();
+  if (_graph3dSelectedNode) {
+    _graph3dEdges.forEach(edge => {
+      if (edge.source === _graph3dSelectedNode) selectedNeighbors.add(edge.target);
+      if (edge.target === _graph3dSelectedNode) selectedNeighbors.add(edge.source);
+    });
+  }
+  _graph3dProjected.slice().sort((a, b) => {
+    if (a.node.id === _graph3dRootNodeId) return 1;
+    if (b.node.id === _graph3dRootNodeId) return -1;
+    return b.z - a.z;
+  }).forEach(point => {
+    const focused = point.node.id === _graph3dSelectedNode || point.node.id === _graph3dHoveredNode;
+    const root = point.node.id === _graph3dRootNodeId;
+    const linkedToSelection = selectedNeighbors.has(point.node.id);
+    const selectionOpacity = _graph3dSelectedNode && !focused && !linkedToSelection ? 0.22 : 1;
+    const depthOpacity = point.z > 0 ? 0.12 : point.node.connected ? 1 : 0.55;
+    ctx.globalAlpha = focused || root ? 1 : selectionOpacity * depthOpacity;
+    ctx.fillStyle = _graph3dNodeColor(point.node);
+    ctx.beginPath();
+    ctx.arc(point.x, point.y, focused || root ? point.radius + 2 : point.radius, 0, Math.PI * 2);
+    ctx.fill();
+    if (root || focused) {
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = '#fff';
+      ctx.font = root ? 'bold 12px sans-serif' : '10px sans-serif';
+      ctx.fillText(point.node.label || point.node.file || point.node.id,
+        point.x + point.radius + 4, point.y - 4);
+    }
+  });
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = '#aabbd0';
+  ctx.font = '11px sans-serif';
+  const root = _graph3dNodes.find(node => node.id === _graph3dRootNodeId);
+  ctx.fillText(
+    `${_graph3dNodes.length.toLocaleString()} nodes · ${_graph3dEdges.length.toLocaleString()} links · ${root ? root.label : 'main.py'} centered`,
+    14, 20,
+  );
+}
+
+function _nearestGraph3dNode(event) {
+  const canvas = document.getElementById('graph-3d-canvas');
+  const rect = canvas.getBoundingClientRect();
+  const x = event.clientX - rect.left;
+  const y = event.clientY - rect.top;
+  let closest = null;
+  let distance = Infinity;
+  for (const point of _graph3dProjected) {
+    const candidate = (point.x - x) ** 2 + (point.y - y) ** 2;
+    if (candidate < distance && candidate < (point.radius + 7) ** 2) {
+      distance = candidate;
+      closest = point.node;
+    }
+  }
+  return closest;
+}
+
+function toggleGraph3D() {
+  _graph3dEnabled = !_graph3dEnabled;
+  document.getElementById('graph-container').classList.toggle('rotate-3d', _graph3dEnabled);
+  const button = document.getElementById('graph-3d-toggle');
+  button.setAttribute('aria-pressed', String(_graph3dEnabled));
+  button.textContent = _graph3dEnabled ? '2D View' : '3D Sphere';
+  button.title = _graph3dEnabled ? 'Return to the 2D architecture graph' :
+    'Show the Diagnostics relationship graph as a rotating 3D sphere';
+  document.getElementById('graph-tooltip').style.display = 'none';
+  _updateGraph3DZoomLabel();
+  if (_graph3dEnabled) {
+    if (_simulation) _simulation.stop();
+    _setGraphSphereData(_graphData, _data && _data.file_tree);
+    _drawGraphSphere();
+  } else {
+    _renderGraph();
+  }
+}
 
 function setupTabs() {
   document.querySelectorAll('.tab').forEach(t => {
@@ -595,7 +1062,10 @@ async function startScan() {
   showOverlay('Scanning workspace…');
   const statusEl = document.getElementById('scan-status');
   try {
-    const res = await fetch('/sys/api/scan');
+    const scanUrl = new URL('/sys/api/scan', window.location.origin);
+    const workspaceId = new URLSearchParams(window.location.search).get('workspace_id');
+    if (workspaceId) scanUrl.searchParams.set('workspace_id', workspaceId);
+    const res = await fetch(scanUrl);
     const payload = await res.json();
     if (!res.ok) throw new Error(payload.error || `HTTP ${res.status}`);
     _data = payload;
@@ -605,6 +1075,9 @@ async function startScan() {
       return;
     }
     applyData(_data);
+    if (_data.workspace_activity_error && statusEl) {
+      statusEl.textContent += ' ⚠ ' + _data.workspace_activity_error;
+    }
   } catch(e) {
     hideOverlay();
     if (statusEl) statusEl.textContent = '⚠ ' + e;
@@ -619,7 +1092,7 @@ function applyData(data) {
   try { renderFiles(data.files || []); } catch(e) { console.error('renderFiles', e); }
   try { renderIssues(data.issues || []); } catch(e) { console.error('renderIssues', e); }
   try {
-    buildGraph(data.graph || {nodes:[],edges:[]});
+    buildGraph(data.graph || {nodes:[],edges:[]}, data.file_tree);
   } catch(e) {
     console.warn('Graph render skipped (D3 unavailable?):', e);
     const gp = document.getElementById('graph-panel');
@@ -1015,14 +1488,26 @@ function _nodeColor(d) {
   return NODE_COLORS[d.type] || '#6b7280';
 }
 
-function buildGraph(graphData) {
-  if (typeof d3 === 'undefined') throw new Error('D3 not loaded');
+function buildGraph(graphData, fileTree) {
   _graphData = graphData;
+  _graphFileTree = fileTree || (_data && _data.file_tree);
+  if (!_graph3dEnabled && typeof d3 === 'undefined') throw new Error('D3 not loaded');
+  _updateGraphModeControls();
+  _refreshGraphView();
+}
+
+function _refreshGraphView() {
+  if (!_graphData) return;
+  if (_graph3dEnabled) {
+    _setGraphSphereData(_graphData, _graphFileTree);
+    _drawGraphSphere();
+    return;
+  }
   _renderGraph();
 }
 
 function _visibleNodes(level) {
-  if (!_graphData) return {nodes:[], edges:[]};
+  if (!_graphData) return {nodes:[], edges:[], depths:new Map()};
   let nodes = _graphData.nodes.filter(n => _activeFilters.has(n.type) ||
     (n.status === 'orphan' && _activeFilters.has('orphan')));
 
@@ -1036,12 +1521,53 @@ function _visibleNodes(level) {
   }
   // 'detail' = all nodes
 
+  const rootId = _graphCenterNodeId();
+  if (_graphMode !== 'overview' && !nodes.some(node => node.id === rootId)) {
+    const root = _graphData.nodes.find(node => node.id === rootId);
+    if (root) nodes.push(root);
+  }
+
   const nodeIds = new Set(nodes.map(n => n.id));
-  const edges = _graphData.edges.filter(e =>
+  let edges = _graphData.edges.filter(e =>
     nodeIds.has(e.source) && nodeIds.has(e.target) &&
     !(level === 'overview' && e.type === 'calls'));
 
-  return {nodes, edges};
+  if (_graphMode !== 'overview') {
+    return _graphNeighborhood(nodes, edges, rootId, _graphModeDepths[_graphMode]);
+  }
+  return {nodes, edges, depths:new Map()};
+}
+
+function _graphCenterNodeId() {
+  return _graphMode === 'overview' ? 'file:main.py' : _graphFocusNodeId;
+}
+
+function _graphNeighborhood(nodes, edges, rootId, maxDepth) {
+  const nodeIds = new Set(nodes.map(node => node.id));
+  if (!nodeIds.has(rootId)) return {nodes, edges, depths:new Map()};
+
+  const adjacency = new Map(nodes.map(node => [node.id, []]));
+  edges.forEach(edge => {
+    adjacency.get(edge.source).push(edge.target);
+    adjacency.get(edge.target).push(edge.source);
+  });
+  const depths = new Map([[rootId, 0]]);
+  const queue = [rootId];
+  for (let index = 0; index < queue.length; index++) {
+    const current = queue[index];
+    if (depths.get(current) >= maxDepth) continue;
+    for (const neighbor of adjacency.get(current) || []) {
+      if (depths.has(neighbor)) continue;
+      depths.set(neighbor, depths.get(current) + 1);
+      queue.push(neighbor);
+    }
+  }
+  const visibleIds = new Set(depths.keys());
+  return {
+    nodes: nodes.filter(node => visibleIds.has(node.id)),
+    edges: edges.filter(edge => visibleIds.has(edge.source) && visibleIds.has(edge.target)),
+    depths,
+  };
 }
 
 function _renderGraph() {
@@ -1049,13 +1575,15 @@ function _renderGraph() {
   const w = container.clientWidth || 800;
   const h = container.clientHeight || 600;
 
+  if (_simulation) _simulation.stop();
   d3.select('#graph-svg').selectAll('*').remove();
 
-  const {nodes, edges} = _visibleNodes(_zoomLevel);
+  const {nodes, edges, depths} = _visibleNodes(_zoomLevel);
   if (!nodes.length) return;
 
   // Clone for simulation
   const simNodes = nodes.map(n => ({...n}));
+  simNodes.forEach(node => { node.focusDepth = depths.get(node.id) || 0; });
   const nodeById  = new Map(simNodes.map(n => [n.id, n]));
   const simEdges  = edges
     .map(e => ({...e, source: nodeById.get(e.source), target: nodeById.get(e.target)}))
@@ -1154,6 +1682,8 @@ function _renderGraph() {
     .force('charge', d3.forceManyBody().strength(-200))
     .force('center', d3.forceCenter(w/2, h/2))
     .force('collide', d3.forceCollide(30))
+    .force('radial', _graphMode === 'overview' ? null :
+      d3.forceRadial(d => d.focusDepth * 145, w/2, h/2).strength(0.7))
     .on('tick', () => {
       link
         .attr('x1', d => d.source.x).attr('y1', d => d.source.y)
@@ -1174,7 +1704,65 @@ function setZoom(level) {
   ['overview','module','detail'].forEach(l => {
     document.getElementById('zb-'+l).classList.toggle('active', l === level);
   });
-  _renderGraph();
+  _refreshGraphView();
+}
+
+function _updateGraphModeControls() {
+  const modes = ['overview','focus','deep-dive'];
+  modes.forEach(mode => {
+    const button = document.getElementById(`gm-${mode}`);
+    if (!button) return;
+    const active = _graphMode === mode;
+    button.classList.toggle('active', active);
+    button.setAttribute('aria-pressed', String(active));
+  });
+  const exploring = _graphMode !== 'overview';
+  const depthControl = document.getElementById('graph-depth-control');
+  if (depthControl) depthControl.hidden = !exploring;
+  const depthSelect = document.getElementById('graph-depth-select');
+  if (depthSelect && exploring) depthSelect.value = String(_graphModeDepths[_graphMode]);
+  const rootButton = document.getElementById('graph-focus-root');
+  if (rootButton) rootButton.hidden = !exploring || _graphFocusNodeId === 'file:main.py';
+  const context = document.getElementById('graph-mode-context');
+  if (!context) return;
+  if (!exploring) {
+    context.textContent = 'Full application map';
+    return;
+  }
+  const focusedNode = _graphData && _graphData.nodes.find(node => node.id === _graphFocusNodeId);
+  const label = focusedNode ? focusedNode.label : _graphFocusNodeId.replace(/^file:/, '');
+  const depth = _graphModeDepths[_graphMode];
+  context.textContent = `${_graphMode === 'focus' ? 'Focus' : 'Deep Dive'}: ${label} · ${depth} hop${depth === 1 ? '' : 's'}`;
+}
+
+function setGraphMode(mode) {
+  if (!['overview','focus','deep-dive'].includes(mode) || mode === _graphMode) return;
+  if (_graphMode === 'overview' && mode !== 'overview') {
+    _overviewZoomLevel = _zoomLevel;
+    _zoomLevel = 'detail';
+  } else if (mode === 'overview') {
+    _zoomLevel = _overviewZoomLevel;
+  }
+  _graphMode = mode;
+  _updateGraphModeControls();
+  ['overview','module','detail'].forEach(level => {
+    document.getElementById('zb-' + level).classList.toggle('active', level === _zoomLevel);
+  });
+  _refreshGraphView();
+}
+
+function setGraphDepth(value) {
+  const depth = Number.parseInt(value, 10);
+  if (_graphMode === 'overview' || !Number.isInteger(depth) || depth < 1 || depth > 5) return;
+  _graphModeDepths[_graphMode] = depth;
+  _updateGraphModeControls();
+  _refreshGraphView();
+}
+
+function focusGraphRoot() {
+  _graphFocusNodeId = 'file:main.py';
+  _updateGraphModeControls();
+  _refreshGraphView();
 }
 
 function toggleFilter(el) {
@@ -1183,10 +1771,21 @@ function toggleFilter(el) {
   else _activeFilters.add(type);
   el.classList.toggle('active', _activeFilters.has(type));
   el.classList.toggle('inactive', !_activeFilters.has(type));
-  _renderGraph();
+  _refreshGraphView();
 }
 
 function resetGraphView() {
+  if (_graph3dEnabled) {
+    _graph3dRotationX = 0.3;
+    _graph3dRotationY = 0.5;
+    _graph3dZoom = 1;
+    _graph3dPanX = 0;
+    _graph3dPanY = 0;
+    _graph3dSelectedNode = '';
+    _updateGraph3DZoomLabel();
+    _drawGraphSphere();
+    return;
+  }
   _renderGraph();
 }
 
@@ -1208,6 +1807,11 @@ function moveTooltip(event) {
 function hideTooltip() { document.getElementById('graph-tooltip').style.display = 'none'; }
 
 async function nodeClick(d) {
+  _graphFocusNodeId = d.id;
+  if (_graphMode !== 'overview') {
+    _updateGraphModeControls();
+    _refreshGraphView();
+  }
   if (d.file) {
     await inspectFile(d.file, d.line || 0);
   }
@@ -1218,6 +1822,7 @@ async function nodeClick(d) {
 // ════════════════════════════════════════════════════════════
 async function inspectFile(relPath, focusLine) {
   if (!relPath) return;
+  const requestId = ++_inspectRequestId;
   document.getElementById('inspector').classList.add('open');
   document.getElementById('insp-title').textContent = relPath.split('/').pop();
   document.getElementById('insp-meta').innerHTML =
@@ -1251,15 +1856,25 @@ async function inspectFile(relPath, focusLine) {
   document.getElementById('insp-code').innerHTML =
     '<pre><code style="color:var(--muted);padding:20px">Loading…</code></pre>';
 
+  let data;
   try {
     const res  = await fetch(`/sys/api/file?path=${encodeURIComponent(relPath)}&line=${focusLine}`);
-    const data = await res.json();
-    if (data.error) {
-      document.getElementById('insp-code').innerHTML =
-        `<pre><code style="color:var(--red);padding:16px">Error: ${data.error}</code></pre>`;
-      return;
-    }
+    data = await res.json();
+    if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  } catch(e) {
+    if (requestId !== _inspectRequestId) return;
+    document.getElementById('insp-code').innerHTML =
+      `<pre><code style="color:var(--red);padding:16px">File request failed: ${e.message || e}</code></pre>`;
+    return;
+  }
+  if (requestId !== _inspectRequestId) return;
+  if (data.error) {
+    document.getElementById('insp-code').innerHTML =
+      `<pre><code style="color:var(--red);padding:16px">Error: ${data.error}</code></pre>`;
+    return;
+  }
 
+  try {
     const lang = {'.py':'python','.js':'javascript','.html':'html','.css':'css',
       '.json':'json','.yml':'yaml','.yaml':'yaml','.sh':'bash','.md':'markdown'}[
         '.' + relPath.split('.').pop()] || 'plaintext';
@@ -1285,8 +1900,9 @@ async function inspectFile(relPath, focusLine) {
 
     loadSuggestions(relPath, data);
   } catch(e) {
+    if (requestId !== _inspectRequestId) return;
     document.getElementById('insp-code').innerHTML =
-      `<pre><code style="color:var(--red);padding:16px">Network error: ${e}</code></pre>`;
+      `<pre><code style="color:var(--red);padding:16px">Could not display file: ${e.message || e}</code></pre>`;
   }
 }
 
@@ -1338,15 +1954,17 @@ function loadSuggestions(relPath, data) {
     suggestions.push({icon:'📐',text:'Large file',sub:'Consider refactoring into smaller modules.'});
   }
 
-  document.getElementById('sug-count').textContent = suggestions.length;
+  const header = document.getElementById('insp-sug-header');
+  const body = document.getElementById('insp-sug-body');
   if (!suggestions.length) {
-    document.getElementById('insp-sug-header').textContent = '✅ No issues in this file';
-    document.getElementById('insp-sug-body').style.display = 'none';
+    header.textContent = '✅ No issues in this file';
+    body.innerHTML = '';
+    body.style.display = 'none';
     return;
   }
-  document.getElementById('insp-sug-header').innerHTML =
+  header.innerHTML =
     `💡 <span id="sug-count">${suggestions.length}</span> Suggestions <span id="sug-arrow">▶</span>`;
-  document.getElementById('insp-sug-body').innerHTML =
+  body.innerHTML =
     suggestions.map(s => `
       <div class="sug-item">
         <span class="sug-icon">${s.icon}</span>
@@ -1566,6 +2184,7 @@ document.addEventListener('click', e => {
   if (e.target.id === 'sweep-modal') closeSweepModal();
 });
 </script>
+<script src="/static/project_workspace_context.js" defer></script>
 </body>
 </html>
 """

@@ -1,7 +1,10 @@
+import sqlite3
 from pathlib import Path
+from urllib.parse import urlencode
 
-from flask import Blueprint, current_app, jsonify, render_template_string, request
+from flask import Blueprint, current_app, jsonify, render_template_string, request, session
 
+from managers.project_workspace import ProjectWorkspaceStore
 from utils.feature_flags import is_feature_enabled
 
 
@@ -10,6 +13,16 @@ diagnostics_bp = Blueprint('diagnostics_routes', __name__)
 
 def _root() -> Path:
     return Path(current_app.root_path).resolve()
+
+def _workspace_store() -> ProjectWorkspaceStore:
+    database_path = current_app.config.get('PROJECT_WORKSPACE_DB')
+    if not database_path:
+        database_path = _root() / 'data' / 'project_workspaces.sqlite3'
+    return ProjectWorkspaceStore(database_path)
+
+
+def _workspace_owner_id() -> str:
+    return str(session.get('_user_id') or 'local')
 
 
 def _enabled() -> bool:
@@ -41,10 +54,48 @@ def sys_api_scan():
         import concurrent.futures as concurrent_futures
         import sys_diagnostics as diagnostics_module
 
+        workspace_id = request.args.get('workspace_id')
+        workspace_store = _workspace_store() if workspace_id else None
+        if workspace_id and workspace_store.get_for_owner(
+            _workspace_owner_id(), workspace_id
+        ) is None:
+            return jsonify({'error': 'Project workspace not found.'}), 404
+
         force = request.args.get('force', '0') == '1'
         with concurrent_futures.ThreadPoolExecutor(max_workers=1) as executor:
             future = executor.submit(diagnostics_module.get_cached_scan, force)
             data = future.result(timeout=120)
+        if workspace_id and workspace_store is not None:
+            summary = data.get('summary') or {}
+            counts = {
+                key: value if type(value) is int and value >= 0 else 0
+                for key, value in (
+                    ('total_files', summary.get('total_files')),
+                    ('errors', summary.get('errors')),
+                    ('warnings', summary.get('warnings')),
+                    ('issues', summary.get('issues')),
+                )
+            }
+            try:
+                event = workspace_store.record_event(
+                    _workspace_owner_id(),
+                    workspace_id,
+                    'diagnostics_scan',
+                    (
+                        f"Diagnostics scan completed: {counts['errors']} errors, "
+                        f"{counts['warnings']} warnings across {counts['total_files']} files."
+                    ),
+                    '/sys/diagnostics?' + urlencode({'workspace_id': workspace_id}),
+                    counts,
+                )
+                if event is None:
+                    raise ValueError('Project workspace not found while recording scan result.')
+            except (OSError, sqlite3.Error, ValueError):
+                current_app.logger.exception('Could not record Diagnostics scan in project activity')
+                data = dict(data)
+                data['workspace_activity_error'] = (
+                    'The scan completed, but its result could not be saved to project activity.'
+                )
         return jsonify(data)
     except Exception as exc:
         current_app.logger.exception('sys_api_scan error')

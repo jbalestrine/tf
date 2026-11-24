@@ -1,5 +1,6 @@
 
 *.gguf
+.masterchief-runtime/
 data/github_repos/
 build/
 # Ignore PyPI token configs
@@ -47,8 +48,15 @@ data/echo_operator_audit.jsonl
 data/script_index_repo.json
 data/scripts/*.stdout
 data/scripts/*.stderr
-data/cloud_studio.json
+data/chroma_memory/
+data/chroma_repo_index/
+data/echo_persistent_memory.sqlite3
 data/backups/
+data/chroma_ai_memory/
+data/echo_ai_memory.sqlite3
+data/training_dataset.jsonl
+data/cloud_studio.json
+data/project_workspaces.sqlite3
 
 tools/grafana/
 data/mailcal_accounts.json
