@@ -12,5 +12,5 @@ except ImportError:
     pass
 # Run the actual entry point
 import runpy
-sys.argv[0] = r'C:\\users\\Echo\\masterchief\\data\\uploads\\extracted\\MasterChief_Resume_Studio_UI\\app.py'
-runpy.run_path(r'C:\\users\\Echo\\masterchief\\data\\uploads\\extracted\\MasterChief_Resume_Studio_UI\\app.py', run_name='__main__')
+sys.argv[0] = r'C:\\users\\echo\\masterchief\\data\\uploads\\extracted\\MasterChief_Resume_Studio_UI\\app.py'
+runpy.run_path(r'C:\\users\\echo\\masterchief\\data\\uploads\\extracted\\MasterChief_Resume_Studio_UI\\app.py', run_name='__main__')

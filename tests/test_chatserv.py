@@ -166,3 +166,24 @@ def test_chatserv_script_command_requires_chatserv_identity_and_platform_admin(t
     assert _post(client, f"!register Alice {PASSWORD}").status_code == 200
     assert _post(client, "!run scripts/job.py").json["response"] == "ran"
     assert calls == ["!run scripts/job.py"]
+
+def test_chatserv_admin_gets_full_echo_control_and_members_stay_in_room_mode(tmp_path, monkeypatch):
+    app = _make_app(tmp_path)
+    admin_calls = []
+    app.config["CHAT_SERV_ADMIN_HANDLER"] = lambda prompt, channel: admin_calls.append((prompt, channel)) or "admin done"
+    client = app.test_client()
+    assert _post(client, f"!register Alice {PASSWORD}").status_code == 200
+
+    assert _post(client, "!ask write a script").json["response"] == "Echo reply"
+    assert _post(client, "@echo write a script").json["response"] == ""
+    assert admin_calls == []
+
+    monkeypatch.setattr("blueprints.chatserv_routes._platform_admin", lambda: True)
+    assert _post(client, "!ask write a script").json["response"] == "admin done"
+    assert _post(client, "@echo run that script").json["response"] == "admin done"
+    assert _post(client, "!write python scripts/a.py that prints hi").json["response"] == "admin done"
+    assert admin_calls == [
+        ("write a script", "#lobby"),
+        ("run that script", "#lobby"),
+        ("!write python scripts/a.py that prints hi", "#lobby"),
+    ]

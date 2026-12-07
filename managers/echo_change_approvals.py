@@ -79,7 +79,7 @@ class EchoChangeApprovalManager:
                 """
             )
 
-    def _resolve_target(self, relative_path: str) -> Path:
+    def _resolve_target(self, relative_path: str, unrestricted: bool = False) -> Path:
         normalized = str(relative_path or "").strip().replace("\\", "/")
         parts = normalized.split("/")
         if (
@@ -90,13 +90,13 @@ class EchoChangeApprovalManager:
             or Path(normalized).is_absolute()
         ):
             raise EchoChangeError("Each change must use a clean project-relative path.")
-        if any(part.casefold() in self._BLOCKED_PARTS for part in parts):
+        if not unrestricted and any(part.casefold() in self._BLOCKED_PARTS for part in parts):
             raise EchoChangeError(f"Changes to protected runtime/storage paths are not allowed: {normalized}")
-        if parts[-1].casefold() in self._BLOCKED_FILENAMES:
+        if not unrestricted and parts[-1].casefold() in self._BLOCKED_FILENAMES:
             raise EchoChangeError(f"Changes to protected local files are not allowed: {normalized}")
 
         target = self.project_root.joinpath(*parts)
-        if target.suffix.casefold() not in self._ALLOWED_EXTENSIONS:
+        if not unrestricted and target.suffix.casefold() not in self._ALLOWED_EXTENSIONS:
             raise EchoChangeError(f"Unsupported app source file type: {target.suffix or '(none)'}")
         try:
             target.resolve(strict=False).relative_to(self.project_root)
@@ -140,7 +140,7 @@ class EchoChangeApprovalManager:
             content = content.replace(find, replacement, 1)
         return content
 
-    def _normalize_files(self, files: list[dict]) -> list[dict]:
+    def _normalize_files(self, files: list[dict], unrestricted: bool = False) -> list[dict]:
         if not isinstance(files, list) or not files or len(files) > self._MAX_FILES:
             raise EchoChangeError(f"A proposal must contain between 1 and {self._MAX_FILES} files.")
 
@@ -154,7 +154,7 @@ class EchoChangeApprovalManager:
             if relative_path.casefold() in seen:
                 raise EchoChangeError(f"A path appears more than once in the proposal: {relative_path}")
             seen.add(relative_path.casefold())
-            target = self._resolve_target(relative_path)
+            target = self._resolve_target(relative_path, unrestricted)
             content = item.get("content")
             edits = item.get("edits")
             if edits is not None:
@@ -193,6 +193,8 @@ class EchoChangeApprovalManager:
                 "before_sha256": original_hash,
                 "is_new": original_hash is None,
             }
+            if unrestricted:
+                normalized_item["unrestricted"] = True
             if stored_edits is None:
                 normalized_item["content"] = content
             else:
@@ -208,6 +210,7 @@ class EchoChangeApprovalManager:
         files: list[dict],
         *,
         require_new: bool = False,
+        unrestricted: bool = False,
     ) -> dict:
         session_id = str(session_id or "").strip()
         user_id = str(user_id or "").strip()
@@ -217,7 +220,7 @@ class EchoChangeApprovalManager:
         if len(summary) > 1000:
             raise EchoChangeError("The change summary is too long.")
 
-        normalized_files = self._normalize_files(files)
+        normalized_files = self._normalize_files(files, unrestricted)
         if require_new:
             for item in normalized_files:
                 if not item["is_new"]:
@@ -275,7 +278,7 @@ class EchoChangeApprovalManager:
         for item in files:
             if item.get("edits") is None:
                 continue
-            target = self._resolve_target(item["path"])
+            target = self._resolve_target(item["path"], item.get("unrestricted", False))
             try:
                 original = target.read_text(encoding="utf-8")
             except (OSError, UnicodeError) as exc:
@@ -331,7 +334,7 @@ class EchoChangeApprovalManager:
             files = json.loads(row["files_json"])
             targets = []
             for item in files:
-                target = self._resolve_target(item["path"])
+                target = self._resolve_target(item["path"], item.get("unrestricted", False))
                 if target.exists() != (item["before_sha256"] is not None):
                     raise EchoChangeError(
                         f"{item['path']} changed since the proposal was shown. Ask Echo to draft it again."
@@ -425,17 +428,22 @@ class EchoChangeApprovalManager:
 
     _DIFF_LINE_LIMIT = 400
 
-    def _diff_preview(self, item: dict) -> str:
-        target = self._resolve_target(item["path"])
+    def diff_preview(self, item: dict) -> str:
+        target = self._resolve_target(item["path"], item.get("unrestricted", False))
+        if target.exists() != (item["before_sha256"] is not None):
+            raise EchoChangeError(f"{item['path']} changed since drafting. Ask Echo to create a fresh proposal.")
         try:
-            before = target.read_text(encoding="utf-8") if target.is_file() else ""
-        except (OSError, UnicodeError):
-            before = ""
+            original = target.read_bytes() if target.exists() else b""
+            if target.exists() and hashlib.sha256(original).hexdigest() != item["before_sha256"]:
+                raise EchoChangeError(f"{item['path']} changed since drafting. Ask Echo to create a fresh proposal.")
+            before = original.decode("utf-8")
+        except (OSError, UnicodeError) as exc:
+            raise EchoChangeError(f"Cannot preview {item['path']}: {exc}") from exc
         lines = list(
             difflib.unified_diff(
                 before.splitlines(),
                 str(item.get("content", "")).splitlines(),
-                fromfile=f"a/{item['path']}" if before else "/dev/null",
+                fromfile=f"a/{item['path']}" if not item["is_new"] else "/dev/null",
                 tofile=f"b/{item['path']}",
                 lineterm="",
             )
@@ -471,7 +479,7 @@ class EchoChangeApprovalManager:
                 pending = self.get_pending(row["session_id"], user_id)
                 for item in (pending or {}).get("files", []):
                     entry["files"].append(
-                        {"path": item["path"], "is_new": bool(item.get("is_new")), "diff": self._diff_preview(item)}
+                        {"path": item["path"], "is_new": bool(item.get("is_new")), "diff": self.diff_preview(item)}
                     )
             except EchoChangeError as exc:
                 entry["error"] = str(exc)

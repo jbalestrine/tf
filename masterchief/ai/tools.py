@@ -15,7 +15,11 @@ TOOL_SCHEMAS = [
     {"name": "read_page_dom", "parameters": {}},
     {"name": "interact_element", "parameters": {"action": "click|type|submit", "selector": "string", "value": "optional string"}},
     {"name": "query_repo", "parameters": {"search_term": "string"}},
-    {"name": "write_or_edit_file", "parameters": {"path": "repository-relative path", "code": "full file content"}},
+    {"name": "write_or_edit_file", "parameters": {
+        "path": "repository-relative path",
+        "code": "full file content; omit when using edits",
+        "edits": "for an existing file: list of {find: exact source text matching once, replace: replacement text}; omit when using code",
+    }},
     {"name": "get_site_health", "parameters": {}},
 ]
 

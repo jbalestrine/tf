@@ -106,24 +106,82 @@ class EchoEggdropBot:
             return f"⚠️ Could not load memories: {exc}"
 
     def _cmd_help(self, args: List[str], raw: str) -> str:
-        custom = self._load_custom_binds()
         lines = [
-            "### 🤖 Echo SysAdmin Bot Command Reference",
-            "Echo operates as a dynamic, extensible bot with built-in platform binds and custom Eggdrop triggers:\n",
-            "**Core Platform Binds:**",
-            "- `!az [resources|groups|show]` — Query live Azure infrastructure and active subscription.",
-            "- `!pipe [list|runs]` — Inspect configured pipelines and recent runs.",
-            "- `!git [status|branch]` — Inspect active repository branch and worktree status.",
-            "- `!write <lang> <file name and task>` — In Agent mode, draft a file proposal that requires approval before saving.",
-            "- Authenticated admins can run explicit script commands from Echo chat.",
-            "- `!status` — Inspect platform authentication and system health.",
-            "- `!time` — Return current server time and date.",
-            "- Custom command binds are not executable from Echo chat.\n",
+            "ECHO CHAT HELP AND CAPABILITIES",
+            "",
+            "CHAT AND WORKSPACE",
+            "- Chat / Brainstorm: discuss tasks, search source references, and inspect the current page; no model-driven file writes or page actions.",
+            "- Agent / Site-Builder: propose source changes and request same-origin page navigation, clicks, typing, or form submission.",
+            "- Personas: Echo Starlite, MasterChief, and Magi share your private session and AI memory.",
+            "- Google models: select an optional Google model after installing the SDK and configuring an API key. A signed-in admin is required.",
+            "- Google Standard uses the SDK's default chat behavior; MasterChief companion adds persona instructions. Their saved conversations are separate from local Echo.",
+            "- Google receives your message and bounded recent Google history, not automatic repository excerpts or page context. Review Google's terms and quotas; never send secrets or private code.",
+            "- Sessions: create, select, and revisit conversations using the session controls.",
+            "- Enterprise view: alternate workspace layout; Hide tools gives more conversation space.",
+            "- Code Workspace: focused source/feedback view with links to Code UI, Add-ons, and Modules. Editor handoffs open it automatically; Conversation view restores your layout. Permissions do not change.",
+            "- Auto-continue: optional response continuation; it is not an autonomous development loop.",
+            "- Chat progress: elapsed time and observed preparation, model, and tool stages are shown while a request runs. Processing/generation is combined; a model timeout is reported explicitly.",
+            "",
+            "SOURCE SEARCH AND FILE CHANGES",
+            "- !library find <words>: find paths in the local source library.",
+            "- Ask naturally to inspect code; Echo searches indexed excerpts rather than reading the entire repository into context.",
+            "- !reindex (alias !rag): refresh the local source library in Agent mode.",
+            "- !write <language> <file name and task>: draft a file in Agent mode.",
+            "- Code Wizard: guided script request under scripts/.",
+            "- Code UI: Develop with Echo opens an embedded chat workspace and imports selected source (or the current buffer) as a visible, unsent draft.",
+            "- Development choices: review/explain, modification planning, script development, feature planning, add-on planning, separate UI-prototype drafting, and discussion of test feedback.",
+            "- Review imported source for secrets before sharing. Large buffers require a smaller selection. Unsaved editor content is reference material, not the current on-disk source.",
+            "- Iterate in the same conversation: clarify goals and acceptance criteria, discuss a proposal, provide observed results, and request the next bounded change.",
+            "- Prototype drafting does not automatically preview, test, or integrate the result. Use a separate candidate path and approve integration separately.",
+            "- Preview UI in Code UI/module editing, or Preview candidate UI on an HTML proposal: static, unsaved browser preview. Scripts, external resources, navigation links, and form submissions are disabled.",
+            "- Code UI Run records a source fingerprint, output, exit code, and completion time. Discuss test results or errors in Develop with Echo includes the last run and reports whether the current buffer still matches.",
+            "- Code UI Async results can also be shared, but their source fingerprint is not verified.",
+            "- Module editor Develop with Echo can stage one complete fenced draft into the current file or selected fragment. Explicit confirmation is required; it does not save, load, start, or pin the module.",
+            "- Check status for Echo captures module runtime status, not proof of functional behavior. Add observed test/UI results to your development request.",
+            "- Precise existing-file edits: name the file and requested change. Echo can propose exact find/replace edits without rewriting unrelated source.",
+            "- Example: Edit feature.py to change the greeting text; preserve unrelated code and show a proposal.",
+            "- Each exact find must match once. Missing or ambiguous matches are rejected.",
+            "- Review the proposal, then Approve and save or Reject proposal. Authorized approval is required; proposals do not execute code.",
+            "- Existing protections include blocked storage paths, supported file types, Python/JSON syntax validation, backups, and stale-file checks.",
+            "- A complete single fenced draft can become a proposal only for an explicit new-file request, not an existing-file replacement.",
+            "",
+            "PLATFORM COMMANDS",
+            "- help or !help: this reference, also available from the Help button.",
+            "- !commands: current command catalog and configured script add-ons.",
+            "- !status: platform/server status and configured Azure context.",
+            "- !time: server date and time.",
+            "- !az [resources|groups|show] (alias !azure): inspect Azure resources/context; requires configured access.",
+            "- !pipe [list|runs] (alias !pipeline): inspect pipelines and runs. Trigger runs in Pipeline Studio, not through Echo.",
+            "- !git [status|branch]: inspect repository status and branch.",
+            "- !memories (alias !memory): list up to ten of your AI memories.",
+            "",
+            "EXPLICIT ADMIN COMMANDS - NOT MODEL TOOLS",
+            "- !run <project-relative-script> [arguments]: run a script immediately as the server account; signed-in RBAC admin and same-origin request required.",
+            "- Enabled script add-ons from !commands have the same immediate-execution boundary.",
+            "- These explicit commands can run in Chat or Agent mode; they have no proposal preview and may change files or external systems.",
+            "- !deploy (alias !github_deploy): push already committed changes to the configured Git upstream; not a commit, app update, or website deployment.",
+            "- !OP / !masterchief: legacy temporary operator mode; !deop turns it off. Ordinary web script commands do not require this mode.",
+            "- !bind and legacy custom Eggdrop shell binds are unavailable from Echo Chat.",
+            "",
+            "OTHER WORKSPACE CONTROLS",
+            "- Generate Image: request an image using the configured image backend; availability depends on its setup.",
+            "- Microphone and reply speech: browser voice controls; availability depends on browser support and permissions.",
+            "- Commands panel: configurable voice actions; Command Center: script-backed commands and settings.",
+            "- Memory search and Approvals shortcuts open their respective workspace tools.",
+            "- ChatServ is a separate collaborative-room interface; room conversations do not have private Echo Chat source context or model-driven platform tools.",
+            "",
+            "LIMITATIONS AND SAFE USE",
+            "- Echo does not have a model-facing automated test tool or a verified autonomous implement/test/fix loop.",
+            "- Installation, Build, Load, Register Features, Start/Stop, and Pin remain the existing Add-ons/Modules controls; Echo does not silently invoke them.",
+            "- Approving a saved proposal no longer automatically executes generated test files. Run tests explicitly with existing controls; Docker and the Ubuntu VM are not required.",
+            "- Syntax validation is not a functional test. Review and verify app changes before relying on them.",
+            "- Local model quality is separate from the editing mechanism; generated code can be incorrect.",
+            "- Source indexing and stored feedback do not train model weights. The web training job is not integrated end to end.",
+            "- AI memory, the older Echo Memory page, and feedback data are separate stores.",
+            "- Never paste credentials into chat or source. Source filtering is not a guarantee that every secret is detected.",
+            "",
+            "This reference describes implemented abilities, not a guarantee that every optional integration is configured.",
         ]
-        if custom:
-            lines.append("**Custom User Binds:**")
-            for trig, act in custom.items():
-                lines.append(f"- `{trig}` → `{act}`")
         return "\n".join(lines)
 
     def _cmd_status(self, args: List[str], raw: str) -> str:
@@ -298,6 +356,10 @@ class EchoEggdropBot:
         mode: str = "chat",
         approval_user_id: str | None = None,
         persona: str = "echo",
+        provider: str = "local",
+        google_style: str = "standard",
+        *,
+        script_drafts: bool = False,
     ) -> Dict[str, Any]:
         if not isinstance(mode, str) or mode not in {"chat", "agent"}:
             return {"ok": False, "response": "Mode must be chat or agent.", "session_id": session_id}
@@ -312,6 +374,12 @@ class EchoEggdropBot:
             return {"ok": False, "response": "Empty message.", "session_id": session_id}
 
         start_time = time.perf_counter()
+        full_access = False
+        if approval_user_id and provider == "local":
+            from masterchief.ai.permissions import load_permissions
+
+            full_access = bool(load_permissions(self.root_dir)["admin_full_access"])
+        gate_mode = "agent" if full_access else mode
 
         # 1. Check System Binds (!az, !pipe, !git, !run, !write, !bind, etc.)
         if text.startswith("!"):
@@ -320,7 +388,7 @@ class EchoEggdropBot:
             args = parts[1:]
 
             if cmd_token == "!write":
-                if mode != "agent":
+                if gate_mode != "agent":
                     return {
                         "ok": True,
                         "response": "File drafting is disabled in Chat / Brainstorm mode. Switch to Agent / Site-Builder mode to create a proposal.",
@@ -344,7 +412,7 @@ class EchoEggdropBot:
                     "response": f"`{cmd_token}` is not available from Echo chat. Review and run scripts or manage command binds directly in the appropriate MasterChief tool.",
                     "session_id": session_id,
                 }
-            elif cmd_token in {"!reindex", "!rag"} and mode == "chat":
+            elif cmd_token in {"!reindex", "!rag"} and gate_mode == "chat":
                 return {
                     "ok": True,
                     "response": "Repository reindexing changes local index data and is disabled in Chat / Brainstorm mode.",
@@ -358,7 +426,7 @@ class EchoEggdropBot:
                 }
 
             if cmd_token in self._system_binds:
-                if mode == "chat" and cmd_token not in {
+                if gate_mode == "chat" and cmd_token not in {
                     "!help", "!status", "!az", "!azure", "!pipeline", "!pipe",
                     "!git", "!time", "!memories", "!memory",
                 }:
@@ -400,6 +468,15 @@ class EchoEggdropBot:
                     "session_id": session_id,
                 }
 
+        if provider != "local":
+            from masterchief.ai.engine import get_ai_engine
+
+            return get_ai_engine(self.root_dir).respond(
+                text, user_id=user, session_id=session_id, mode=mode,
+                approval_user_id=approval_user_id, persona=persona, provider=provider,
+                google_style=google_style,
+            )
+
         # 2.5 Check Context Mentions (@azure, @pipeline, @git, @file)
         mention_headers = []
         low = text.lower()
@@ -408,7 +485,7 @@ class EchoEggdropBot:
         from managers.app_tools import get_app_bridge
         nav_intent = get_app_bridge(self.root_dir).detect_navigation_intent(text)
         if nav_intent:
-            if mode == "chat":
+            if gate_mode == "chat":
                 return {
                     "ok": True,
                     "response": "Page navigation is disabled in Chat / Brainstorm mode. Switch to Agent / Site-Builder mode to navigate.",
@@ -497,6 +574,7 @@ class EchoEggdropBot:
             mode=mode,
             approval_user_id=approval_user_id,
             persona=persona,
+            script_drafts=script_drafts,
         )
         if mention_headers:
             result["response"] = "\n\n".join(mention_headers) + "\n\n" + result["response"]

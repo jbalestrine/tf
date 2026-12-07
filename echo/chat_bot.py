@@ -58,7 +58,11 @@ REF_SKIP_DIRS = {
 
 REF_PRIVATE_DATA_DIRS = {
     'conversations', 'echo_sessions', 'github_repos', 'image_jobs',
+    'roku_builds', 'roku_account', 'roku_mirror', 'tmdb', 'imdb',
 }
+
+# A folder holding this file is generated Roku playlist data (hundreds of large JSON shards).
+REF_GENERATED_DATA_MARKER = 'channels_index.json'
 
 REF_SKIP_FILE_NAMES = {
     '.env', 'secrets.json', 'credentials.json', 'vault.json', 'vault.key',
@@ -2154,6 +2158,9 @@ class EchoChatBot:
     def _iter_reference_files(self):
         """Yield (directory, filename, extension) for every indexable workspace script."""
         for dirpath, dirnames, filenames in os.walk(self._workspace_root):
+            if REF_GENERATED_DATA_MARKER in filenames:
+                dirnames[:] = []
+                continue
             dp = Path(dirpath)
             relative_dir = dp.relative_to(self._workspace_root)
             is_data_tree = bool(relative_dir.parts and relative_dir.parts[0].casefold() == 'data')

@@ -45,6 +45,7 @@ EXTRA = [
     ("Manage", "Unified Site Map", "/site-map"), ("Manage", "About", "/about"),
     ("Automate & AI", "Echo Commands", "/echo-commands"),
     ("Automate & AI", "Echo Training", "/echo-train"), ("Automate & AI", "Echo Approvals", "/echo-approvals"),
+    ("Automate & AI", "Echo Permissions", "/echo-permissions"),
     ("Automate & AI", "Echo Memory", "/echo-memory"), ("More tools", "Teams", "/teams"),
     ("More tools", "Okta", "/okta"), ("More tools", "Google Services", "/google-services"),
     ("More tools", "Gallery", "/gallery"), ("More tools", "Marketplace", "/marketplace"),

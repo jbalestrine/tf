@@ -715,5 +715,42 @@
     "installed_at": "2026-11-18T21:03:14.422165",
     "entry_point": "app.py",
     "entry_type": "python"
+  },
+  "cli": {
+    "name": "cli",
+    "extract_dir": "C:\\users\\echo\\masterchief\\data\\uploads\\extracted\\cli",
+    "source_dir": "C:\\users\\echo\\masterchief\\data\\uploads\\extracted\\cli",
+    "installed_at": "2026-11-25T02:03:35.168188",
+    "type": "tool",
+    "description": "lOAD CLI",
+    "is_blank_module": true,
+    "capabilities": [
+      "rest_api"
+    ],
+    "auto_load": false
+  },
+  "load_mail": {
+    "name": "load_mail",
+    "extract_dir": "C:\\users\\echo\\masterchief\\data\\uploads\\extracted\\load_mail",
+    "source_dir": "C:\\users\\echo\\masterchief\\data\\uploads\\extracted\\load_mail",
+    "installed_at": "2026-11-25T03:44:13.169316",
+    "type": "api",
+    "description": "load mail in chat",
+    "is_blank_module": true,
+    "capabilities": [
+      "rest_api"
+    ],
+    "auto_load": false
+  },
+  "echo_live_demo": {
+    "name": "echo_live_demo",
+    "extract_dir": "C:\\Users\\Echo\\masterchief\\data\\uploads\\extracted\\echo_live_demo",
+    "source_dir": "C:\\Users\\Echo\\masterchief\\data\\uploads\\extracted\\echo_live_demo",
+    "installed_at": "2026-11-25T23:09:16.945425",
+    "type": "python",
+    "description": "Installed by Echo from scripts/echo/echo_20261125_230435.py",
+    "created_by": "echo",
+    "source_script": "scripts/echo/echo_20261125_230435.py",
+    "auto_load": false
   }
 }

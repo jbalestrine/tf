@@ -1,0 +1,14 @@
+{
+  "e283cd3858814b3a8a39bd051733ee23": {
+    "id": "e283cd3858814b3a8a39bd051733ee23",
+    "status": "finished",
+    "model": "C:\\users\\echo\\masterchief\\models\\mistral-7b-instruct-v0.1-q4_k_m.gguf",
+    "training_file": "C:\\users\\echo\\masterchief\\data\\echo_training\\iac_train.jsonl",
+    "output": "C:\\users\\echo\\masterchief\\data\\models_output\\e283cd3858814b3a8a39bd051733ee23",
+    "engine": "stub",
+    "pid": 5892,
+    "returncode": 2,
+    "started_at": 1795609985.2913475,
+    "finished_at": 1795609985.3438523
+  }
+}

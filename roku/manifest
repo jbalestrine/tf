@@ -15,3 +15,4 @@ splash_min_time=1500
 
 ui_resolutions=hd
 requires_audiometadata=0
+supports_input_launch=1

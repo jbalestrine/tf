@@ -82,7 +82,7 @@ import hashlib
 
 import requests
 from core.roku_playlist import (
-    MAX_PLAYLIST_ENTRIES,
+    MAX_PLAYLIST_ENTRIES as _MAX_ROKU_PLAYLIST_ENTRIES,
     classify_entry as _classify_roku_entry,
     group_entries as _group_roku_entries,
     normalize_group_key as _normalize_group_key,
@@ -1219,6 +1219,7 @@ def api_ide_execute():
 
                 return jsonify({'ok': False, 'error': 'no suitable interpreter found; specify shell explicitly (python,powershell,bash)'}), 500
 
+            source_before = path.read_text(encoding='utf-8')
             proc = subprocess.run(
                 cmd,
                 capture_output=True,
@@ -1227,7 +1228,12 @@ def api_ide_execute():
                 cwd=str(Path(__file__).resolve().parent),
             )
 
-            return jsonify({'ok': True, 'stdout': proc.stdout, 'stderr': proc.stderr, 'returncode': proc.returncode})
+            from utils.ide_files import execution_evidence
+            evidence = execution_evidence(
+                str(filename), source_before,
+                path.read_text(encoding='utf-8') if path.is_file() else None, proc,
+            )
+            return jsonify({'ok': True, 'stdout': proc.stdout, 'stderr': proc.stderr, 'returncode': proc.returncode, 'evidence': evidence})
 
         elif content:
 
@@ -1297,7 +1303,13 @@ def api_ide_execute():
 
                 return jsonify({'ok': False, 'error': 'no suitable interpreter found for script on this platform; specify shell explicitly (python,powershell,bash)'}), 500
 
+            source_before = p.read_text(encoding='utf-8')
             proc = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+            from utils.ide_files import execution_evidence
+            evidence = execution_evidence(
+                '(temporary buffer)', source_before,
+                p.read_text(encoding='utf-8') if p.is_file() else None, proc,
+            )
 
             out = proc.stdout
 
@@ -1313,7 +1325,7 @@ def api_ide_execute():
 
                 pass
 
-            return jsonify({'ok': True, 'stdout': out, 'stderr': err, 'returncode': rc})
+            return jsonify({'ok': True, 'stdout': out, 'stderr': err, 'returncode': rc, 'evidence': evidence})
 
         else:
 
@@ -7100,6 +7112,96 @@ def echo_chat():
     )
     return _with_archetype_client(html)
 
+
+@app.route('/echo-chat01')
+def echo_chat01():
+    return render_template('echo_chat01.html')
+
+
+@app.route('/api/echo/chat01', methods=['POST'])
+def api_echo_chat01():
+    if not _echo_operator_request_is_same_origin():
+        return jsonify({'ok': False, 'error': 'A same-origin request is required.'}), 403
+
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({'ok': False, 'error': 'A JSON object is required.'}), 400
+    message = data.get('message')
+    history = data.get('history', [])
+    experiment = data.get('experiment', 'bare')
+    if experiment not in ('bare', 'echo_prompt', 'echo_json', 'echo_full'):
+        return jsonify({'ok': False, 'error': 'Unknown diagnostic mode.'}), 400
+    if not isinstance(message, str) or not message.strip() or len(message) > 4000:
+        return jsonify({'ok': False, 'error': 'Message must contain 1 to 4,000 characters.'}), 400
+    if experiment == 'echo_full':
+        if not _echo_operator_account_authorized():
+            return jsonify({'ok': False, 'error': 'Full Echo control requires the signed-in RBAC admin.'}), 403
+        started = time.perf_counter()
+        reply = _echo_admin_respond(message.strip(), 'chat01-admin')
+        from masterchief.ai.engine import get_ai_engine
+        model_path = get_ai_engine(app.root_path)._configured_model_path() or ''
+        return jsonify({
+            'ok': True, 'response': reply, 'model': Path(model_path).name or 'local',
+            'experiment': experiment, 'server_seconds': time.perf_counter() - started,
+        })
+    if not isinstance(history, list) or len(history) > 6 or len(history) % 2:
+        return jsonify({'ok': False, 'error': 'History must contain up to three complete exchanges.'}), 400
+    for index, turn in enumerate(history):
+        expected = 'user' if index % 2 == 0 else 'assistant'
+        if (not isinstance(turn, dict) or turn.get('role') != expected
+                or not isinstance(turn.get('content'), str)
+                or not turn['content'].strip() or len(turn['content']) > 6000):
+            return jsonify({'ok': False, 'error': 'Invalid conversation history.'}), 400
+    if sum(len(turn['content']) for turn in history) > 12000:
+        return jsonify({'ok': False, 'error': 'Conversation history is too long.'}), 400
+
+    from masterchief.ai.engine import get_ai_engine
+    engine = get_ai_engine(app.root_path)
+    model_path = engine._configured_model_path()
+    if not model_path:
+        return jsonify({'ok': False, 'error': engine._model_error()}), 503
+
+    model_name = Path(model_path).name
+    turns = history + [{'role': 'user', 'content': message.strip()}]
+    if experiment != 'bare':
+        if history:
+            return jsonify({'ok': False, 'error': 'Diagnostic modes require an empty conversation.'}), 400
+        prompt = engine._build_prompt(
+            message.strip(), '', '', None, None, 'chat', 'echo', diagnostic_history=[],
+        )
+    elif 'mistral' in model_name.casefold():
+        prompt = ''.join(
+            f"[INST] {turn['content']} [/INST]" if turn['role'] == 'user'
+            else f" {turn['content']}</s>"
+            for turn in turns
+        )
+    elif 'qwen' in model_name.casefold():
+        prompt = ''.join(
+            f"<|im_start|>{turn['role']}\n{turn['content']}<|im_end|>\n"
+            for turn in turns
+        ) + '<|im_start|>assistant\n'
+    else:
+        prompt = '\n'.join(
+            f"{'User' if turn['role'] == 'user' else 'Assistant'}: {turn['content']}"
+            for turn in turns
+        ) + '\nAssistant:'
+
+    started = time.perf_counter()
+    options = (
+        {'json_mode': True, 'require_json_grammar': True} if experiment == 'echo_json'
+        else {'json_mode': False} if experiment == 'echo_prompt' else {}
+    )
+    response = engine.generate_text(
+        prompt, max_tokens=512, temperature=0.75, model_path=model_path, **options,
+    )
+    elapsed = time.perf_counter() - started
+    if not response or not response.strip():
+        return jsonify({'ok': False, 'error': engine._model_error(), 'server_seconds': elapsed}), 503
+    return jsonify({
+        'ok': True, 'response': response.strip(), 'model': model_name, 'experiment': experiment,
+        'server_seconds': elapsed,
+    })
+
 # ==============================================================
 # ECHO CHAT ACTION REGISTRY
 # Centralised detect-and-handle pipeline for the chat endpoint.
@@ -7175,11 +7277,13 @@ def _ach_handle_echo_image(params, message, um_low, storage, session_id, upsert_
         'This is what I look like right now \U0001f49c',
         "Here's a picture of me \U0001f319",
     ])
-    prompt = ('An illustration of Echo Starlite, the AI assistant persona (Echo, she/her), '
-              'a beautiful angel with large soft purple wings, '
-              'gentle face, soft smile, silver hair, glowing violet eyes, '
-              'golden halo, crescent moon symbol, ethereal purple and blue glow, '
-              'floating in a night sky with stars, digital art, fantasy illustration')
+    base_look = (
+        "portrait photo of a captivating woman in her mid-20s, cascading auburn-red hair, "
+        "luminous golden-tan skin, sculpted cheekbones, toned silhouette, magnetic gaze, "
+        "soft natural daylight, realistic editorial photography"
+    )
+    prompt = f"{base_look}, scene: {message}"
+    
     storage.store_message(user='web_user', message=message, echo_response=reply, channel=session_id)
     upsert_fn(session_id)
     return jsonify({'response': reply, 'session_id': session_id, 'timestamp': time.time(),
@@ -7272,63 +7376,12 @@ def _echo_change_approval_manager():
 
 
 def _run_echo_change_tests(changed_paths):
-    """Run only explicitly proposed pytest files, and decline tests with risky operations."""
-    project_root = Path(__file__).resolve().parent
-    test_paths = []
-    for relative in changed_paths:
-        normalized = str(relative).replace('\\', '/')
-        if not normalized.startswith('tests/test_') or not normalized.endswith('.py'):
-            continue
-        candidate = (project_root / normalized).resolve()
-        try:
-            candidate.relative_to((project_root / 'tests').resolve())
-        except ValueError:
-            continue
-        if candidate.is_file():
-            test_paths.append(candidate)
-
-    if not test_paths:
-        return 'No focused pytest file was included in the approved change; only Python/JSON syntax checks ran.'
-
-    unsafe_test = re.compile(
-        r'\b(?:subprocess|Popen|os\.system|requests\.|socket\.|urllib\.request|'
-        r'shutil\.rmtree|rmtree|unlink)\b',
-        re.IGNORECASE,
+    """Saving a proposal does not authorize execution of generated tests."""
+    return (
+        'Functional tests have not run. Use the existing Code UI Run/Async or module '
+        'controls explicitly, then share their output with Echo. Syntax checks are not '
+        'proof that the feature works.'
     )
-    for test_path in test_paths:
-        try:
-            content = test_path.read_text(encoding='utf-8')
-        except (OSError, UnicodeError):
-            app.logger.exception('Unable to inspect proposed Echo test %s', test_path)
-            return f'Tests were not run because {test_path.name} could not be inspected safely.'
-        if unsafe_test.search(content):
-            return (
-                f'Tests were not run because {test_path.name} contains process, network, or deletion operations. '
-                'Review that test manually before running it.'
-            )
-
-    command = [sys.executable, '-m', 'pytest', '-q', *[str(path) for path in test_paths]]
-    try:
-        result = subprocess.run(
-            command,
-            cwd=str(project_root),
-            capture_output=True,
-            text=True,
-            timeout=120,
-            check=False,
-        )
-    except subprocess.TimeoutExpired:
-        app.logger.warning('Echo focused tests timed out for %s', test_paths)
-        return 'Focused tests timed out after 120 seconds; their result is unknown.'
-    except OSError:
-        app.logger.exception('Unable to start Echo focused test run')
-        return 'Focused tests could not be started; inspect the server log for details.'
-
-    output = (result.stdout or '') + (result.stderr or '')
-    output = output[-6000:].strip() or '(pytest produced no output)'
-    if result.returncode == 0:
-        return f'Focused tests passed:\n{output}'
-    return f'Focused tests failed (exit code {result.returncode}); the app changes remain applied:\n{output}'
 
 
 def _echo_operator_account_authorized():
@@ -7570,6 +7623,23 @@ def _echo_operator_command(message, remote_sender=None):
     """Dispatch built-in and user-configured commands from chat or authenticated SMS."""
     command = (message or '').strip()
     command_lower = command.casefold()
+
+    if command_lower in {'!private', '!private on', '!private off', '!rp'}:
+        if not remote_sender and not _echo_operator_request_is_same_origin():
+            return 'Private mode denied: send the command from the MasterChief Echo chat page.'
+        if not remote_sender and not _echo_operator_account_authorized():
+            return 'Private mode denied: sign in with your admin account first.'
+        from masterchief.ai.engine import get_ai_engine
+        eng = get_ai_engine(app.root_path)
+        if command_lower == '!private off':
+            state = eng.set_private_mode(False)
+        elif command_lower == '!private on':
+            state = eng.set_private_mode(True)
+        else:
+            state = eng.toggle_private_mode()
+        if state:
+            return 'Private mode ON ? relaxed, playful roleplay active. Send `!private` again to switch back.'
+        return 'Private mode OFF ? standard MasterChief coding and assistant mode restored.'
 
     if command_lower in {'!op', '!masterchief'}:
         if not remote_sender and not _echo_operator_request_is_same_origin():
@@ -7949,12 +8019,26 @@ def api_echo_chat():
         session_id = data.get('session_id', 'default')
         mode = data.get('mode', 'chat')
         persona = data.get('persona', 'echo')
+        provider = data.get('provider', 'local')
+        google_style = data.get('google_style', 'standard')
         if not isinstance(mode, str) or mode not in {'chat', 'agent'}:
             return jsonify({'ok': False, 'error': 'Mode must be chat or agent.'}), 400
         if not isinstance(persona, str) or persona not in {'echo', 'masterchief', 'magi'}:
             return jsonify({'ok': False, 'error': 'Persona must be echo, masterchief, or magi.'}), 400
+        if provider != 'local':
+            from masterchief.ai.google_provider import is_google_model_id
+            if not isinstance(provider, str) or not provider.startswith('google:') or not is_google_model_id(provider[7:]):
+                return jsonify({'ok': False, 'error': 'Unknown chat provider or Google model.'}), 400
+            if google_style not in ('standard', 'enhanced'):
+                return jsonify({'ok': False, 'error': 'Google chat style must be standard or enhanced.'}), 400
+            if not _echo_operator_account_authorized() or not _echo_operator_request_is_same_origin():
+                return jsonify({'ok': False, 'error': 'Google chat requires a signed-in admin and a same-origin request.'}), 403
+            if data.get('tool_results'):
+                return jsonify({'ok': False, 'error': 'Browser tool results are not sent to Google.'}), 400
         user = _echo_chat_user_id(data)
         approval_user_id = str(current_user.get_id()) if _echo_operator_account_authorized() else None
+        if provider == 'local':
+            _install_echo_action_hooks()
 
         if data.get('tool_results') and not message:
             from masterchief.ai.engine import get_ai_engine
@@ -7971,9 +8055,20 @@ def api_echo_chat():
         if not message:
             return jsonify({'ok': False, 'error': 'Message is required', 'response': 'Please type a message.'}), 400
 
+        if isinstance(message, str) and message.strip().casefold() == 'help':
+            message = '!help'
+
         if isinstance(message, str) and message.strip().startswith('!'):
             command = message.strip()
             name = command.split(maxsplit=1)[0][1:].casefold()
+            if name == 'help':
+                from managers.echo_eggdrop import EchoEggdropBot
+                return jsonify({
+                    'ok': True,
+                    'response': EchoEggdropBot(app.root_path)._cmd_help([], command),
+                    'session_id': session_id,
+                    'source': 'command',
+                })
             try:
                 configured_names = {
                     item.get('name', '').casefold() for item in _load_echo_command_config()
@@ -8005,16 +8100,37 @@ def api_echo_chat():
                 })
 
         from managers.echo_eggdrop import EchoEggdropBot
+        from masterchief.ai.progress import track_request
         bot = EchoEggdropBot(app.root_path)
-        result = bot.execute(
-            message,
-            user=user,
-            session_id=session_id,
-            page_summary=data.get('page_summary'),
-            mode=mode,
-            approval_user_id=approval_user_id,
-            persona=persona,
-        )
+        request_id = data.get('request_id')
+        if request_id is not None and (
+            not isinstance(request_id, str)
+            or re.fullmatch(r'[0-9a-f]{32}', request_id) is None
+        ):
+            return jsonify({'ok': False, 'error': 'Invalid Echo request ID.'}), 400
+        def execute_bot():
+            return bot.execute(
+                message,
+                user=user,
+                session_id=session_id,
+                page_summary=data.get('page_summary') if provider == 'local' else None,
+                mode=mode,
+                approval_user_id=approval_user_id,
+                persona=persona,
+                provider=provider,
+                google_style=google_style,
+                script_drafts=provider == 'local',
+            )
+        if request_id:
+            with track_request(user, request_id) as progress:
+                result = execute_bot()
+            if provider == 'local':
+                result['diagnostics'] = {
+                    'stage_seconds': progress['seconds'],
+                    'model_attempts': progress['model_attempts'],
+                }
+        else:
+            result = execute_bot()
         if data.get('debug'):
             result['_path'] = result.get('source', 'command_bind')
             result['_session_has_topic'] = bool(session_id)
@@ -8022,6 +8138,59 @@ def api_echo_chat():
     except Exception as e:
         app.logger.exception('Echo chat processing failed')
         return jsonify({'ok': False, 'error': str(e), 'response': f'Echo encountered an issue: {e}'}), 500
+
+
+@app.route('/api/echo/google/models')
+def api_echo_google_models():
+    from masterchief.ai.google_provider import GOOGLE_MODELS
+    return jsonify({'models': [{'id': key, 'name': name} for key, name in GOOGLE_MODELS.items()]})
+
+
+@app.route('/api/echo/google/sessions')
+def api_echo_google_sessions():
+    if not _echo_operator_account_authorized():
+        return jsonify({'ok': False, 'error': 'Sign in as an admin to access Google conversations.'}), 403
+    from masterchief.ai.google_provider import google_user_id
+    from masterchief.ai.memory import get_memory
+    user = google_user_id(_echo_chat_user_id())
+    sessions = []
+    for item in get_memory(app.root_path).google_sessions(user):
+        parts = item['session_id'].split(':', 2)
+        if len(parts) == 3 and parts[1] in ('standard', 'enhanced'):
+            sessions.append({
+                'session_id': parts[2], 'style': parts[1],
+                'title': (item['title'] or 'Conversation')[:100],
+                'updated_at': item['updated_at'],
+            })
+    return jsonify({'ok': True, 'sessions': sessions}), 200, {'Cache-Control': 'no-store'}
+
+
+@app.route('/api/echo/google/history')
+def api_echo_google_history():
+    if not _echo_operator_account_authorized():
+        return jsonify({'ok': False, 'error': 'Sign in as an admin to access Google conversations.'}), 403
+    from masterchief.ai.google_provider import GoogleProviderError, google_session_id, google_user_id
+    from masterchief.ai.memory import get_memory
+    try:
+        sid = google_session_id(request.args.get('session_id', ''), request.args.get('style', 'standard'))
+    except GoogleProviderError as exc:
+        return jsonify({'ok': False, 'error': str(exc)}), 400
+    user = google_user_id(_echo_chat_user_id())
+    history = get_memory(app.root_path).recent_turns(user, sid, limit=1000)
+    return jsonify({'ok': True, 'history': history}), 200, {'Cache-Control': 'no-store'}
+
+
+@app.route('/api/echo/chat/progress', methods=['GET'])
+def api_echo_chat_progress():
+    from masterchief.ai.progress import request_stage
+    request_id = request.args.get('request_id', '')
+    if re.fullmatch(r'[0-9a-f]{32}', request_id) is None:
+        return jsonify({'ok': False, 'error': 'Invalid Echo request ID.'}), 400
+    user = _echo_chat_user_id({'user_id': request.args.get('user_id')})
+    stage = request_stage(user, request_id)
+    if stage is None:
+        return jsonify({'ok': False, 'error': 'No active request found.'}), 404
+    return jsonify({'ok': True, 'stage': stage}), 200, {'Cache-Control': 'no-store'}
 
 
 def _echo_chat_user_id(payload=None):
@@ -8626,6 +8795,36 @@ def api_echo_preload_model():
         return jsonify({'error': str(e)}), 500
 
 
+@app.route('/api/echo/upload_image', methods=['POST'])
+def api_echo_upload_image():
+    """Upload a user image into the chat session so Qwen3-VL can see and discuss it."""
+    try:
+        session_id = (request.form.get('session_id') or (request.get_json(silent=True) or {}).get('session_id') or request.remote_addr or 'default')
+        outdir = Path(__file__).parent / 'data' / 'echo_images'
+        outdir.mkdir(parents=True, exist_ok=True)
+        fname = f"upload_{int(time.time()*1000)}_{uuid.uuid4().hex[:8]}.jpg"
+        fpath = outdir / fname
+
+        if 'file' in request.files and request.files['file'].filename:
+            request.files['file'].save(str(fpath))
+        else:
+            payload = request.get_json(silent=True) or {}
+            b64_data = str(payload.get('image_base64') or '')
+            if not b64_data:
+                return jsonify({'ok': False, 'error': 'No image file or base64 payload provided.'}), 400
+            if ',' in b64_data:
+                b64_data = b64_data.split(',', 1)[1]
+            import base64
+            fpath.write_bytes(base64.b64decode(b64_data))
+
+        from masterchief.ai.engine import get_ai_engine
+        get_ai_engine(app.root_path).set_session_image(str(session_id), str(fpath))
+        return jsonify({'ok': True, 'url': f'/data/echo_images/{fname}', 'path': str(fpath)})
+    except Exception as exc:
+        app.logger.exception('Echo chat image upload failed')
+        return jsonify({'ok': False, 'error': str(exc)}), 500
+
+
 @app.route('/api/echo/generate_image', methods=['POST'])
 
 def api_echo_generate_image():
@@ -8764,6 +8963,11 @@ def api_echo_generate_image():
             fpath = outdir / fname
 
             image.save(str(fpath))
+            try:
+                from masterchief.ai.engine import get_ai_engine
+                get_ai_engine(app.root_path).set_session_image(str(session_id), str(fpath))
+            except Exception:
+                pass
 
             rel = fpath.relative_to(Path(__file__).parent).as_posix()
 
@@ -8841,7 +9045,7 @@ def api_echo_generate_image_async():
             return jsonify({'ok': True, 'url': '/' + cached['path']})
 
         job_id = uuid.uuid4().hex
-        job = {'id': job_id, 'prompt': prompt, 'size': size, 'style': style, 'status': 'queued', 'progress': 0, 'path': None, 'error': None, 'created': now_ts}
+        job = {'id': job_id, 'session_id': str(session_id), 'mode': str(payload.get('mode') or 'image'), 'prompt': prompt, 'size': size, 'style': style, 'status': 'queued', 'progress': 0, 'path': None, 'error': None, 'created': now_ts}
         IMAGE_JOBS[job_id] = job
 
         # persist job to disk for external worker to pick up
@@ -8873,6 +9077,15 @@ def api_echo_generate_image_async():
                     if updated.get('path') and updated.get('status') == 'done':
                         ck = f"{updated.get('prompt','')}||{updated.get('size','')}||{updated.get('style','')}"
                         IMAGE_CACHE[ck] = {'path': updated['path'], 'ts': time.time()}
+                        try:
+                            from masterchief.ai.engine import get_ai_engine
+                            eng = get_ai_engine(app.root_path)
+                            full_img = Path(__file__).parent / updated['path']
+                            if updated.get('session_id'):
+                                eng.set_session_image(str(updated['session_id']), str(full_img))
+                            eng.memory.add_memory('web_user', f"[Generated Image] {updated.get('prompt', '')[:280]}", category="visual")
+                        except Exception:
+                            pass
                 except Exception:
                     pass
             except Exception as _te:
@@ -9400,7 +9613,7 @@ def api_echo_approval_decision(session_id, action):
             message = _echo_apply_pending_change(session_id, user_id)
         else:
             message = _echo_cancel_pending_change(session_id, user_id)
-        return jsonify({'ok': True, 'message': message.splitlines()[0]})
+        return jsonify({'ok': True, 'message': message})
     except _EchoApprovalAuditError:
         return jsonify({'ok': False, 'error': 'The app change was not applied because its approval could not be audited.'}), 500
     except EchoChangeError as exc:
@@ -9408,6 +9621,155 @@ def api_echo_approval_decision(session_id, action):
     except Exception:
         app.logger.exception('Echo approval decision failed')
         return jsonify({'ok': False, 'error': 'Echo could not complete the approval operation.'}), 500
+
+
+def _echo_request_may_act():
+    return _echo_operator_account_authorized() and _echo_operator_request_is_same_origin()
+
+
+def _echo_auto_apply_change(session_id, user_id):
+    """Apply an Echo proposal immediately when Echo Permissions allow it."""
+    if not _echo_request_may_act() or str(current_user.get_id()) != str(user_id):
+        raise PermissionError('Auto-apply requires the signed-in admin on the MasterChief page.')
+    return _echo_apply_pending_change(session_id, user_id)
+
+
+def _echo_permitted_script_runner(relative_path, args):
+    if not _echo_request_may_act():
+        raise PermissionError('Script execution requires the signed-in admin on the MasterChief page.')
+    return _echo_execute_script(relative_path, list(args))
+
+
+def _install_echo_action_hooks():
+    from masterchief.ai.engine import get_ai_engine
+
+    engine = get_ai_engine(app.root_path)
+    engine.change_applier = _echo_auto_apply_change
+    engine.script_runner = _echo_permitted_script_runner
+    engine.module_installer = _echo_install_module
+
+
+def _echo_admin_respond(message, session_id):
+    """Full-control Echo turn for the signed-in admin from Chat01 or ChatServ."""
+    if message.startswith('!'):
+        handled = _echo_operator_command(message)
+        if handled is not None:
+            return str(handled)
+    _install_echo_action_hooks()
+    from managers.echo_eggdrop import EchoEggdropBot
+    admin_id = str(current_user.get_id())
+    result = EchoEggdropBot(app.root_path).execute(
+        message, user=admin_id, session_id=session_id, mode='chat',
+        approval_user_id=admin_id, script_drafts=True,
+    )
+    return str(result.get('response') or result.get('error') or '')
+
+
+def _chatserv_admin_handler(prompt, channel):
+    """ChatServ admin requests go through Echo with full control; others stay room-only."""
+    from masterchief.ai.permissions import load_permissions
+    if not _echo_request_may_act() or not load_permissions(app.root_path)['admin_full_access']:
+        return None
+    return _echo_admin_respond(prompt, f'chatserv-admin-{channel.casefold()}')
+
+
+app.config['CHAT_SERV_ADMIN_HANDLER'] = _chatserv_admin_handler
+
+
+def _echo_install_module(source_path, module_name=None):
+    """Install a project script as an add-on module and start it."""
+    if not _echo_request_may_act():
+        raise PermissionError('Module install requires the signed-in admin on the MasterChief page.')
+    project_root = Path(__file__).resolve().parent
+    source = resolve_project_file(project_root, source_path)
+    if not source.is_file():
+        raise FileNotFoundError(f'Script not found: {source_path}')
+    relative = source.relative_to(project_root).as_posix()
+    name = module_name or re.sub(r'[^A-Za-z0-9_-]+', '_', source.stem).strip('_-') or 'echo_module'
+    if not re.match(r'^[A-Za-z][A-Za-z0-9_-]*$', name):
+        name = 'm_' + name
+    text = source.read_text(encoding='utf-8', errors='replace')
+    suffix = source.suffix.casefold()
+    if suffix == '.py' and re.search(r'^def init\(\s*app', text, re.M):
+        entry = 'addon.py'
+    else:
+        entry = {'.py': 'main.py', '.js': 'index.js', '.html': 'index.html', '.php': 'index.php'}.get(suffix, source.name)
+    extract_dir = app.config['UPLOAD_FOLDER'] / 'extracted' / name
+    extract_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, extract_dir / entry)
+    modules_file = app.config['UPLOAD_FOLDER'] / 'modules.json'
+    modules = json.loads(modules_file.read_text(encoding='utf-8')) if modules_file.exists() else {}
+    modules[name] = {
+        'name': name,
+        'extract_dir': str(extract_dir),
+        'source_dir': str(extract_dir),
+        'installed_at': datetime.now().isoformat(),
+        'type': 'python' if suffix == '.py' else suffix.lstrip('.') or 'file',
+        'description': f'Installed by Echo from {relative}',
+        'created_by': 'echo',
+        'source_script': relative,
+        'auto_load': False,
+    }
+    modules_file.write_text(json.dumps(modules, indent=2), encoding='utf-8')
+    try:
+        _echo_operator_audit('echo_module_installed', module=name, source=relative)
+    except OSError:
+        app.logger.exception('Unable to audit Echo module install')
+    started = addons_module_start(name)
+    response, status = started if isinstance(started, tuple) else (started, 200)
+    data = response.get_json(silent=True) or {}
+    message = (
+        f"Installed `{relative}` as module **{name}** (`data/uploads/extracted/{name}/{entry}`). "
+        f"Manage it at /addons/modules/{name}/manager."
+    )
+    if status < 400:
+        target = data.get('proxy_url') or data.get('url') or f'/addons/modules/{name}/'
+        return message + f" Started ({data.get('status', 'ok')}): {target}"
+    return message + f" Start failed: {data.get('error') or data.get('message') or status}"
+
+
+@app.route('/echo-permissions')
+def echo_permissions_page():
+    denied = _admin_page_or_error(False)
+    if denied is not None:
+        return denied
+    return _render_admin_fragment('echo_permissions.html')
+
+
+@app.route('/api/echo/permissions', methods=['GET'])
+def api_echo_permissions():
+    denied = _admin_page_or_error(True)
+    if denied is not None:
+        return denied
+    from masterchief.ai.permissions import load_permissions, permission_schema
+
+    return jsonify({
+        'ok': True,
+        'settings': load_permissions(app.root_path),
+        'fields': permission_schema(),
+    }), 200, {'Cache-Control': 'no-store'}
+
+
+@app.route('/api/echo/permissions', methods=['POST'])
+def api_echo_permissions_update():
+    denied = _admin_post_guard()
+    if denied is not None:
+        return denied
+    from masterchief.ai.permissions import save_permissions
+
+    updates = request.get_json(silent=True)
+    try:
+        settings = save_permissions(app.root_path, updates)
+    except ValueError as exc:
+        return jsonify({'ok': False, 'error': str(exc)}), 400
+    except OSError:
+        app.logger.exception('Unable to save Echo permissions')
+        return jsonify({'ok': False, 'error': 'Echo permissions could not be saved.'}), 500
+    try:
+        _echo_operator_audit('echo_permissions_updated', changes=updates)
+    except OSError:
+        app.logger.exception('Unable to audit Echo permission change')
+    return jsonify({'ok': True, 'settings': settings})
 
 
 def _data_backup_manager():
@@ -11196,11 +11558,239 @@ def roku_builder_page():
     return ('Roku Builder not available', 404)
 
 
+@app.route('/media/roku/multiview')
+@requires_permission('rbac')
+def roku_multiview_page():
+    """Serve the multi-stream web viewer that pairs with the Roku app."""
+    try:
+        p = Path(__file__).resolve().parent / 'roku_multiview.html'
+        if p.exists():
+            return p.read_text(encoding='utf-8'), 200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'}
+    except Exception:
+        app.logger.exception('Failed to serve roku_multiview.html')
+    return ('Roku Multiview not available', 404)
+
+
+_ROKU_STUDIO_PATH = Path(__file__).resolve().parent / 'data' / 'roku_studio.json'
+_ROKU_BUILD_ROOT = Path(__file__).resolve().parent / 'data' / 'roku_builds'
+_roku_library_cache = None
+
+
+def _roku_link_base_url():
+    """LAN address of this server for the Roku QR codes; the TV and phone cannot reach localhost."""
+    import socket
+    port = str(request.environ.get('SERVER_PORT') or '').strip()
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            # UDP connect only picks the outgoing interface; nothing is sent.
+            probe.connect(('10.255.255.255', 1))
+            address = probe.getsockname()[0]
+    except OSError:
+        return ''
+    if not address or address.startswith('127.'):
+        return ''
+    return f'http://{address}:{port}' if port and port != '80' else f'http://{address}'
+
+
+def _roku_tmdb_build_config(web_app_url, previous_url=''):
+    """TMDB settings for a Roku build: the app's details URL (needs a reachable web app) and trending lists.
+
+    TMDB failures never block a build; the Roku app simply hides TMDB features.
+    """
+    from core.roku_tmdb import TMDBError, create_roku_token, fetch_trending, shared_client
+    data_dir = Path(__file__).resolve().parent / 'data' / 'tmdb'
+    client = shared_client(data_dir)
+    if not client.configured:
+        return {}
+    config = {}
+    web_app_url = str(web_app_url or '').strip().rstrip('/')
+    if previous_url and web_app_url and str(previous_url).startswith(f'{web_app_url}/api/roku/tmdb/'):
+        config['tmdb_api_url'] = previous_url
+    elif web_app_url:
+        try:
+            config['tmdb_api_url'] = f'{web_app_url}/api/roku/tmdb/{create_roku_token(data_dir)}'
+        except OSError:
+            app.logger.exception('Could not save the Roku TMDB token')
+    try:
+        config['tmdb_trending'] = fetch_trending(client)
+    except TMDBError as exc:
+        app.logger.warning('TMDB trending is unavailable for this Roku build: %s', exc)
+    return config
+
+
+def _roku_account_build_config(web_app_url, previous_url=''):
+    """Settings/subscription check-in URL for a Roku build; needs a web app URL the Roku can reach."""
+    from core.roku_account import ACCOUNT_DATA_DIR
+    from core.roku_tmdb import create_roku_token
+    web_app_url = str(web_app_url or '').strip().rstrip('/')
+    if not web_app_url:
+        return {}
+    if previous_url and str(previous_url).startswith(f'{web_app_url}/api/roku/account/'):
+        return {'account_api_url': previous_url}
+    try:
+        return {'account_api_url': f'{web_app_url}/api/roku/account/{create_roku_token(ACCOUNT_DATA_DIR)}'}
+    except OSError:
+        app.logger.exception('Could not save the Roku account token')
+        return {}
+
+
+def _roku_record_build(project_dir):
+    from core.roku_account import record_build
+    try:
+        record_build(project_dir)
+    except OSError:
+        app.logger.exception('Could not record the latest Roku build for update checks')
+
+
+def _roku_library():
+    global _roku_library_cache
+    from core.roku_studio import LibraryCache
+    if _roku_library_cache is None:
+        _roku_library_cache = LibraryCache()
+    return _roku_library_cache.get(_ROKU_BUILD_ROOT)
+
+
+@app.route('/media/roku/studio')
+@requires_permission('rbac')
+def roku_studio_page():
+    """Serve the Roku Studio editor (branding, Explore layout, custom categories, library)."""
+    try:
+        p = Path(__file__).resolve().parent / 'roku_studio.html'
+        if p.exists():
+            return p.read_text(encoding='utf-8'), 200, {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'}
+    except Exception:
+        app.logger.exception('Failed to serve roku_studio.html')
+    return ('Roku Studio not available', 404)
+
+
+@app.route('/api/roku/studio', methods=['GET', 'PUT'])
+@requires_permission('rbac')
+def api_roku_studio():
+    from core.roku_app import ROKU_COLLECTIONS
+    from core.roku_studio import BUILTIN_ROWS, load_studio, save_studio
+    if request.method == 'PUT':
+        try:
+            studio = save_studio(_ROKU_STUDIO_PATH, request.get_json(silent=True))
+        except ValueError as exc:
+            return jsonify({'ok': False, 'error': str(exc)}), 400
+        except OSError:
+            app.logger.exception('Could not save Roku Studio settings')
+            return jsonify({'ok': False, 'error': 'Could not save Roku Studio settings.'}), 500
+        return jsonify({'ok': True, 'studio': studio})
+    return jsonify({'ok': True, 'studio': load_studio(_ROKU_STUDIO_PATH), 'builtin_rows': BUILTIN_ROWS,
+                    'collections': list(ROKU_COLLECTIONS)})
+
+
+@app.route('/api/roku/studio/library')
+@requires_permission('rbac')
+def api_roku_studio_library():
+    from core.roku_studio import search_library
+    try:
+        items, groups = _roku_library()
+    except FileNotFoundError as exc:
+        return jsonify({'ok': False, 'error': str(exc)}), 404
+    except OSError:
+        app.logger.exception('Could not load the saved Roku playlist for Studio')
+        return jsonify({'ok': False, 'error': 'Could not read the saved Roku playlist.'}), 500
+    try:
+        offset = int(request.args.get('offset', 0))
+        limit = int(request.args.get('limit', 100))
+    except ValueError:
+        return jsonify({'ok': False, 'error': 'offset and limit must be numbers.'}), 400
+    total, page = search_library(
+        items,
+        query=request.args.get('q', ''),
+        group=request.args.get('group', ''),
+        content_type=request.args.get('type', ''),
+        sort=request.args.get('sort', ''),
+        offset=offset,
+        limit=limit,
+    )
+    payload = {'ok': True, 'total': total, 'library_size': len(items), 'items': page}
+    if request.args.get('groups') == '1':
+        payload['groups'] = groups
+    return jsonify(payload)
+
+
+@app.route('/api/roku/studio/preview-category', methods=['POST'])
+@requires_permission('rbac')
+def api_roku_studio_preview_category():
+    from core.roku_studio import preview_category
+    try:
+        items, _ = _roku_library()
+        total, sample = preview_category(items, request.get_json(silent=True) or {})
+    except FileNotFoundError as exc:
+        return jsonify({'ok': False, 'error': str(exc)}), 404
+    except ValueError as exc:
+        return jsonify({'ok': False, 'error': str(exc)}), 400
+    return jsonify({'ok': True, 'total': total, 'items': sample})
+
+
+@app.route('/api/roku/studio/rebuild', methods=['POST'])
+@requires_permission('rbac')
+def api_roku_studio_rebuild():
+    """Rebuild the Roku package from the saved playlist, the previous build's settings, and Studio settings."""
+    from core.roku_app import build_roku_project, load_latest_saved_playlist, project_slug
+    from core.roku_imdb import load_imdb_index
+    from core.roku_studio import latest_build_config, load_studio
+    import uuid
+    try:
+        if not get_roku_settings()['enabled']:
+            return jsonify({'ok': False, 'error': 'The private Roku feature is switched off.'}), 409
+        previous, logo_bytes = latest_build_config(_ROKU_BUILD_ROOT)
+        entries = load_latest_saved_playlist(_ROKU_BUILD_ROOT)
+    except FileNotFoundError as exc:
+        return jsonify({'ok': False, 'error': str(exc)}), 404
+    except (OSError, ValueError) as exc:
+        app.logger.exception('Could not prepare a Roku Studio rebuild')
+        return jsonify({'ok': False, 'error': str(exc)}), 500
+    try:
+        imdb_index = load_imdb_index()
+    except Exception:
+        app.logger.warning('IMDb ratings are unavailable for the Studio rebuild.', exc_info=True)
+        imdb_index = None
+    channel_name = str(previous.get('channel_name') or 'MasterChief TV')
+    slug = project_slug(channel_name, uuid.uuid4().hex)
+    try:
+        archive = build_roku_project(_ROKU_BUILD_ROOT / slug, {
+            **{key: previous.get(key) for key in (
+                'channel_name', 'bundle_id', 'theme', 'render_url', 'web_app_url',
+                'guide_api_url', 'logo_text', 'logo_color', 'collection_order')},
+            'logo_image_bytes': logo_bytes,
+            'link_base_url': _roku_link_base_url(),
+            'studio': load_studio(_ROKU_STUDIO_PATH),
+            **_roku_tmdb_build_config(previous.get('web_app_url'), previous.get('tmdb_api_url')),
+            **_roku_account_build_config(previous.get('web_app_url'), previous.get('account_api_url')),
+        }, entries, imdb_index)
+    except (ValueError, OSError) as exc:
+        app.logger.exception('Could not rebuild the Roku project from Studio')
+        return jsonify({'ok': False, 'error': str(exc)}), 400 if isinstance(exc, ValueError) else 500
+    _roku_record_build(_ROKU_BUILD_ROOT / slug)
+    if _roku_library_cache is not None:
+        _roku_library_cache.invalidate()
+    return jsonify({
+        'ok': True,
+        'slug': slug,
+        'playlist_count': len(entries),
+        'download_url': f'/api/roku/download/{slug}',
+        'message': f'Rebuilt {archive.name} with your Studio settings.',
+    })
+
+
 MAX_PREVIEW_ITEMS = 25
 
 
 def _parse_m3u_playlist(text, base_url=None):
     return _parse_roku_m3u_playlist(text, base_url)
+
+
+def _roku_saved_guide_api_url(previous_build, web_app_url):
+    web_app_url = str(web_app_url or '').strip().rstrip('/')
+    previous_url = str(previous_build.get('web_app_url') or '').rstrip('/')
+    guide_url = str(previous_build.get('guide_api_url') or '')
+    if web_app_url and previous_url == web_app_url and guide_url.startswith(f'{web_app_url}/api/roku/guide/'):
+        return guide_url
+    return ''
 
 
 def _build_roku_preview(entries):
@@ -11254,31 +11844,53 @@ def _parse_roku_playlist_sources(payload, uploaded_files):
 
     entries = []
     seen_urls = set()
+    truncated = False
     for entry in parsed_sources:
         url = entry.get('url')
         if not isinstance(url, str) or not url or url in seen_urls:
             continue
+        if len(entries) >= _MAX_ROKU_PLAYLIST_ENTRIES:
+            truncated = True
+            break
         seen_urls.add(url)
         entries.append(entry)
-        if len(entries) >= MAX_PLAYLIST_ENTRIES:
-            break
-    return entries
+    return entries, truncated
 
 
-def _read_roku_xmltv(payload):
-    from core.roku_epg import MAX_XMLTV_BYTES, parse_xmltv_listings
+def _read_roku_xmltv(payload, entries):
+    from urllib.parse import urlsplit
+
+    from core.roku_epg import MAX_XMLTV_STREAM_BYTES, read_xmltv_guide
 
     uploaded = request.files.get('epg_file') if request.files else None
     epg_url = str(payload.get('epg_url') or '').strip()
+    if uploaded is not None and uploaded.filename and epg_url:
+        raise ValueError('Choose either an XMLTV guide URL or an uploaded guide file, not both.')
     if uploaded is not None and uploaded.filename:
-        content = uploaded.read(MAX_XMLTV_BYTES + 1)
-        if len(content) > MAX_XMLTV_BYTES:
-            raise ValueError('XMLTV guide files must be 50 MiB or smaller.')
-        return parse_xmltv_listings(content), ''
+        return read_xmltv_guide(uploaded.stream, entries), ''
     if epg_url:
-        content, final_url = _fetch_remote_playlist_text(epg_url)
-        return parse_xmltv_listings(content), final_url
-    return {}, ''
+        parsed = urlsplit(epg_url)
+        if parsed.scheme.lower() not in ('http', 'https') or not parsed.hostname or parsed.username or parsed.password:
+            raise ValueError('XMLTV guide URL must use HTTP or HTTPS and must not contain embedded credentials.')
+        with requests.get(
+            epg_url,
+            headers={'User-Agent': 'MasterChief-Roku/1.0', 'Accept': 'application/xml,text/xml,*/*'},
+            timeout=(5, 120),
+            allow_redirects=True,
+            stream=True,
+            verify=True,
+        ) as response:
+            response.raise_for_status()
+            content_length = response.headers.get('Content-Length')
+            if content_length and int(content_length) > MAX_XMLTV_STREAM_BYTES:
+                raise ValueError('XMLTV guide exceeds the 1,536 MiB streaming limit.')
+            response.raw.decode_content = True
+            result = read_xmltv_guide(response.raw, entries)
+            final_url = urlsplit(response.url)
+            if final_url.scheme.lower() not in ('http', 'https') or not final_url.hostname or final_url.username or final_url.password:
+                raise ValueError('XMLTV guide redirected to an invalid URL.')
+            return result, response.url
+    return {'matches': 0, 'channel_ids': [], 'programmes': {}, 'guide_channels': None}, ''
 
 
 @app.route('/api/roku/validate', methods=['POST'])
@@ -11308,27 +11920,28 @@ def api_roku_validate():
         return jsonify({'ok': False, 'error': 'Choose a playlist URL, upload a file, or paste M3U/JSON content.'}), 400
 
     try:
-        entries = _parse_roku_playlist_sources(payload, uploaded_files)
-        guide, _ = _read_roku_xmltv(payload)
-        from core.roku_epg import apply_xmltv_listings
-        epg_matches = apply_xmltv_listings(entries, guide)
+        entries, truncated = _parse_roku_playlist_sources(payload, uploaded_files)
+        guide_result, _ = _read_roku_xmltv(payload, entries)
+        epg_matches = guide_result['matches']
     except (ValueError, json.JSONDecodeError) as exc:
-        return jsonify({'ok': False, 'error': f'Unable to parse playlist: {exc}'}), 400
+        return jsonify({'ok': False, 'error': f'Unable to parse playlist or XMLTV guide: {exc}'}), 400
     except requests.RequestException:
         return jsonify({'ok': False, 'error': 'Could not download a playlist or XMLTV guide. Check its URL and server response.'}), 400
 
     grouped = _build_roku_preview(entries)
     preview = entries[0] if entries else None
     preview_text = preview['title'] if preview else None
+    # The Builder uses only the entries list; grouped copies would double the response size.
     return jsonify({
         'ok': True,
         'count': len(entries),
         'preview': preview_text,
         'entries': entries,
-        'grouped': grouped,
         'categories': sorted(grouped.keys()),
-        'truncated': len(entries) >= MAX_PLAYLIST_ENTRIES,
+        'max_entries': _MAX_ROKU_PLAYLIST_ENTRIES,
+        'truncated': truncated,
         'epg_matches': epg_matches,
+        'epg_guide_channels': guide_result['guide_channels'] or 0,
         'message': 'Playlist validated for Roku development use.'
     })
 
@@ -11355,12 +11968,13 @@ def api_roku_build():
             from core.roku_app import load_latest_saved_playlist
             entries = load_latest_saved_playlist(build_root)
         else:
-            entries = _parse_roku_playlist_sources(payload, uploaded_files)
-        guide, dynamic_guide_url = _read_roku_xmltv(payload)
-        from core.roku_epg import apply_xmltv_listings
-        epg_matches = apply_xmltv_listings(entries, guide)
+            entries, _ = _parse_roku_playlist_sources(payload, uploaded_files)
+        guide_result, dynamic_guide_url = _read_roku_xmltv(payload, entries)
+        epg_matches = guide_result['matches']
+        if use_saved_playlist and guide_result['guide_channels'] is None:
+            epg_matches = sum(1 for entry in entries if entry.get('epg_id'))
     except (ValueError, json.JSONDecodeError) as exc:
-        return jsonify({'ok': False, 'error': f'Unable to parse playlist: {exc}'}), 400
+        return jsonify({'ok': False, 'error': f'Unable to parse playlist or XMLTV guide: {exc}'}), 400
     except FileNotFoundError as exc:
         return jsonify({'ok': False, 'error': str(exc)}), 404
     except OSError as exc:
@@ -11396,12 +12010,35 @@ def api_roku_build():
         if len(logo_image_bytes) > 5 * 1024 * 1024:
             return jsonify({'ok': False, 'error': 'Custom logo images must be 5 MiB or smaller.'}), 413
     from core.roku_app import build_roku_project, project_slug
-    from core.roku_epg import create_guide_token, save_guide_source
+    from core.roku_epg import create_guide_token, save_guide_cache, save_guide_source
+    from core.roku_imdb import load_imdb_index
     import uuid
 
+    try:
+        imdb_index = load_imdb_index()
+    except Exception:
+        app.logger.warning('IMDb ratings are unavailable; building the Roku app without Top 10 lists.', exc_info=True)
+        imdb_index = None
+    from core.roku_studio import load_studio
+    studio = load_studio(_ROKU_STUDIO_PATH)
     web_app_url = str(payload.get('web_app_url') or '').strip().rstrip('/')
+    previous_build = {}
+    if use_saved_playlist and (not web_app_url or not dynamic_guide_url):
+        try:
+            from core.roku_studio import latest_build_config
+            previous_build, _ = latest_build_config(build_root)
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError):
+            app.logger.exception('Could not load previous Roku build settings')
+            return jsonify({'ok': False, 'error': 'Could not load the previous Roku build settings.'}), 500
+    if not web_app_url:
+        web_app_url = str(previous_build.get('web_app_url') or '').strip().rstrip('/')
     guide_token = create_guide_token() if dynamic_guide_url and web_app_url else ''
     guide_api_url = f'{web_app_url}/api/roku/guide/{guide_token}' if guide_token else ''
+    if not guide_api_url and use_saved_playlist and web_app_url:
+        guide_api_url = _roku_saved_guide_api_url(previous_build, web_app_url)
+    tmdb_config = _roku_tmdb_build_config(web_app_url)
     slug = project_slug(channel_name, uuid.uuid4().hex)
     project_dir = build_root / slug
     try:
@@ -11416,16 +12053,27 @@ def api_roku_build():
             'logo_text': logo_text,
             'logo_color': logo_color,
             'collection_order': collection_order,
-        }, entries)
+            'link_base_url': _roku_link_base_url(),
+            'studio': studio,
+            **tmdb_config,
+            **_roku_account_build_config(web_app_url),
+        }, entries, imdb_index)
     except (ValueError, OSError) as exc:
         app.logger.exception('Could not build Roku project')
         return jsonify({'ok': False, 'error': str(exc)}), 400 if isinstance(exc, ValueError) else 500
-    if guide_token:
+    _roku_record_build(project_dir)
+    if guide_token and dynamic_guide_url:
         try:
-            save_guide_source(Path(__file__).resolve().parent / 'data' / 'roku_guides', guide_token, dynamic_guide_url)
+            guide_dir = Path(__file__).resolve().parent / 'data' / 'roku_guides'
+            save_guide_source(
+                guide_dir, guide_token, dynamic_guide_url, guide_result['channel_ids'],
+            )
+            save_guide_cache(guide_dir, guide_token, guide_result['programmes'])
         except OSError as exc:
             app.logger.exception('Could not save Roku XMLTV guide configuration')
             return jsonify({'ok': False, 'error': 'Roku package built, but its live guide configuration could not be saved.'}), 500
+    if _roku_library_cache is not None:
+        _roku_library_cache.invalidate()
 
     return jsonify({
         'ok': True,
@@ -11435,8 +12083,14 @@ def api_roku_build():
         'playlist_count': len(entries),
         'playlist_source': 'latest_saved_build' if use_saved_playlist else 'submitted_playlist',
         'epg_matches': epg_matches,
+        'epg_guide_channels': (
+            guide_result['guide_channels']
+            if guide_result['guide_channels'] is not None or guide_api_url else 0
+        ),
         'live_guide': bool(guide_api_url),
         'category_count': len(_build_roku_preview(entries)),
+        'imdb_ratings': bool(imdb_index),
+        'tmdb': bool(tmdb_config.get('tmdb_api_url')),
         'download_url': f'/api/roku/download/{slug}',
         'message': f'Roku app package created at {archive.name}.'
     })

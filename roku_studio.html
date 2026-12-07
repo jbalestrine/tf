@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>MasterChief Roku Studio</title>
+  <style>
+    :root {
+      --bg: #0b0f17; --panel: #121a28; --panel2: #18233a; --line: #23324d;
+      --text: #e6eefa; --muted: #8ea3c4; --accent: #4fc3f7; --good: #4ade80; --bad: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 "Segoe UI", Arial, sans-serif; }
+    a { color: var(--accent); }
+    header { display: flex; align-items: center; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: #0e1522; position: sticky; top: 0; z-index: 5; }
+    header h1 { font-size: 18px; margin: 0 12px 0 0; }
+    header .spacer { flex: 1; }
+    button, select, input, textarea { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; }
+    button { cursor: pointer; }
+    button.primary { background: var(--accent); color: #04121c; border-color: transparent; font-weight: 600; }
+    button.small { padding: 3px 8px; font-size: 12px; }
+    button:disabled { opacity: .5; cursor: default; }
+    #status { color: var(--muted); min-width: 200px; text-align: right; }
+    #status.ok { color: var(--good); } #status.err { color: var(--bad); }
+    main { display: grid; grid-template-columns: 420px 1fr; gap: 18px; padding: 18px 20px; }
+    .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 16px; }
+    .card h2 { font-size: 15px; margin: 0 0 10px; display: flex; align-items: center; gap: 8px; }
+    .card h2 .hint { font-weight: 400; color: var(--muted); font-size: 12px; }
+    .card.flash { outline: 2px solid var(--accent); }
+    label { display: block; font-size: 12px; color: var(--muted); margin: 8px 0 3px; }
+    input[type=text], textarea, select { width: 100%; }
+    .row { display: flex; gap: 8px; align-items: center; }
+    .row > * { flex: 1; }
+    .rows { max-height: 330px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+    .xrow { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+    .xrow:last-child { border-bottom: 0; }
+    .xrow.hidden-row .name { color: var(--muted); text-decoration: line-through; }
+    .xrow .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tag { font-size: 10px; padding: 1px 6px; border-radius: 9px; background: var(--panel2); color: var(--muted); }
+    .tag.custom { background: #23405e; color: #bfe6ff; }
+    .cat { border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 10px; background: #0f1724; }
+    .cat .head { display: flex; gap: 6px; align-items: center; }
+    .cat .head input { flex: 1; font-weight: 600; }
+    .types { display: flex; gap: 12px; margin-top: 6px; }
+    .types label { display: inline-flex; gap: 4px; align-items: center; margin: 0; color: var(--text); }
+    .muted { color: var(--muted); font-size: 12px; }
+    .chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+    .chip { font-size: 11px; background: var(--panel2); border-radius: 9px; padding: 2px 8px; }
+
+    /* TV preview: 1280x720 design space scaled to fit. */
+    .tvwrap { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; border: 6px solid #05070b; box-shadow: 0 20px 50px rgba(0,0,0,.5); }
+    .tv { position: absolute; left: 0; top: 0; width: 1280px; height: 720px; transform-origin: 0 0; background: #0a0f18; color: #e1ecf8; font-family: Arial, sans-serif; }
+    .tv.starfield { background:
+        radial-gradient(1px 1px at 10% 20%, #fff8 50%, transparent), radial-gradient(1px 1px at 30% 70%, #fff6 50%, transparent),
+        radial-gradient(1.5px 1.5px at 55% 35%, #fff9 50%, transparent), radial-gradient(1px 1px at 75% 15%, #fff7 50%, transparent),
+        radial-gradient(1px 1px at 88% 60%, #fff6 50%, transparent), radial-gradient(1.5px 1.5px at 42% 88%, #fff8 50%, transparent),
+        radial-gradient(1px 1px at 65% 80%, #fff5 50%, transparent), radial-gradient(1px 1px at 20% 50%, #fff5 50%, transparent),
+        radial-gradient(60% 70% at 70% 30%, var(--tvacc-soft), transparent 70%), #0a0f18; }
+    .tv.nebula { background: radial-gradient(55% 65% at 65% 35%, var(--tvacc-soft), transparent 70%), radial-gradient(40% 50% at 25% 70%, #6a3fa055, transparent 70%), #0a0f18; }
+    .tv.aurora { background: linear-gradient(180deg, #0b1a2a 0%, #1f8f7a55 22%, #5a3fa055 38%, #081019 60%); }
+    .tv.ocean { background: radial-gradient(70% 60% at 50% 0%, #1e5b8a88, transparent 70%), #04121f; }
+    .tv.sunset { background: linear-gradient(180deg, #24132e 0%, #7a3b2e 55%, #e08a4f55 62%, #120a14 75%); }
+    .tv.carbon { background: radial-gradient(70% 70% at 50% 25%, #2a3a55, #10151d 75%); }
+    .tv.curtain { background: repeating-linear-gradient(90deg, #5a0b10 0 40px, #a3181f 40px 70px, #5a0b10 70px 110px); }
+    .tv.geometric { background: linear-gradient(135deg, #1d3a5f 25%, #234670 25% 50%, #1a3354 50% 75%, #20416a 75%); background-size: 160px 160px; }
+    .tv .hit { cursor: pointer; } .tv .hit:hover { outline: 2px dashed var(--tvacc); outline-offset: 3px; }
+    .tv .logo { position: absolute; left: 32px; top: 20px; width: 52px; height: 52px; border-radius: 10px; background: var(--tvacc); }
+    .tv .title { position: absolute; left: 94px; top: 22px; font-size: 24px; font-weight: 700; }
+    .tv .tagline { position: absolute; left: 94px; top: 56px; font-size: 16px; color: var(--tvacc); }
+    .tv .clock { position: absolute; left: 948px; top: 18px; width: 300px; text-align: right; font-size: 18px; color: #839bc0; }
+    .tv .tabs { position: absolute; left: 400px; top: 56px; display: flex; gap: 4px; align-items: flex-end; }
+    .tv .tabs div { background: #13203a; padding: 7px 8px; font-size: 15px; border-radius: 6px 6px 0 0; color: #839bc0; }
+    .tv .tabs div.cur { background: #0e1726; border-top: 3px solid var(--tvacc); color: #e1ecf8; padding-bottom: 12px; }
+    .tv .hline { position: absolute; left: 32px; top: 96px; width: 1216px; height: 2px; background: #1c2d45; }
+    .tv .panel { position: absolute; background: rgba(14,23,38,.92); border-radius: 12px; }
+    .tv .side { left: 32px; top: 108px; width: 260px; height: 438px; padding: 10px; }
+    .tv .side .hdr { font-size: 14px; letter-spacing: 2px; color: #839bc0; border-left: 4px solid var(--tvacc); padding-left: 8px; margin-bottom: 8px; }
+    .tv .grow { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px; border-radius: 8px; font-size: 16px; }
+    .tv .grow.sel { background: #16284a; box-shadow: inset 4px 0 0 var(--tvacc); }
+    .tv .badge { width: 24px; height: 24px; border-radius: 6px; border: 2px solid var(--tvacc); display: grid; place-items: center; font-size: 13px; font-weight: 700; flex: none; }
+    .tv .grow .gname { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .tv .pill { font-size: 12px; background: #13203a; border-radius: 9px; padding: 1px 7px; color: #839bc0; }
+    .tv .chan { left: 306px; top: 108px; width: 552px; height: 438px; padding: 10px; }
+    .tv .tile { display: flex; align-items: center; gap: 10px; height: 46px; margin-bottom: 6px; background: #13203a; border-radius: 10px; padding: 0 10px; font-size: 16px; }
+    .tv .tile .art { width: 34px; height: 34px; border-radius: 6px; background: #1c2d45 center/cover no-repeat; flex: none; }
+    .tv .tile .t { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .tv .tile .r { color: var(--tvacc); font-size: 14px; }
+    .tv .feat { left: 872px; top: 108px; width: 376px; height: 438px; padding: 16px; }
+    .tv .feat .fh { color: var(--tvacc); font-size: 14px; letter-spacing: 2px; }
+    .tv .status { position: absolute; left: 32px; top: 568px; font-size: 15px; color: #4fc3f7; }
+    .tv .top10 { position: absolute; left: 32px; top: 600px; display: flex; gap: 8px; }
+    .tv .top10 div { background: #13203a; border-radius: 10px; padding: 10px 12px; font-size: 14px; max-width: 220px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tv .top10 div.chip10 { background: var(--tvacc); color: #04121c; font-weight: 700; }
+
+    .lib-tools { display: grid; grid-template-columns: 2fr 1.4fr 1fr 1fr; gap: 8px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+    th { color: var(--muted); font-weight: 600; position: sticky; top: 0; background: var(--panel); }
+    td.url { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-family: Consolas, monospace; font-size: 11px; }
+    td.title { max-width: 360px; }
+    .libscroll { max-height: 520px; overflow: auto; }
+    .pager { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
+    @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Roku Studio</h1>
+    <a href="/media/roku">Builder</a>
+    <a href="/media/roku/multiview">Multiview</a>
+    <span class="spacer"></span>
+    <span id="status">Loading…</span>
+    <button id="saveBtn">Save</button>
+    <button id="rebuildBtn" class="primary" title="Save, then rebuild the Roku package from the saved playlist and your previous Builder settings">Save &amp; Rebuild</button>
+  </header>
+
+  <main>
+    <section>
+      <div class="card" id="brandCard">
+        <h2>Branding <span class="hint">title, tagline, colors</span></h2>
+        <label for="title">Title (top left)</label>
+        <input type="text" id="title" maxlength="40" />
+        <label for="tagline">Tagline</label>
+        <input type="text" id="tagline" maxlength="60" />
+        <div class="row">
+          <div>
+            <label for="accentOn">Accent color</label>
+            <div class="row">
+              <label style="margin:0;display:flex;gap:4px;align-items:center;flex:none"><input type="checkbox" id="accentOn" /> custom</label>
+              <input type="color" id="accent" value="#4fc3f7" style="height:34px;padding:2px" />
+            </div>
+          </div>
+          <div>
+            <label for="background">Background</label>
+            <select id="background"><option value="starfield">Starfield</option><option value="nebula">Nebula</option><option value="aurora">Aurora</option><option value="ocean">Deep ocean</option><option value="sunset">Sunset</option><option value="carbon">Carbon mesh</option><option value="curtain">Cinema curtain</option><option value="geometric">Geometric</option><option value="plain">Plain</option></select>
+          </div>
+        </div>
+        <p class="muted">The app logo and channel name are set in the <a href="/media/roku">Builder</a>. Without a custom accent, the TV uses the theme chosen in the app's Settings tab.</p>
+      </div>
+
+      <div class="card" id="exploreCard">
+        <h2>Explore menu <span class="hint">order and visibility</span></h2>
+        <p class="muted" style="margin-top:0">Use the arrows to move rows and the eye button to hide them. Provider categories from your playlist are listed after these rows, A to Z.</p>
+        <div class="rows" id="exploreRows"></div>
+        <div class="row" style="margin-top:8px"><button class="small" id="resetRows">Reset to default order</button></div>
+      </div>
+
+      <div class="card" id="catCard">
+        <h2>Custom categories <span class="hint">shown in Explore</span></h2>
+        <p class="muted" style="margin-top:0">A title is included if you picked it, or if it matches every rule you set: provider groups, title keywords (any of them), and content types.</p>
+        <div id="cats"></div>
+        <button id="addCat">+ New category</button>
+      </div>
+
+      <div class="card" id="tmdbCard">
+        <h2>TMDB Trending <span class="hint" id="tmdbHint">this week, matched to your playlist</span>
+          <span style="flex:1"></span>
+          <button class="small" id="tmdbRefresh">Load</button>
+        </h2>
+        <div id="tmdbBody" class="muted">Shows which of this week's trending TMDB movies and series are in your playlist. They appear on the Roku as Trending Top 10 lists.</div>
+        <p class="muted" style="margin-bottom:0">Edit the TMDB credential in <a href="/media/roku">Builder</a> → Settings. This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+      </div>
+    </section>
+
+    <section>
+      <div class="card">
+        <h2>Live preview <span class="hint">click an area to edit it</span>
+          <span style="flex:1"></span>
+          <select id="previewCat" title="Category shown in the preview list" style="width:auto"></select>
+        </h2>
+        <div class="tvwrap" id="tvwrap"><div class="tv" id="tv"></div></div>
+      </div>
+
+      <div class="card" id="libCard">
+        <h2>Playlist library <span class="hint" id="libCount"></span></h2>
+        <div class="lib-tools">
+          <input type="text" id="q" placeholder="Search titles…" />
+          <select id="group"><option value="">All groups</option></select>
+          <select id="ctype"><option value="">All types</option><option value="live">Live TV</option><option value="movies">Movies</option><option value="series">Series</option></select>
+          <select id="sort"><option value="">Playlist order</option><option value="title">Title A–Z</option><option value="rating">IMDb rating</option><option value="year">Newest year</option></select>
+        </div>
+        <div class="row" style="margin-top:8px">
+          <span class="muted" style="flex:none">Add picked titles to:</span>
+          <select id="pickTarget"></select>
+        </div>
+        <div class="libscroll">
+          <table>
+            <thead><tr><th></th><th>Title</th><th>Group</th><th>Type</th><th>Year</th><th>IMDb</th><th>URL</th></tr></thead>
+            <tbody id="libBody"></tbody>
+          </table>
+        </div>
+        <div class="pager">
+          <button class="small" id="prevPage">‹ Prev</button>
+          <span id="pageInfo" class="muted"></span>
+          <button class="small" id="nextPage">Next ›</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const PAGE = 100;
+  let studio = null, builtinRows = [], collections = [], libGroups = [];
+  let libOffset = 0, libTotal = 0, libItems = [], previewItems = [], dirty = false;
+
+  async function api(url, options = {}) {
+    const res = await fetch(url, { credentials: 'same-origin', ...options });
+    let data = {};
+    try { data = await res.json(); } catch { /* non-JSON error page */ }
+    if (!res.ok || data.ok === false) throw new Error(data.error || `Request failed (${res.status})`);
+    return data;
+  }
+  function setStatus(text, kind = '') { const el = $('status'); el.textContent = text; el.className = kind; }
+  function markDirty() { dirty = true; setStatus('Unsaved changes'); renderPreview(); }
+
+  // ── Explore rows ──
+  function allRootRows() {
+    const names = [...builtinRows, ...collections, ...studio.categories.map((c) => c.name)];
+    return [...new Set(names)];
+  }
+  function orderedRows() {
+    const all = allRootRows();
+    const first = studio.explore_rows.filter((n) => all.includes(n));
+    return [...first, ...all.filter((n) => !first.includes(n))];
+  }
+  function renderExploreRows() {
+    const custom = new Set(studio.categories.map((c) => c.name));
+    const hidden = new Set(studio.hidden_rows);
+    const rows = orderedRows();
+    $('exploreRows').innerHTML = rows.map((name, i) => `
+      <div class="xrow ${hidden.has(name) ? 'hidden-row' : ''}" data-name="${esc(name)}">
+        <button class="small" data-act="up" ${i === 0 ? 'disabled' : ''}>▲</button>
+        <button class="small" data-act="down" ${i === rows.length - 1 ? 'disabled' : ''}>▼</button>
+        <span class="name">${esc(name)}</span>
+        ${custom.has(name) ? '<span class="tag custom">custom</span>' : collections.includes(name) ? '<span class="tag">smart</span>' : ''}
+        <button class="small" data-act="hide" title="${hidden.has(name) ? 'Show' : 'Hide'}">${hidden.has(name) ? 'Show' : 'Hide'}</button>
+      </div>`).join('');
+  }
+  $('exploreRows').addEventListener('click', (e) => {
+    const btn = e.target.closest('button'); if (!btn) return;
+    const name = btn.closest('.xrow').dataset.name;
+    const rows = orderedRows(); const i = rows.indexOf(name);
+    if (btn.dataset.act === 'hide') {
+      studio.hidden_rows = studio.hidden_rows.includes(name) ? studio.hidden_rows.filter((n) => n !== name) : [...studio.hidden_rows, name];
+    } else {
+      const j = btn.dataset.act === 'up' ? i - 1 : i + 1;
+      if (j < 0 || j >= rows.length) return;
+      [rows[i], rows[j]] = [rows[j], rows[i]];
+      studio.explore_rows = rows;
+    }
+    renderExploreRows(); markDirty();
+  });
+  $('resetRows').addEventListener('click', () => { studio.explore_rows = []; studio.hidden_rows = []; renderExploreRows(); markDirty(); });
+
+  // ── Custom categories ──
+  const lines = (text) => text.split('\n').map((s) => s.trim()).filter(Boolean);
+  function renderCats() {
+    $('cats').innerHTML = studio.categories.map((c, i) => `
+      <div class="cat" data-i="${i}">
+        <div class="head">
+          <input type="text" data-f="name" value="${esc(c.name)}" maxlength="40" placeholder="Category name" />
+          <button class="small" data-act="preview">Preview</button>
+          <button class="small" data-act="del" title="Delete category">✕</button>
+        </div>
+        <label>Provider groups (one per line)</label>
+        <textarea data-f="groups" rows="2" placeholder="Exact group names, e.g. USA | News (copy from the library's group filter)">${esc(c.groups.join('\n'))}</textarea>
+        <label>Title keywords (one per line, any can match)</label>
+        <textarea data-f="keywords" rows="2" placeholder="e.g. marvel">${esc(c.keywords.join('\n'))}</textarea>
+        <div class="types">
+          ${['live', 'movies', 'series'].map((t) => `<label><input type="checkbox" data-type="${t}" ${c.types.includes(t) ? 'checked' : ''}/> ${t === 'live' ? 'Live TV' : t[0].toUpperCase() + t.slice(1)}</label>`).join('')}
+        </div>
+        <div class="muted" style="margin-top:6px">${c.urls.length} hand-picked title(s) ${c.urls.length ? `<button class="small" data-act="clearurls">Clear picks</button>` : ''}</div>
+        <div class="muted" data-out="preview"></div>
+      </div>`).join('') || '<p class="muted">No custom categories yet.</p>';
+    renderPickTargets(); renderPreviewSelect();
+  }
+  $('cats').addEventListener('input', (e) => {
+    const card = e.target.closest('.cat'); if (!card) return;
+    const c = studio.categories[+card.dataset.i];
+    const f = e.target.dataset.f;
+    if (f === 'name') {
+      const old = c.name; c.name = e.target.value.trim();
+      studio.explore_rows = studio.explore_rows.map((n) => (n === old ? c.name : n));
+      studio.hidden_rows = studio.hidden_rows.map((n) => (n === old ? c.name : n));
+      renderExploreRows(); renderPickTargets(); renderPreviewSelect();
+    } else if (f === 'groups' || f === 'keywords') c[f] = lines(e.target.value);
+    else if (e.target.dataset.type) {
+      const t = e.target.dataset.type;
+      c.types = e.target.checked ? [...new Set([...c.types, t])] : c.types.filter((x) => x !== t);
+    }
+    markDirty();
+  });
+  $('cats').addEventListener('click', async (e) => {
+    const btn = e.target.closest('button'); if (!btn) return;
+    const card = btn.closest('.cat'); const i = +card.dataset.i; const c = studio.categories[i];
+    if (btn.dataset.act === 'del') {
+      if (!confirm(`Delete the category "${c.name}"?`)) return;
+      studio.categories.splice(i, 1);
+      studio.explore_rows = studio.explore_rows.filter((n) => n !== c.name);
+      studio.hidden_rows = studio.hidden_rows.filter((n) => n !== c.name);
+      renderCats(); renderExploreRows(); markDirty();
+    } else if (btn.dataset.act === 'clearurls') {
+      c.urls = []; renderCats(); markDirty();
+    } else if (btn.dataset.act === 'preview') {
+      const out = card.querySelector('[data-out="preview"]');
+      out.textContent = 'Matching…';
+      try {
+        const data = await api('/api/roku/studio/preview-category', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) });
+        out.innerHTML = `<strong>${data.total.toLocaleString()}</strong> title(s) match.<div class="chips">${data.items.slice(0, 12).map((it) => `<span class="chip">${esc(it.title)}</span>`).join('')}</div>`;
+        $('previewCat').value = c.name; previewItems = data.items; renderPreview();
+      } catch (err) { out.textContent = err.message; }
+    }
+  });
+  $('addCat').addEventListener('click', () => {
+    let n = 1; while (studio.categories.some((c) => c.name === `My Category ${n}`)) n++;
+    studio.categories.push({ name: `My Category ${n}`, groups: [], keywords: [], types: [], urls: [] });
+    renderCats(); renderExploreRows(); markDirty();
+  });
+  function renderPickTargets() {
+    const cur = $('pickTarget').value;
+    $('pickTarget').innerHTML = studio.categories.length
+      ? studio.categories.map((c, i) => `<option value="${i}">${esc(c.name)}</option>`).join('')
+      : '<option value="">Create a custom category first</option>';
+    if (cur && +cur < studio.categories.length) $('pickTarget').value = cur;
+    renderLibrary();
+  }
+
+  // ── Library ──
+  let searchTimer = 0;
+  async function loadLibrary(withGroups = false) {
+    setStatus('Loading playlist…');
+    const params = new URLSearchParams({ q: $('q').value, group: $('group').value, type: $('ctype').value, sort: $('sort').value, offset: libOffset, limit: PAGE });
+    if (withGroups) params.set('groups', '1');
+    try {
+      const data = await api('/api/roku/studio/library?' + params);
+      libItems = data.items; libTotal = data.total;
+      $('libCount').textContent = `${data.library_size.toLocaleString()} titles in the saved playlist`;
+      if (data.groups) {
+        libGroups = data.groups;
+        $('group').innerHTML = '<option value="">All groups</option>' + libGroups.map((g) => `<option value="${esc(g.name)}">${esc(g.name)} (${g.count})</option>`).join('');
+        if (!previewItems.length) previewItems = libItems.slice(0, 8);
+        renderPreview();
+      }
+      renderLibrary();
+      setStatus(dirty ? 'Unsaved changes' : 'Ready');
+    } catch (err) {
+      $('libBody').innerHTML = `<tr><td colspan="7" class="muted">${esc(err.message)}</td></tr>`;
+      setStatus(err.message, 'err');
+    }
+  }
+  function renderLibrary() {
+    const target = studio && studio.categories[+$('pickTarget').value];
+    const picked = new Set(target ? target.urls : []);
+    $('libBody').innerHTML = libItems.map((it) => `
+      <tr>
+        <td><button class="small" data-url="${esc(it.url)}" ${target ? '' : 'disabled'} title="${target ? `Add to or remove from ${esc(target.name)}` : 'Create a custom category first'}">${picked.has(it.url) ? '★' : '☆'}</button></td>
+        <td class="title">${esc(it.title)}</td><td>${esc(it.group)}</td><td>${esc(it.type)}</td><td>${esc(it.year)}</td>
+        <td>${it.rating != null ? '★ ' + it.rating : ''}</td><td class="url" title="${esc(it.url)}">${esc(it.url)}</td>
+      </tr>`).join('') || '<tr><td colspan="7" class="muted">No titles match.</td></tr>';
+    const end = Math.min(libOffset + PAGE, libTotal);
+    $('pageInfo').textContent = libTotal ? `${(libOffset + 1).toLocaleString()}–${end.toLocaleString()} of ${libTotal.toLocaleString()}` : '';
+    $('prevPage').disabled = libOffset === 0; $('nextPage').disabled = end >= libTotal;
+  }
+  $('libBody').addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-url]'); if (!btn) return;
+    const c = studio.categories[+$('pickTarget').value]; if (!c) return;
+    const url = btn.dataset.url;
+    c.urls = c.urls.includes(url) ? c.urls.filter((u) => u !== url) : [...c.urls, url];
+    renderLibrary(); renderCats(); markDirty();
+  });
+  $('pickTarget').addEventListener('change', renderLibrary);
+  $('q').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { libOffset = 0; loadLibrary(); }, 300); });
+  ['group', 'ctype', 'sort'].forEach((id) => $(id).addEventListener('change', () => { libOffset = 0; loadLibrary(); }));
+  $('prevPage').addEventListener('click', () => { libOffset = Math.max(0, libOffset - PAGE); loadLibrary(); });
+  $('nextPage').addEventListener('click', () => { libOffset += PAGE; loadLibrary(); });
+
+  // ── Preview ──
+  function renderPreviewSelect() {
+    const cur = $('previewCat').value;
+    $('previewCat').innerHTML = '<option value="">Preview: All Channels</option>' + studio.categories.map((c) => `<option value="${esc(c.name)}">Preview: ${esc(c.name)}</option>`).join('');
+    $('previewCat').value = studio.categories.some((c) => c.name === cur) ? cur : '';
+  }
+  $('previewCat').addEventListener('change', async () => {
+    const c = studio.categories.find((x) => x.name === $('previewCat').value);
+    if (!c) { previewItems = libItems.slice(0, 8); renderPreview(); return; }
+    try {
+      const data = await api('/api/roku/studio/preview-category', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(c) });
+      previewItems = data.items; renderPreview();
+    } catch (err) { setStatus(err.message, 'err'); }
+  });
+  function hexToRgba(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
+  function renderPreview() {
+    if (!studio) return;
+    const accent = $('accentOn').checked ? $('accent').value : '#4fc3f7';
+    const tv = $('tv');
+    tv.className = 'tv ' + (studio.background === 'plain' ? '' : studio.background);
+    tv.style.setProperty('--tvacc', accent);
+    tv.style.setProperty('--tvacc-soft', hexToRgba(accent, 0.22));
+    const hidden = new Set(studio.hidden_rows);
+    const rows = orderedRows().filter((n) => !hidden.has(n));
+    const selName = $('previewCat').value || 'All Channels';
+    let selIdx = Math.max(0, rows.indexOf(selName));
+    const start = Math.max(0, Math.min(selIdx - 4, rows.length - 9));
+    const custom = new Set(studio.categories.map((c) => c.name));
+    const now = new Date();
+    const clock = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + '   ' + now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+    const tabs = ['Home', 'Top 10', 'Live TV', 'Movies', 'Series', 'Favs', 'Slots', 'Search', 'Lists', 'Setup', 'Help'];
+    const top = [...previewItems].filter((it) => it.rating != null).sort((a, b) => b.rating - a.rating).slice(0, 4);
+    tv.innerHTML = `
+      <div class="logo hit" data-go="brandCard"></div>
+      <div class="title hit" data-go="brandCard">${esc(studio.title || 'MASTERCHIEF CINEMA')}</div>
+      <div class="tagline hit" data-go="brandCard">${esc(studio.tagline)}</div>
+      <div class="clock">${esc(clock)}</div>
+      <div class="tabs">${tabs.map((t, i) => `<div class="${i === 0 ? 'cur' : ''}">${t}</div>`).join('')}</div>
+      <div class="hline"></div>
+      <div class="panel side hit" data-go="exploreCard">
+        <div class="hdr">EXPLORE</div>
+        ${rows.slice(start, start + 9).map((n) => `<div class="grow ${n === selName ? 'sel' : ''}"><span class="badge" style="${custom.has(n) ? 'background:var(--tvacc);color:#04121c' : ''}">${esc(n[0] || '?')}</span><span class="gname">${esc(n)}</span>${custom.has(n) ? '<span class="pill">custom</span>' : ''}</div>`).join('')}
+      </div>
+      <div class="panel chan hit" data-go="${$('previewCat').value ? 'catCard' : 'libCard'}">
+        ${previewItems.slice(0, 8).map((it) => `<div class="tile"><span class="art" style="${it.logo ? `background-image:url('${esc(it.logo)}')` : ''}"></span><span class="t">${esc(it.title)}</span>${it.rating != null ? `<span class="r">★ ${it.rating}</span>` : ''}</div>`).join('') || '<div class="muted" style="padding:12px">Load a playlist in the Builder to see titles here.</div>'}
+      </div>
+      <div class="panel feat"><div class="fh">NOW SELECTED</div><div style="margin-top:12px;font-size:20px">${esc(previewItems[0]?.title || '')}</div><div style="margin-top:8px;color:#839bc0">${esc(previewItems[0]?.group || '')}</div></div>
+      <div class="status">Explore: ${rows.length} rows | ${studio.categories.length} custom categories</div>
+      <div class="top10"><div class="chip10">TOP 10</div>${top.map((it, i) => `<div>${i + 1}. ${esc(it.title)} ${it.rating}</div>`).join('')}</div>`;
+    fitTv();
+  }
+  function fitTv() { const w = $('tvwrap').clientWidth; $('tv').style.transform = `scale(${w / 1280})`; }
+  window.addEventListener('resize', fitTv);
+  $('tv').addEventListener('click', (e) => {
+    const hit = e.target.closest('[data-go]'); if (!hit) return;
+    const card = $(hit.dataset.go); card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    card.classList.add('flash'); setTimeout(() => card.classList.remove('flash'), 1200);
+  });
+
+  // ── Branding ──
+  function readBranding() {
+    studio.title = $('title').value; studio.tagline = $('tagline').value;
+    studio.accent = $('accentOn').checked ? $('accent').value : '';
+    studio.background = $('background').value;
+  }
+  ['title', 'tagline', 'accent', 'accentOn', 'background'].forEach((id) => $(id).addEventListener('input', () => { readBranding(); markDirty(); }));
+  $('background').addEventListener('change', () => { readBranding(); markDirty(); });
+
+  // ── Save / rebuild ──
+  async function save() {
+    readBranding();
+    const data = await api('/api/roku/studio', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(studio) });
+    studio = data.studio; dirty = false;
+    return data;
+  }
+  $('saveBtn').addEventListener('click', async () => {
+    setStatus('Saving…');
+    try { await save(); setStatus('Saved. Rebuild to send the changes to the TV.', 'ok'); } catch (err) { setStatus(err.message, 'err'); }
+  });
+  $('rebuildBtn').addEventListener('click', async () => {
+    $('rebuildBtn').disabled = true; setStatus('Saving and rebuilding… (about a minute for large playlists)');
+    try {
+      await save();
+      const data = await api('/api/roku/studio/rebuild', { method: 'POST' });
+      $('status').innerHTML = `${esc(data.message)} <a href="${esc(data.download_url)}">Download zip</a>`;
+      $('status').className = 'ok';
+    } catch (err) { setStatus(err.message, 'err'); }
+    finally { $('rebuildBtn').disabled = false; }
+  });
+  window.addEventListener('beforeunload', (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+
+  // ── TMDB trending ──
+  async function loadTmdb() {
+    $('tmdbRefresh').disabled = true;
+    $('tmdbBody').textContent = 'Asking TMDB… (the first load scans the whole playlist)';
+    try {
+      const status = (await api('/api/roku/tmdb/settings')).tmdb;
+      if (!status.configured) { $('tmdbBody').innerHTML = 'TMDB is not configured. Add your API Read Access Token in <a href="/media/roku">Builder</a> → Settings.'; return; }
+      const data = await api('/api/roku/tmdb/trending');
+      const list = (label, items) => `<label>${label} (${items.length})</label>` + (items.length
+        ? items.map((it) => `<div class="xrow"><span class="tag">#${it.trend_rank}</span><span class="name" title="${esc(it.title)}">${it.rank}. ${esc(it.tmdb_title)}${it.year ? ` (${it.year})` : ''}</span>${it.rating ? `<span class="tag">★ ${it.rating}</span>` : ''}</div>`).join('')
+        : '<div class="muted">None of this week\'s trending titles are in the playlist.</div>');
+      $('tmdbBody').innerHTML = list('Movies', data.trending_movies) + list('Series', data.trending_series);
+      $('tmdbHint').textContent = `updated ${new Date(data.updated_at).toLocaleString()}`;
+    } catch (err) { $('tmdbBody').textContent = err.message; }
+    finally { $('tmdbRefresh').disabled = false; }
+  }
+  $('tmdbRefresh').addEventListener('click', loadTmdb);
+
+  async function init() {
+    try {
+      const data = await api('/api/roku/studio');
+      studio = data.studio; builtinRows = data.builtin_rows; collections = data.collections || [];
+      $('title').value = studio.title; $('tagline').value = studio.tagline;
+      $('accentOn').checked = !!studio.accent; if (studio.accent) $('accent').value = studio.accent.toLowerCase();
+      $('background').value = studio.background;
+      renderExploreRows(); renderCats(); renderPreview();
+      setStatus('Ready');
+      loadLibrary(true);
+    } catch (err) { setStatus(err.message, 'err'); }
+  }
+  init();
+})();
+</script>
+</body>
+</html>

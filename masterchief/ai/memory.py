@@ -170,6 +170,20 @@ class AIMemory:
             ).fetchall()
         return [dict(row) for row in reversed(rows)]
 
+    def google_sessions(self, user_id: str) -> list[dict[str, str]]:
+        with self._connect() as conn:
+            rows = conn.execute(
+                """SELECT session_id, MAX(created_at) AS updated_at,
+                          (SELECT content FROM ai_turns AS first_turn
+                           WHERE first_turn.user_id = ai_turns.user_id
+                             AND first_turn.session_id = ai_turns.session_id
+                             AND first_turn.role = 'user' ORDER BY id LIMIT 1) AS title
+                   FROM ai_turns WHERE user_id = ? AND session_id LIKE 'google:%'
+                   GROUP BY session_id ORDER BY MAX(id) DESC LIMIT 100""",
+                (user_id,),
+            ).fetchall()
+        return [dict(row) for row in rows]
+
     def relevant_memories(
         self, user_id: str, query: str, limit: int = 6, *, include_default: bool = True
     ) -> list[dict[str, Any]]:

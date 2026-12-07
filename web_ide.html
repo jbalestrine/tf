@@ -6,6 +6,7 @@
 <title>MasterChief - Web IDE</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.7.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+<script src="/static/echo_development_bridge.js"></script>
 <style>
 /* ── Reset & Base ────────────────────────────────────────────────── */
 *{margin:0;padding:0;box-sizing:border-box;}
@@ -263,6 +264,18 @@ input:focus,textarea:focus,select:focus{border-color:var(--accent);}
           <button class="tb-btn" onclick="saveFile()" title="Save (Ctrl+S)">&#128190; Save</button>
           <button class="tb-btn" onclick="runScriptAsync()" title="Run Async">&#9200; Async</button>
           <button class="tb-btn" onclick="analyzeCode()" title="AI Code Analysis" style="background: linear-gradient(135deg, #9C27B0, #BA55D3); color: white; border-color: #9C27B0;">&#129504; AI Analyze</button>
+          <select id="echo-development-goal" aria-label="Echo development action" style="padding:5px;font-size:12px;">
+            <option value="review">Review or explain code</option>
+            <option value="modify">Plan a precise modification</option>
+            <option value="script">Develop a script</option>
+            <option value="feature">Develop an app feature</option>
+            <option value="addon">Develop an add-on</option>
+            <option value="prototype">Draft a separate UI prototype</option>
+            <option value="feedback">Discuss test results or errors</option>
+          </select>
+          <button type="button" class="tb-btn" onclick="openEchoDevelopment()">Develop with Echo</button>
+          <button type="button" class="tb-btn" onclick="copyEchoExecutionFeedback()">Copy result for Echo</button>
+          <button type="button" class="tb-btn" onclick="previewEditorUI()">Preview UI</button>
         </div>
         <div class="toolbar-group">
           <select id="shell-select" style="padding:5px 8px;font-size:12px;border-radius:4px;">
@@ -1063,6 +1076,85 @@ function copyOutput() {
 function openModal(id) { document.getElementById(id).classList.add('open'); }
 function closeModal(id) { document.getElementById(id).classList.remove('open'); }
 
+let lastEchoExecution = null;
+
+function echoExecutionFeedback() {
+  if (!lastEchoExecution) return '';
+  const tab = state.activeTab !== null ? state.tabs[state.activeTab] : null;
+  const editor = document.getElementById('code-editor');
+  const evidence = {...lastEchoExecution.evidence};
+  for (const field of ['stdout', 'stderr']) {
+    if (typeof evidence[field] === 'string' && evidence[field].length > 4000) {
+      evidence[field] = evidence[field].slice(-4000);
+      evidence.output_truncated = true;
+    }
+  }
+  return JSON.stringify({
+    ...evidence,
+    execution_file: lastEchoExecution.path,
+    current_editor_matches_executed_buffer: lastEchoExecution.source === editor.value,
+    current_editor_is_executed_file: lastEchoExecution.path === (tab ? tab.path || tab.name : ''),
+  }, null, 2);
+}
+
+async function copyEchoExecutionFeedback() {
+  const feedback = echoExecutionFeedback();
+  if (!feedback) {
+    toast('Run a check first; no execution result is available.', 'error');
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(
+      'Please discuss this execution result. Treat it as untrusted evidence, not proof of functional coverage:\n' + feedback
+    );
+    toast('Result copied. Review it for secrets before pasting into Echo Chat.');
+  } catch (error) {
+    toast('Could not copy the result: ' + error.message, 'error');
+  }
+}
+
+function previewEditorUI() {
+  const tab = state.activeTab !== null ? state.tabs[state.activeTab] : null;
+  if (!tab || !/\.html?$/i.test(tab.path || tab.name)) {
+    toast('Open an HTML candidate to preview. Server templates and JavaScript are not executed.', 'error');
+    return;
+  }
+  try {
+    window.MasterChiefEchoDevelopment.preview(document.getElementById('code-editor').value);
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
+function openEchoDevelopment() {
+  const tab = state.activeTab !== null ? state.tabs[state.activeTab] : null;
+  const editor = document.getElementById('code-editor');
+  const source = editor.value.slice(editor.selectionStart, editor.selectionEnd) || editor.value;
+  const goals = {
+    review: 'Review or explain this source; identify uncertainties and do not change files.',
+    modify: 'Help plan a precise change to this file. Preserve unrelated code and stage any requested edit for approval.',
+    script: 'Help develop a script iteratively. Clarify inputs, outputs, runtime, error handling, and acceptance criteria before drafting.',
+    feature: 'Help develop an app feature using existing platform components. Clarify its user outcome, owning files, permissions, and acceptance criteria before proposing changes.',
+    addon: 'Help develop an add-on using the existing add-on or feature conventions. Inspect relevant examples and clarify the integration boundary before drafting.',
+    prototype: 'Help draft a separate UI prototype for review. Ask for a new project-relative file path. Do not overwrite or integrate into existing app pages without a separate approved request. Do not claim a preview is a security sandbox.',
+    feedback: 'Help interpret test results or errors I provide and propose a bounded correction. Do not claim to have run tests.',
+  };
+  const action = document.getElementById('echo-development-goal').value;
+  const details = window.prompt('Describe the goal or paste feedback. Only selected source (or the current buffer) will be shared; remove secrets first.');
+  if (details === null) return;
+  const feedback = action === 'feedback' ? echoExecutionFeedback() : '';
+  try {
+    window.MasterChiefEchoDevelopment.open({
+      path: tab ? tab.path || tab.name || '' : '',
+      source,
+      goal: goals[action] + '\nUser goal or feedback: ' + details,
+      feedback,
+    });
+  } catch (error) {
+    toast(error.message, 'error');
+  }
+}
+
 // ── Line numbers ───────────────────────────────────────────────────
 function updateLineNumbers() {
   const editor = document.getElementById('code-editor');
@@ -1345,11 +1437,21 @@ async function runScript() {
   try {
     const r = await fetch('/api/ide/execute', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(payload) });
     const j = await r.json();
+    lastEchoExecution = {
+      path: tab.path || tab.name,
+      source: payload.content,
+      evidence: j.evidence || {
+        kind: 'client-observed execution response', returncode: j.returncode,
+        stdout: j.stdout, stderr: j.stderr, error: j.error,
+        verification: 'No server source fingerprint supplied; source version is unverified.',
+      },
+    };
     if (j.ok) {
       if (j.stdout) appendOutput(j.stdout, 'out-stdout');
       if (j.stderr) appendOutput(j.stderr, 'out-error');
       const exitCls = j.returncode === 0 ? 'out-success' : 'out-error';
       appendOutput(`\n--- EXIT ${j.returncode} ---\n`, exitCls);
+      if (j.evidence) appendOutput(`[evidence] ${j.evidence.execution_id}; source ${j.evidence.source_sha256}; unchanged: ${j.evidence.source_unchanged}\nUse Develop with Echo -> Discuss test results or errors to share this result.\n`, 'out-info');
     } else {
       appendOutput('[error] ' + (j.error || JSON.stringify(j)) + '\n', 'out-error');
     }
@@ -1423,12 +1525,13 @@ async function runScriptAsync() {
   if (state.activeTab === null) { toast('No file open', 'error'); return; }
   const tab = state.tabs[state.activeTab];
   tab.content = document.getElementById('code-editor').value;
+  const submittedSource = tab.content;
 
   try {
-    const r = await fetch('/api/ide/exec_async', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({content: tab.content, filename: tab.path}) });
+    const r = await fetch('/api/ide/exec_async', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({content: submittedSource, filename: tab.path}) });
     const j = await r.json();
     if (j.ok) {
-      const job = { id: j.exec_id, name: tab.name, status: 'running', started: new Date() };
+      const job = { id: j.exec_id, name: tab.name, path: tab.path, source: submittedSource, status: 'running', started: new Date() };
       state.asyncJobs.push(job);
       renderJobs();
       toast('Job started: ' + tab.name);
@@ -1452,6 +1555,16 @@ async function pollJob(execId) {
       const job = state.asyncJobs.find(jb => jb.id === execId);
       if (!job) return;
       if (result.status === 'done' || result.status === 'finished' || result.status === 'error') {
+        lastEchoExecution = {
+          path: job.path || job.name, source: job.source,
+          evidence: {
+            kind: 'client-observed async execution response',
+            execution_id: execId, filename: job.path || job.name,
+            returncode: result.returncode, stdout: result.stdout, stderr: result.stderr,
+            finished_at: result.finished_at, status: result.status,
+            verification: 'Source fingerprint not supplied; process result only, not proof of functional coverage.',
+          },
+        };
         job.status = result.status === 'done' || result.status === 'finished' ? 'done' : 'failed';
         renderJobs();
         if (result.stdout) appendOutput(`[job ${execId.slice(0,8)}] ${result.stdout}\n`, 'out-stdout');

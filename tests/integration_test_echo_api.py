@@ -61,6 +61,113 @@ class TestEchoAPI(unittest.TestCase):
         self.assertIn(b'persona:persona', response.data)
         self.assertNotIn(b'/api/ide/save', response.data)
 
+    def test_chat01_uses_only_the_shared_raw_model_and_supplied_history(self):
+        page = self.client.get('/echo-chat01')
+        self.assertEqual(page.status_code, 200)
+        self.assertIn(b'Minimal local GGUF test', page.data)
+        with patch('masterchief.ai.engine.get_ai_engine') as get_engine:
+            engine = get_engine.return_value
+            engine._configured_model_path.return_value = r'C:\models\mistral-test.gguf'
+            engine.generate_text.return_value = ' Hello. '
+            response = self.client.post('/api/echo/chat01', headers={'Origin': 'http://localhost'}, json={
+                'message': 'How are you?',
+                'history': [
+                    {'role': 'user', 'content': 'Hi'},
+                    {'role': 'assistant', 'content': 'Hello'},
+                ],
+            })
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json['response'], 'Hello.')
+        self.assertGreaterEqual(response.json['server_seconds'], 0)
+        engine.generate_text.assert_called_once_with(
+            '[INST] Hi [/INST] Hello</s>[INST] How are you? [/INST]',
+            max_tokens=512, temperature=0.75, model_path=r'C:\models\mistral-test.gguf',
+        )
+        engine.respond.assert_not_called()
+        engine.memory.assert_not_called()
+
+    def test_chat01_rejects_bad_requests_and_surfaces_model_errors(self):
+        headers = {'Origin': 'http://localhost'}
+        with patch('masterchief.ai.engine.get_ai_engine') as get_engine:
+            engine = get_engine.return_value
+            self.assertEqual(self.client.post('/api/echo/chat01', json={'message': 'Hi'}).status_code, 403)
+            for body in (
+                {'message': ''},
+                {'message': 'x' * 4001},
+                {'message': 'Hi', 'experiment': 'invalid'},
+                {'message': 'Hi', 'history': [{'role': 'assistant', 'content': 'Hello'}]},
+                {'message': 'Hi', 'history': [
+                    {'role': 'assistant', 'content': 'Hello'}, {'role': 'user', 'content': 'Hi'},
+                ]},
+            ):
+                self.assertEqual(self.client.post('/api/echo/chat01', headers=headers, json=body).status_code, 400)
+            get_engine.assert_not_called()
+            engine._configured_model_path.return_value = r'C:\models\mistral-test.gguf'
+            engine.generate_text.return_value = None
+            engine._model_error.return_value = 'Model worker timed out.'
+            response = self.client.post('/api/echo/chat01', headers=headers, json={'message': 'Hi'})
+            self.assertEqual(response.status_code, 503)
+            self.assertEqual(response.json['error'], 'Model worker timed out.')
+
+    def test_chat01_diagnostic_modes_change_only_the_grammar(self):
+        headers = {'Origin': 'http://localhost'}
+        with patch('masterchief.ai.engine.get_ai_engine') as get_engine:
+            engine = get_engine.return_value
+            engine._configured_model_path.return_value = r'C:\models\mistral-test.gguf'
+            engine._build_prompt.return_value = 'same Echo prompt'
+            engine.generate_text.return_value = '{"response":"Hi","tool_calls":[]}'
+            for mode in ('echo_prompt', 'echo_json'):
+                response = self.client.post('/api/echo/chat01', headers=headers, json={
+                    'message': 'Hi', 'experiment': mode,
+                })
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.json['experiment'], mode)
+            calls = engine.generate_text.call_args_list
+            self.assertEqual(calls[0].args, calls[1].args)
+            self.assertEqual(calls[0].args, ('same Echo prompt',))
+            self.assertEqual(calls[0].kwargs, {
+                'max_tokens': 512, 'temperature': 0.75,
+                'model_path': r'C:\models\mistral-test.gguf', 'json_mode': False,
+            })
+            self.assertEqual(calls[1].kwargs, {
+                'max_tokens': 512, 'temperature': 0.75,
+                'model_path': r'C:\models\mistral-test.gguf', 'json_mode': True,
+                'require_json_grammar': True,
+            })
+            rejected = self.client.post('/api/echo/chat01', headers=headers, json={
+                'message': 'Hi', 'experiment': 'echo_json',
+                'history': [{'role': 'user', 'content': 'Old'}, {'role': 'assistant', 'content': 'Reply'}],
+            })
+            self.assertEqual(rejected.status_code, 400)
+            self.assertEqual(engine.generate_text.call_count, 2)
+
+    def test_local_chat_returns_transient_diagnostics_without_message_text(self):
+        from masterchief.ai.progress import report_model_attempt, report_model_result, report_progress
+
+        def execute(*args, **kwargs):
+            report_progress("waiting")
+            report_model_attempt(200, 512)
+            report_progress("generating")
+            report_model_result({
+                "prompt_tokens": 180, "completion_tokens": 42,
+                "model_seconds": 1.5, "finish_reason": "stop",
+                "prompt": "private message",
+            })
+            return {"ok": True, "response": "reply", "source": "local_mistral"}
+
+        with patch('managers.echo_eggdrop.EchoEggdropBot') as bot_type:
+            bot_type.return_value.execute.side_effect = execute
+            response = self.client.post('/api/echo/chat', json={
+                'message': 'private message', 'request_id': 'a' * 32,
+            })
+            self.assertTrue(bot_type.return_value.execute.call_args.kwargs['script_drafts'])
+        self.assertEqual(response.status_code, 200)
+        diagnostics = response.json['diagnostics']
+        self.assertEqual(diagnostics['model_attempts'][0]['completion_tokens'], 42)
+        self.assertEqual(diagnostics['model_attempts'][0]['finish_reason'], 'stop')
+        self.assertIn('generating', diagnostics['stage_seconds'])
+        self.assertNotIn('private message', json.dumps(diagnostics))
+
     def test_anonymous_chat_profile_id_is_shared_with_history(self):
         from masterchief.ai.memory import AIMemory
 
@@ -237,6 +344,47 @@ class TestEchoAPI(unittest.TestCase):
                         )
                         self.assertIn('denied', response.get_json()['response'])
                         run.assert_not_called()
+
+    def test_echo_permissions_api_requires_admin_same_origin_and_valid_values(self):
+        headers = {'Origin': 'http://localhost'}
+        with patch('main._echo_operator_account_authorized', return_value=False):
+            self.assertEqual(self.client.get('/api/echo/permissions').status_code, 403)
+            self.assertEqual(
+                self.client.post('/api/echo/permissions', json={'run_scripts': True}, headers=headers).status_code,
+                403,
+            )
+        with patch('main._echo_operator_account_authorized', return_value=True), \
+             patch('main.current_user', new=Mock()) as user, \
+             patch('main._echo_operator_audit') as audit:
+            user.get_id.return_value = 'admin'
+            listing = self.client.get('/api/echo/permissions').get_json()
+            self.assertIn('auto_apply_changes', listing['settings'])
+            self.assertTrue(any(field['name'] == 'run_scripts' for field in listing['fields']))
+            cross_origin = self.client.post(
+                '/api/echo/permissions', json={'run_scripts': True},
+                headers={'Origin': 'https://other.example'},
+            )
+            self.assertEqual(cross_origin.status_code, 403)
+            invalid = self.client.post('/api/echo/permissions', json={'bogus': True}, headers=headers)
+            self.assertEqual(invalid.status_code, 400)
+            with patch('masterchief.ai.permissions.save_permissions', return_value={'run_scripts': True}) as save:
+                saved = self.client.post('/api/echo/permissions', json={'run_scripts': True}, headers=headers)
+            self.assertTrue(saved.get_json()['ok'])
+            save.assert_called_once()
+            audit.assert_called_once_with('echo_permissions_updated', changes={'run_scripts': True})
+
+    def test_chat01_full_control_mode_is_admin_only(self):
+        headers = {'Origin': 'http://localhost'}
+        payload = {'message': 'write a script and run it', 'experiment': 'echo_full'}
+        with patch('main._echo_admin_respond', return_value='done') as respond:
+            with patch('main._echo_operator_account_authorized', return_value=False):
+                denied = self.client.post('/api/echo/chat01', json=payload, headers=headers)
+            self.assertEqual(denied.status_code, 403)
+            respond.assert_not_called()
+            with patch('main._echo_operator_account_authorized', return_value=True):
+                allowed = self.client.post('/api/echo/chat01', json=payload, headers=headers)
+            self.assertEqual(allowed.get_json()['response'], 'done')
+            respond.assert_called_once_with('write a script and run it', 'chat01-admin')
 
     def test_chat_custom_command_executes_temporary_script(self):
         with tempfile.TemporaryDirectory() as temp_dir:

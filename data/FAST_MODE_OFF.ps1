@@ -1,0 +1,2 @@
+#FAST MODE ON - setx ECHO_FAST_CPU "1"
+setx ECHO_FAST_CPU "0"

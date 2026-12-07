@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MasterChief Multiview</title>
+  <style>
+    :root { --bg:#0a0f18; --card:#0e1726; --card2:#13203a; --border:#1c2d45; --text:#e1ecf8; --muted:#839bc0; --blue:#0078d4; --cyan:#4fc3f7; --bad:#f1707b; }
+    * { box-sizing:border-box; }
+    body { margin:0; background:var(--bg); color:var(--text); font:14px "Segoe UI", system-ui, sans-serif; height:100vh; display:flex; flex-direction:column; }
+    a { color:var(--cyan); }
+    header { display:flex; align-items:center; gap:12px; padding:10px 16px; border-bottom:1px solid var(--border); background:var(--card); flex-wrap:wrap; }
+    header h1 { margin:0 12px 0 0; font-size:17px; letter-spacing:.5px; }
+    header h1 span { color:var(--cyan); }
+    header label { color:var(--muted); font-size:12px; display:flex; align-items:center; gap:6px; }
+    input, select, button { font:inherit; color:var(--text); background:var(--card2); border:1px solid var(--border); border-radius:4px; padding:6px 9px; }
+    button { cursor:pointer; }
+    button:hover { border-color:var(--blue); }
+    button.primary { background:var(--blue); border-color:var(--blue); }
+    .spacer { flex:1; }
+    main { flex:1; display:flex; min-height:0; }
+    aside { width:300px; border-right:1px solid var(--border); display:flex; flex-direction:column; min-height:0; background:var(--card); }
+    aside.hidden { display:none; }
+    .search { padding:10px; display:flex; gap:6px; }
+    .search input { flex:1; }
+    #resultInfo { padding:0 10px 6px; color:var(--muted); font-size:12px; }
+    #results { overflow:auto; flex:1; padding:0 6px 10px; }
+    .result { display:flex; align-items:center; gap:8px; padding:6px; border-radius:4px; cursor:pointer; }
+    .result:hover { background:var(--card2); }
+    .result img, .result .noimg { width:40px; height:30px; object-fit:contain; background:#000; border-radius:3px; flex:none; }
+    .result div { min-width:0; }
+    .result strong, .result small { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .result small { color:var(--muted); }
+    section.stage { flex:1; display:flex; flex-direction:column; min-width:0; padding:10px; gap:8px; }
+    #collapsed { display:flex; gap:6px; flex-wrap:wrap; }
+    #collapsed:empty { display:none; }
+    .chip { background:var(--card2); border:1px solid var(--border); border-radius:14px; padding:4px 10px; display:flex; gap:8px; align-items:center; }
+    .chip button { padding:1px 7px; }
+    #grid { flex:1; display:grid; gap:8px; min-height:0; grid-auto-rows:1fr; }
+    #grid:fullscreen { background:#000; padding:6px; }
+    #grid.focus { grid-template-columns:3fr 1fr; }
+    #grid.focus .tile.main { grid-column:1; grid-row:1 / span var(--side-rows, 1); }
+    #grid.focus .tile:not(.main) { grid-column:2; }
+    .tile { position:relative; background:#000; border:1px solid var(--border); border-radius:6px; overflow:hidden; min-height:0; }
+    .tile.audible { border-color:var(--cyan); }
+    .tile video { width:100%; height:100%; object-fit:contain; display:block; background:#000; }
+    .bar { position:absolute; left:0; right:0; top:0; display:flex; align-items:center; gap:4px; padding:5px 6px; background:linear-gradient(#000c, #0000); opacity:0; transition:opacity .15s; }
+    .tile:hover .bar, .tile:focus-within .bar { opacity:1; }
+    .bar .name { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600; text-shadow:0 1px 2px #000; }
+    .bar button { padding:2px 7px; font-size:12px; background:#0e1726cc; }
+    .msg { position:absolute; left:8px; right:8px; bottom:8px; font-size:12px; color:var(--muted); text-shadow:0 1px 2px #000; pointer-events:none; }
+    .msg.bad { color:var(--bad); }
+    .empty { grid-column:1 / -1; display:flex; align-items:center; justify-content:center; color:var(--muted); border:1px dashed var(--border); border-radius:6px; text-align:center; padding:20px; }
+    #toast { position:fixed; right:16px; bottom:16px; background:var(--card2); border:1px solid var(--blue); padding:10px 14px; border-radius:6px; max-width:420px; display:none; z-index:9; }
+    #toast.bad { border-color:var(--bad); }
+    dialog { background:var(--card); color:var(--text); border:1px solid var(--border); border-radius:8px; max-width:560px; }
+    dialog::backdrop { background:#000a; }
+    dialog ol { padding-left:20px; line-height:1.6; }
+    dialog .actions { display:flex; gap:8px; justify-content:flex-end; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>MASTERCHIEF <span>MULTIVIEW</span></h1>
+    <button id="toggleSearch" type="button" title="Show or hide the channel search">Channels</button>
+    <label>Layout
+      <select id="layout"><option value="grid">Grid</option><option value="focus">Focus 1 + N</option></select>
+    </label>
+    <label>Playback
+      <select id="mode" title="Auto plays directly and switches to the MasterChief relay when the browser is blocked">
+        <option value="auto">Auto</option><option value="proxy">Always via MasterChief</option><option value="direct">Direct only</option>
+      </select>
+    </label>
+    <label>Roku IP <input id="rokuIp" placeholder="192.168.1.25" size="13"></label>
+    <span class="spacer"></span>
+    <button id="castBtn" type="button" class="primary">Cast this grid</button>
+    <a href="/media/roku">Roku Builder</a>
+  </header>
+  <main>
+    <aside id="searchPanel">
+      <form class="search" id="searchForm">
+        <input id="query" placeholder="Search news, movies, channels..." autocomplete="off">
+        <button type="submit">Find</button>
+      </form>
+      <div id="resultInfo">Searches the latest playlist saved by the Roku Builder. Click a result to add it (up to 8).</div>
+      <div id="results"></div>
+    </aside>
+    <section class="stage">
+      <div id="collapsed"></div>
+      <div id="grid"></div>
+    </section>
+  </main>
+  <div id="toast"></div>
+  <dialog id="castDialog">
+    <h3>Show this grid on the TV</h3>
+    <p>Roku apps can only play one video at a time, so the whole grid goes to the TV with screen mirroring from this PC:</p>
+    <ol>
+      <li>On the Roku open <b>Settings &gt; System &gt; Screen mirroring</b> and choose <b>Prompt</b> or <b>Always allow</b>.</li>
+      <li>On this Windows PC press <b>Windows + K</b> and pick your Roku. Accept the prompt on the TV.</li>
+      <li>Press <b>Windows + P</b> and choose <b>Duplicate</b> (or move this window to the Roku display when using Extend).</li>
+      <li>Click <b>Full screen grid</b> below. Press Esc to leave full screen.</li>
+    </ol>
+    <p>To play a single tile natively on the TV instead, enter the Roku IP above and use the tile's <b>TV</b> button.</p>
+    <div class="actions">
+      <button type="button" id="closeCast">Close</button>
+      <button type="button" class="primary" id="fullGrid">Full screen grid</button>
+    </div>
+  </dialog>
+
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.js"></script>
+  <script>
+    const MAX_TILES = 8;
+    const STORE = 'masterchief.multiview.v1';
+    const $ = id => document.getElementById(id);
+    const saved = (() => { try { return JSON.parse(localStorage.getItem(STORE) || '{}'); } catch (e) { return {}; } })();
+    const state = {
+      tiles: Array.isArray(saved.tiles) ? saved.tiles.slice(0, MAX_TILES) : [],
+      layout: saved.layout === 'focus' ? 'focus' : 'grid',
+      mode: ['auto', 'proxy', 'direct'].includes(saved.mode) ? saved.mode : 'auto',
+      focusId: saved.focusId || null,
+      audibleId: saved.audibleId || null,
+      searchHidden: !!saved.searchHidden,
+    };
+    const players = new Map();
+    let nextId = Date.now();
+    $('rokuIp').value = localStorage.getItem('masterchief.roku.deviceIp') || '';
+
+    function persist() {
+      const tiles = state.tiles.map(({ id, title, group, url, proxy_url, stream_format, collapsed }) => ({ id, title, group, url, proxy_url, stream_format, collapsed }));
+      localStorage.setItem(STORE, JSON.stringify({ tiles, layout: state.layout, mode: state.mode, focusId: state.focusId, audibleId: state.audibleId, searchHidden: state.searchHidden }));
+    }
+
+    let toastTimer = null;
+    function notify(text, bad = false) {
+      const toast = $('toast');
+      toast.textContent = text;
+      toast.className = bad ? 'bad' : '';
+      toast.style.display = 'block';
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { toast.style.display = 'none'; }, bad ? 9000 : 4000);
+    }
+
+    async function requestJson(url, options = {}) {
+      const response = await fetch(url, Object.assign({ credentials: 'same-origin' }, options));
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok || body.ok === false) throw new Error(body.error || `Request failed (HTTP ${response.status})`);
+      return body;
+    }
+
+    function guessFormat(tile) {
+      if (tile.stream_format) return tile.stream_format;
+      const path = (() => { try { return new URL(tile.url).pathname.toLowerCase(); } catch (e) { return ''; } })();
+      if (path.endsWith('.m3u8')) return 'hls';
+      if (path.endsWith('.ts') || /\/\d+$/.test(path)) return 'mp2ts';
+      if (/\.(avi|wmv|flv)$/.test(path)) return 'unsupported';
+      return 'native';
+    }
+
+    function wantsProxy(tile) {
+      if (state.mode === 'proxy') return true;
+      if (state.mode === 'direct' || !tile.proxy_url) return false;
+      return tile.useProxy === true || (location.protocol === 'https:' && tile.url.startsWith('http:'));
+    }
+
+    function destroyPlayer(id) {
+      const player = players.get(id);
+      if (!player) return;
+      try { if (player.hls) player.hls.destroy(); } catch (e) {}
+      try { if (player.ts) { player.ts.pause(); player.ts.unload(); player.ts.detachMediaElement(); player.ts.destroy(); } } catch (e) {}
+      try { player.video.removeAttribute('src'); player.video.load(); } catch (e) {}
+      players.delete(id);
+    }
+
+    function setMessage(tile, text, bad = false) {
+      const el = document.querySelector(`.tile[data-id="${tile.id}"] .msg`);
+      if (!el) return;
+      el.textContent = text;
+      el.className = bad ? 'msg bad' : 'msg';
+    }
+
+    function failed(tile, reason) {
+      if (state.mode === 'auto' && !tile.useProxy && tile.proxy_url) {
+        tile.useProxy = true;
+        setMessage(tile, 'Direct playback was blocked; retrying through MasterChief...');
+        startPlayer(tile);
+        return;
+      }
+      const offline = /manifestParsingError|manifestLoadError|levelEmptyError/.test(reason);
+      setMessage(tile, offline ? 'This channel is offline or not sending video right now.' : `Playback failed: ${reason}`, true);
+    }
+
+    function startPlayer(tile) {
+      destroyPlayer(tile.id);
+      const video = document.querySelector(`.tile[data-id="${tile.id}"] video`);
+      if (!video) return;
+      const viaProxy = wantsProxy(tile);
+      const src = viaProxy ? tile.proxy_url : tile.url;
+      const format = guessFormat(tile);
+      if (format === 'unsupported') return setMessage(tile, 'Browsers and Roku cannot play AVI, WMV or FLV files. Pick another version of this title.', true);
+      const player = { video };
+      players.set(tile.id, player);
+      video.muted = state.audibleId !== tile.id;
+      setMessage(tile, viaProxy ? 'Loading via MasterChief...' : 'Loading...');
+      video.onplaying = () => setMessage(tile, '');
+      video.onerror = () => failed(tile, 'the browser could not open this stream');
+      if (format === 'hls' && window.Hls && Hls.isSupported()) {
+        const hls = new Hls({ liveDurationInfinity: true, backBufferLength: 30 });
+        player.hls = hls;
+        hls.on(Hls.Events.ERROR, (_, info) => {
+          if (!info.fatal) return;
+          if (info.type === Hls.ErrorTypes.MEDIA_ERROR) { hls.recoverMediaError(); return; }
+          failed(tile, info.details || 'HLS error');
+        });
+        hls.loadSource(src);
+        hls.attachMedia(video);
+      } else if (format === 'mp2ts' && window.mpegts && mpegts.getFeatureList().mseLivePlayback) {
+        const ts = mpegts.createPlayer({ type: 'mpegts', isLive: true, url: new URL(src, location.href).href }, { enableStashBuffer: false, liveBufferLatencyChasing: true });
+        player.ts = ts;
+        ts.on(mpegts.Events.ERROR, (type, detail) => failed(tile, `${type} ${detail || ''}`.trim()));
+        ts.attachMediaElement(video);
+        ts.load();
+      } else {
+        video.src = src;
+      }
+      video.play().catch(() => {
+        video.muted = true;
+        video.play().catch(() => {});
+      });
+    }
+
+    function tileButton(label, title, handler) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.title = title;
+      button.addEventListener('click', event => { event.stopPropagation(); handler(); });
+      return button;
+    }
+
+    function render() {
+      const grid = $('grid');
+      const collapsed = $('collapsed');
+      const open = state.tiles.filter(t => !t.collapsed);
+      if (state.layout === 'focus' && !open.some(t => t.id === state.focusId)) state.focusId = open.length ? open[0].id : null;
+      const keep = new Set(open.map(t => t.id));
+      for (const id of [...players.keys()]) if (!keep.has(id)) destroyPlayer(id);
+      const existing = new Map([...grid.querySelectorAll('.tile')].map(el => [el.dataset.id, el]));
+      grid.querySelectorAll('.empty').forEach(el => el.remove());
+
+      for (const [id, el] of existing) if (!keep.has(id)) el.remove();
+      const ordered = state.layout === 'focus'
+        ? [...open.filter(t => t.id === state.focusId), ...open.filter(t => t.id !== state.focusId)]
+        : open;
+      ordered.forEach((tile, index) => {
+        let el = existing.get(tile.id);
+        const fresh = !el;
+        if (fresh) {
+          el = document.createElement('div');
+          el.className = 'tile';
+          el.dataset.id = tile.id;
+          const video = document.createElement('video');
+          video.playsInline = true;
+          video.autoplay = true;
+          video.addEventListener('dblclick', () => toggleFullscreen(el));
+          const bar = document.createElement('div');
+          bar.className = 'bar';
+          const name = document.createElement('span');
+          name.className = 'name';
+          name.textContent = tile.title;
+          name.title = `${tile.title}${tile.group ? ' | ' + tile.group : ''}`;
+          bar.append(
+            name,
+            tileButton('🔊', 'Listen to this tile (mutes the others)', () => setAudible(tile.id)),
+            tileButton('⤢', 'Maximize in the grid', () => maximize(tile.id)),
+            tileButton('⛶', 'Full screen', () => toggleFullscreen(el)),
+            tileButton('⧉', 'Pop out (picture-in-picture)', () => popOut(tile.id)),
+            tileButton('TV', 'Send to the Roku', () => sendToTv(tile)),
+            tileButton('–', 'Collapse (stops this stream until expanded)', () => setCollapsed(tile.id, true)),
+            tileButton('✕', 'Remove', () => removeTile(tile.id)),
+          );
+          const msg = document.createElement('div');
+          msg.className = 'msg';
+          el.append(video, bar, msg);
+        }
+        el.classList.toggle('main', state.layout === 'focus' && tile.id === state.focusId);
+        el.classList.toggle('audible', tile.id === state.audibleId);
+        // Only move tiles whose position changed so playing videos are not re-inserted.
+        if (grid.children[index] !== el) grid.insertBefore(el, grid.children[index] || null);
+        if (fresh || !players.has(tile.id)) startPlayer(tile);
+      });
+
+      const count = ordered.length;
+      grid.className = state.layout === 'focus' && count > 1 ? 'focus' : '';
+      if (grid.className === 'focus') {
+        grid.style.gridTemplateColumns = '';
+        grid.style.setProperty('--side-rows', String(Math.max(1, count - 1)));
+      } else {
+        const columns = count <= 1 ? 1 : count <= 4 ? 2 : count <= 6 ? 3 : 4;
+        grid.style.gridTemplateColumns = `repeat(${columns}, 1fr)`;
+      }
+      if (!count) {
+        const empty = document.createElement('div');
+        empty.className = 'empty';
+        empty.textContent = state.tiles.length
+          ? 'All tiles are collapsed. Expand one above.'
+          : 'Search for channels on the left and click them to build a wall of up to 8 streams: news, a movie, the markets...';
+        grid.appendChild(empty);
+      }
+
+      collapsed.replaceChildren(...state.tiles.filter(t => t.collapsed).map(tile => {
+        const chip = document.createElement('span');
+        chip.className = 'chip';
+        const label = document.createElement('span');
+        label.textContent = tile.title;
+        chip.append(label, tileButton('Expand', 'Show and restart this stream', () => setCollapsed(tile.id, false)), tileButton('✕', 'Remove', () => removeTile(tile.id)));
+        return chip;
+      }));
+      $('layout').value = state.layout;
+      $('mode').value = state.mode;
+      $('searchPanel').classList.toggle('hidden', state.searchHidden);
+      persist();
+    }
+
+    function addTile(channel) {
+      if (state.tiles.some(t => t.url === channel.url)) return notify(`${channel.title} is already on the wall.`);
+      if (state.tiles.length >= MAX_TILES) return notify('All 8 tiles are in use. Remove one first.', true);
+      const tile = { id: `t${nextId++}`, title: channel.title || 'Stream', group: channel.group || '', url: channel.url, proxy_url: channel.proxy_url || '', stream_format: channel.stream_format || '', collapsed: false };
+      state.tiles.push(tile);
+      if (!state.audibleId) state.audibleId = tile.id;
+      render();
+    }
+
+    function removeTile(id) {
+      destroyPlayer(id);
+      state.tiles = state.tiles.filter(t => t.id !== id);
+      if (state.audibleId === id) state.audibleId = null;
+      render();
+    }
+
+    function setCollapsed(id, collapsed) {
+      const tile = state.tiles.find(t => t.id === id);
+      if (!tile) return;
+      tile.collapsed = collapsed;
+      if (collapsed) destroyPlayer(id);
+      render();
+    }
+
+    function setAudible(id) {
+      state.audibleId = state.audibleId === id ? null : id;
+      for (const [tileId, player] of players) player.video.muted = tileId !== state.audibleId;
+      render();
+    }
+
+    function maximize(id) {
+      if (state.layout === 'focus' && state.focusId === id) {
+        state.layout = 'grid';
+      } else {
+        state.layout = 'focus';
+        state.focusId = id;
+      }
+      render();
+    }
+
+    function toggleFullscreen(el) {
+      if (document.fullscreenElement) document.exitFullscreen();
+      else el.requestFullscreen().catch(() => notify('This browser blocked full screen.', true));
+    }
+
+    async function popOut(id) {
+      const player = players.get(id);
+      if (!player || !document.pictureInPictureEnabled) return notify('Picture-in-picture is not available in this browser.', true);
+      try {
+        if (document.pictureInPictureElement === player.video) await document.exitPictureInPicture();
+        else await player.video.requestPictureInPicture();
+      } catch (error) { notify(`Pop out failed: ${error.message}`, true); }
+    }
+
+    async function sendToTv(tile) {
+      const device = $('rokuIp').value.trim();
+      if (!device) { $('rokuIp').focus(); return notify('Enter the Roku IP address at the top first.', true); }
+      localStorage.setItem('masterchief.roku.deviceIp', device);
+      try {
+        const body = await requestJson('/api/roku/send-to-tv', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ device, url: tile.url, title: tile.title, stream_format: tile.stream_format }),
+        });
+        notify(body.message || 'Sent to the TV.');
+      } catch (error) { notify(`Send to TV failed: ${error.message}`, true); }
+    }
+
+    async function search(query) {
+      $('resultInfo').textContent = 'Searching...';
+      try {
+        const body = await requestJson(`/api/roku/multiview/channels?q=${encodeURIComponent(query)}&limit=100`);
+        const results = $('results');
+        results.replaceChildren(...body.channels.map(channel => {
+          const row = document.createElement('div');
+          row.className = 'result';
+          row.title = 'Add to the wall';
+          let image;
+          if (channel.logo) {
+            image = document.createElement('img');
+            image.loading = 'lazy';
+            image.referrerPolicy = 'no-referrer';
+            image.src = channel.logo;
+            image.onerror = () => { image.style.visibility = 'hidden'; };
+          } else {
+            image = document.createElement('span');
+            image.className = 'noimg';
+          }
+          const text = document.createElement('div');
+          const name = document.createElement('strong');
+          name.textContent = channel.title;
+          const group = document.createElement('small');
+          group.textContent = channel.group;
+          text.append(name, group);
+          row.append(image, text);
+          row.addEventListener('click', () => addTile(channel));
+          return row;
+        }));
+        $('resultInfo').textContent = `${body.matched.toLocaleString()} match${body.matched === 1 ? '' : 'es'} in ${body.total.toLocaleString()} entries${body.matched > body.channels.length ? ` (showing ${body.channels.length}; refine the search)` : ''}. Click to add.`;
+      } catch (error) {
+        $('resultInfo').textContent = error.message;
+      }
+    }
+
+    // Proxy links are signed by the server; refresh them in case its key changed since they were saved.
+    async function refreshSignedLinks() {
+      await Promise.all(state.tiles.map(async tile => {
+        try {
+          const body = await requestJson(`/api/roku/multiview/channels?url=${encodeURIComponent(tile.url)}&limit=1`);
+          if (body.channels.length) tile.proxy_url = body.channels[0].proxy_url;
+        } catch (e) {}
+      }));
+      persist();
+    }
+
+    $('searchForm').addEventListener('submit', event => { event.preventDefault(); search($('query').value.trim()); });
+    $('toggleSearch').addEventListener('click', () => { state.searchHidden = !state.searchHidden; render(); });
+    $('layout').addEventListener('change', event => { state.layout = event.target.value; render(); });
+    $('mode').addEventListener('change', event => {
+      state.mode = event.target.value;
+      state.tiles.forEach(tile => { tile.useProxy = false; if (!tile.collapsed) startPlayer(tile); });
+      persist();
+    });
+    $('rokuIp').addEventListener('change', event => localStorage.setItem('masterchief.roku.deviceIp', event.target.value.trim()));
+    $('castBtn').addEventListener('click', () => $('castDialog').showModal());
+    $('closeCast').addEventListener('click', () => $('castDialog').close());
+    $('fullGrid').addEventListener('click', () => {
+      $('castDialog').close();
+      $('grid').requestFullscreen().catch(() => notify('This browser blocked full screen.', true));
+    });
+
+    refreshSignedLinks().finally(render);
+    search('');
+  </script>
+</body>
+</html>

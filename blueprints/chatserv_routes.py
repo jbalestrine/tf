@@ -126,6 +126,23 @@ def _run_model(channel: dict, user: dict, prompt: str, session_id: str, kind: st
     return reply
 
 
+_ECHO_ADDRESS = re.compile(r"^\s*(?:@echo\b|echo\s*[:,])\s*", re.IGNORECASE)
+
+
+def _admin_echo(channel: dict, user: dict, prompt: str):
+    """Give the signed-in platform admin full Echo control from a room; None means use room mode."""
+    handler = current_app.config.get("CHAT_SERV_ADMIN_HANDLER")
+    if not prompt or not callable(handler) or not _platform_admin() or not _same_origin():
+        return None
+    reply = handler(prompt, channel["name"])
+    if reply is None:
+        return None
+    _manager().add_message(channel["name"], user["id"], user["nick"], "user", prompt)
+    reply_text = str(reply).strip() or "Done."
+    _manager().add_message(channel["name"], None, "Echo", "echo", reply_text[:8000])
+    return _system_reply(reply_text, channel["name"])
+
+
 def _dispatch_chat_command(text: str, requested_channel: str | None):
     manager = _manager()
     command = text.strip()
@@ -231,6 +248,9 @@ def _dispatch_chat_command(text: str, requested_channel: str | None):
         prompt = command.split(maxsplit=1)[1].strip()
         if not prompt:
             raise ChatServError("Usage: !ask <message for Echo>")
+        admin_reply = _admin_echo(context, user, prompt)
+        if admin_reply is not None:
+            return admin_reply
         reply = _run_model(context, user, prompt, f"chatserv-{context['name']}")
         return _system_reply(reply, context["name"])
     if lowered.startswith("!bot "):
@@ -308,6 +328,9 @@ def _dispatch_chat_command(text: str, requested_channel: str | None):
             manager.add_message(context["name"], None, "Echo", "echo", str(handled))
             return _system_reply(str(handled), context["name"])
         if token == "!write":
+            admin_reply = _admin_echo(context, user, command)
+            if admin_reply is not None:
+                return admin_reply
             return _system_reply(
                 "Open Echo Chat in Agent mode to draft a file proposal for approval.", context["name"]
             )
@@ -342,6 +365,11 @@ def _dispatch_chat_command(text: str, requested_channel: str | None):
             raise ChatServError("Echo did not recognize that command.")
         manager.add_message(context["name"], None, "Echo", "echo", str(handled))
         return _system_reply(str(handled), context["name"])
+
+    if _ECHO_ADDRESS.match(command):
+        admin_reply = _admin_echo(context, user, _ECHO_ADDRESS.sub("", command, count=1).strip())
+        if admin_reply is not None:
+            return admin_reply
 
     message = manager.add_message(context["name"], user["id"], user["nick"], "user", command)
     return jsonify({"ok": True, "response": "", "channel": context["name"], "message": message})

@@ -6,6 +6,20 @@
       "script": "echo/accent_engine.py",
       "enabled": true,
       "operator_required": true
+    },
+    {
+      "name": "horadrim",
+      "description": "HORADRIC_SCROLL = \"\"\" ✨ Stay awhile and listen... 🌙  Within these MasterChief tomes lies the craft of the last Horadrim: - Every script begins as a spark over",
+      "script": "horadrim.py",
+      "enabled": true,
+      "operator_required": true
+    },
+    {
+      "name": "masterchiefecho",
+      "description": "echo mem chat",
+      "script": "recall_sessions.py",
+      "enabled": true,
+      "operator_required": true
     }
   ]
 }

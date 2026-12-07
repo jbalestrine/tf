@@ -10,6 +10,573 @@
     "tags": [],
     "priority": "medium",
     "status": "todo",
-    "created_at": "2026-06-04T00:28:13.179353"
+    "created_at": "2026-06-04T00:28:13.179353",
+    "type": "task",
+    "parent_id": null,
+    "depends_on": [],
+    "progress": 0,
+    "blocked_reason": "",
+    "updated_at": "2026-11-23T21:43:56.162160+00:00"
+  },
+  {
+    "id": "59671c98-a805-45dc-aef5-298934afc089",
+    "title": "Evolving Archetype Studio into the MasterChief architecture catalog",
+    "description": "Turn the hub-and-spoke map into a navigable, editable, technology-neutral catalog of MasterChief capabilities. Progress from stable component records to source/test/pipeline links, deployment profiles, and reviewed IaC. Deliver one verified vertical slice before broadening scope.",
+    "assignee": "",
+    "module": "Archetype Studio",
+    "feature": "Architecture catalog",
+    "workflow_item": "Architecture Catalog v1",
+    "tags": [
+      "architecture-catalog",
+      "archetype-studio",
+      "roadmap"
+    ],
+    "priority": "high",
+    "status": "todo",
+    "type": "epic",
+    "parent_id": null,
+    "depends_on": [],
+    "progress": 0,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T22:19:52.223000+00:00"
+  },
+  {
+    "id": "8c2c8dfb-2546-4be5-9fc1-f15e9711dfe2",
+    "title": "Make stencil library sections collapsible by default",
+    "description": "Completed: Studio stencil categories are keyboard-accessible, collapsed initially, and expand during matching searches.",
+    "assignee": "",
+    "module": "Archetype Studio",
+    "feature": "Stencil library navigation",
+    "workflow_item": "Collapse stencil categories initially",
+    "tags": [
+      "completed",
+      "archetype-studio"
+    ],
+    "priority": "medium",
+    "status": "done",
+    "type": "story",
+    "parent_id": "59671c98-a805-45dc-aef5-298934afc089",
+    "depends_on": [],
+    "progress": 100,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T22:19:52.709063+00:00"
+  },
+  {
+    "id": "33e14cae-fcf1-4fed-ada3-4d3632a1f32b",
+    "title": "Create the MasterChief hub-and-spoke overview",
+    "description": "Completed: Created the highlighted platform hub with seven capability spokes and a separate end-to-end storyline; retained the detailed capability map as a second view.",
+    "assignee": "",
+    "module": "Archetype Studio",
+    "feature": "MasterChief enterprise architecture",
+    "workflow_item": "Build hub-and-spoke overview",
+    "tags": [
+      "completed",
+      "architecture-catalog"
+    ],
+    "priority": "high",
+    "status": "done",
+    "type": "story",
+    "parent_id": "59671c98-a805-45dc-aef5-298934afc089",
+    "depends_on": [],
+    "progress": 100,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T22:19:53.530693+00:00"
+  },
+  {
+    "id": "b7bfde0f-7694-4d90-afb7-8aa85f44990e",
+    "title": "Define a versioned architecture component registry",
+    "description": "Define stable IDs and typed records for domains/components, with purpose, ownership/status, dependencies, source paths, APIs, tests, pipelines, runtime/deployment targets, and IaC references. Keep code in the repository and keep diagram layout separate from component metadata.",
+    "assignee": "",
+    "module": "Archetype Studio",
+    "feature": "Architecture catalog data model",
+    "workflow_item": "Define component registry schema",
+    "tags": [
+      "architecture-catalog",
+      "data-model"
+    ],
+    "priority": "high",
+    "status": "todo",
+    "type": "story",
+    "parent_id": "59671c98-a805-45dc-aef5-298934afc089",
+    "depends_on": [],
+    "progress": 0,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T22:19:53.954495+00:00"
+  },
+  {
+    "id": "e6886727-be91-42f9-8ff0-57ee95e88b91",
+    "title": "Make architecture sections and components clickable and editable",
+    "description": "Selecting a spoke opens section details; selecting a component opens its record for validated edits and adding/removing capabilities. Preserve stable IDs and keep source-code editing in the existing Code UI.",
+    "assignee": "",
+    "module": "Archetype Studio",
+    "feature": "Clickable architecture map",
+    "workflow_item": "Open and edit section/component details",
+    "tags": [
+      "architecture-catalog",
+      "editing"
+    ],
+    "priority": "high",
+    "status": "todo",
+    "type": "story",
+    "parent_id": "59671c98-a805-45dc-aef5-298934afc089",
+    "depends_on": [
+      "b7bfde0f-7694-4d90-afb7-8aa85f44990e"
+    ],
+    "progress": 0,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T22:19:54.707191+00:00"
+  },
+  {
+    "id": "81f316c4-360b-46bb-8251-933b4b408abc",
+    "title": "Link architecture components to code, tests, and delivery workflows",
+    "description": "Connect component records to repository-relative source paths, API contracts, relevant tests, build/pipeline status, and existing Code UI actions. Treat repository files as the source of truth rather than embedding code in diagram nodes.",
+    "assignee": "",
+    "module": "Archetype Studio",
+    "feature": "Component traceability",
+    "workflow_item": "Link source, tests, and pipelines",
+    "tags": [
+      "architecture-catalog",
+      "traceability"
+    ],
+    "priority": "high",
+    "status": "todo",
+    "type": "story",
+    "parent_id": "59671c98-a805-45dc-aef5-298934afc089",
+    "depends_on": [
+      "e6886727-be91-42f9-8ff0-57ee95e88b91"
+    ],
+    "progress": 0,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T22:19:54.876598+00:00"
+  },
+  {
+    "id": "d64cf5db-f378-4212-be3c-d27be364ca64",
+    "title": "Add Python and ASP.NET Core implementation/deployment profiles",
+    "description": "Keep the product map technology-neutral, then provide deployment overlays for the current Python/Flask MasterChief architecture and an example C# ASP.NET Core workload on Azure. Show concrete service and integration mappings without implying a MasterChief rewrite.",
+    "assignee": "",
+    "module": "Archetype Studio",
+    "feature": "Technology deployment views",
+    "workflow_item": "Model Python and C# Azure profiles",
+    "tags": [
+      "architecture-catalog",
+      "azure",
+      "dotnet"
+    ],
+    "priority": "medium",
+    "status": "todo",
+    "type": "story",
+    "parent_id": "59671c98-a805-45dc-aef5-298934afc089",
+    "depends_on": [
+      "b7bfde0f-7694-4d90-afb7-8aa85f44990e"
+    ],
+    "progress": 0,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T22:19:55.033681+00:00"
+  },
+  {
+    "id": "048b24e3-80b9-4ed7-849b-9de2111f9387",
+    "title": "Generate reviewed IaC from explicit Azure resource mappings",
+    "description": "Allow explicitly configured infrastructure-capable nodes to map to Terraform or Bicep resources. Provide preview, validation, and review before export; never infer deployable resources or dependencies from every descriptive box or line.",
+    "assignee": "",
+    "module": "Archetype Studio",
+    "feature": "Validated IaC generation",
+    "workflow_item": "Preview and validate Azure IaC mappings",
+    "tags": [
+      "architecture-catalog",
+      "azure",
+      "iac"
+    ],
+    "priority": "high",
+    "status": "todo",
+    "type": "story",
+    "parent_id": "59671c98-a805-45dc-aef5-298934afc089",
+    "depends_on": [
+      "d64cf5db-f378-4212-be3c-d27be364ca64"
+    ],
+    "progress": 0,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T22:19:55.198983+00:00"
+  },
+  {
+    "id": "59cc309b-a4db-44e0-ba55-dcd1702eb704",
+    "title": "Deliver a Deployment Center end-to-end architecture slice",
+    "description": "Prove the model on one real MasterChief component: click through its details, trace to source and tests, show pipeline/runtime relationships, select an Azure deployment profile, and review its mapped IaC. Capture remaining gaps before expanding to other spokes.",
+    "assignee": "",
+    "module": "Deployment Center",
+    "feature": "Architecture catalog vertical slice",
+    "workflow_item": "Trace Deployment Center from code to Azure",
+    "tags": [
+      "architecture-catalog",
+      "vertical-slice"
+    ],
+    "priority": "high",
+    "status": "todo",
+    "type": "story",
+    "parent_id": "59671c98-a805-45dc-aef5-298934afc089",
+    "depends_on": [
+      "81f316c4-360b-46bb-8251-933b4b408abc",
+      "048b24e3-80b9-4ed7-849b-9de2111f9387"
+    ],
+    "progress": 0,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T22:19:55.364170+00:00"
+  },
+  {
+    "id": "7b6d208e-18ea-4f85-a382-861c9d921d46",
+    "title": "Optimize the MasterChief application as a whole",
+    "description": "Future epic after the architecture catalog proves one end-to-end slice. Assess MasterChief as an integrated product, then prioritize improvements across user journeys, functionality, usability, reliability, security, performance, and maintainability before broad implementation.",
+    "assignee": "",
+    "module": "MasterChief",
+    "feature": "Whole-app optimization",
+    "workflow_item": "Whole-app assessment after catalog vertical slice",
+    "tags": [
+      "whole-app",
+      "future-phase",
+      "roadmap"
+    ],
+    "priority": "medium",
+    "status": "todo",
+    "type": "epic",
+    "parent_id": null,
+    "depends_on": [
+      "59cc309b-a4db-44e0-ba55-dcd1702eb704"
+    ],
+    "progress": 0,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T22:19:55.528001+00:00"
+  },
+  {
+    "id": "95bf1fa2-3bdb-41af-a731-963ffef302e6",
+    "title": "Assess end-to-end MasterChief journeys and system health",
+    "description": "After the architecture vertical slice, inventory major user journeys and map each to components, integrations, data, tests, operations, and known gaps. Record evidence and blockers rather than starting an unscoped rewrite.",
+    "assignee": "",
+    "module": "MasterChief",
+    "feature": "Whole-app assessment",
+    "workflow_item": "Inventory journeys and system health",
+    "tags": [
+      "whole-app",
+      "assessment"
+    ],
+    "priority": "high",
+    "status": "todo",
+    "type": "story",
+    "parent_id": "7b6d208e-18ea-4f85-a382-861c9d921d46",
+    "depends_on": [
+      "59cc309b-a4db-44e0-ba55-dcd1702eb704"
+    ],
+    "progress": 0,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T22:19:55.712746+00:00"
+  },
+  {
+    "id": "53df8abd-5f1d-44f8-8c5f-6cdf542b587b",
+    "title": "Prioritize and sequence the whole-app improvement roadmap",
+    "description": "Turn the app-wide assessment into ordered epics, stories, tasks, dependencies, and acceptance criteria; separate urgent reliability/security issues from planned UX, capability, performance, and maintainability work.",
+    "assignee": "",
+    "module": "MasterChief",
+    "feature": "Whole-app roadmap",
+    "workflow_item": "Sequence app-wide improvements",
+    "tags": [
+      "whole-app",
+      "roadmap"
+    ],
+    "priority": "medium",
+    "status": "todo",
+    "type": "story",
+    "parent_id": "7b6d208e-18ea-4f85-a382-861c9d921d46",
+    "depends_on": [
+      "95bf1fa2-3bdb-41af-a731-963ffef302e6"
+    ],
+    "progress": 0,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T22:19:55.862762+00:00"
+  },
+  {
+    "id": "d042fa71-229e-4994-8077-793c72d3218a",
+    "title": "Grow Echo Chat into a bounded MasterChief project assistant",
+    "description": "Incrementally help Echo with MasterChief work: start with scoped, grounded, read-only architecture and Manager context; then draft work items for approval; later offer small, reviewable code suggestions. Do not grant autonomous shell, deployment, or infrastructure-write authority.",
+    "assignee": "",
+    "module": "Echo Chat",
+    "feature": "Project assistance",
+    "workflow_item": "Echo project-assistant stages",
+    "tags": [
+      "echo-chat",
+      "project-assistant",
+      "guardrails"
+    ],
+    "priority": "medium",
+    "status": "todo",
+    "type": "epic",
+    "parent_id": null,
+    "depends_on": [
+      "b7bfde0f-7694-4d90-afb7-8aa85f44990e"
+    ],
+    "progress": 0,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T22:21:46.320545+00:00"
+  },
+  {
+    "id": "74eb7c7b-b557-4626-ab14-46d28e3e1e18",
+    "title": "Provide scoped read-only architecture and Manager context to Echo",
+    "description": "Expose only the approved component-catalog fields and Manager work-item data Echo needs through narrow read-only tools. Preserve user permissions, omit secrets, include stable references, and report missing or denied context explicitly.",
+    "assignee": "",
+    "module": "Echo Chat",
+    "feature": "Grounded project context",
+    "workflow_item": "Read architecture and backlog context",
+    "tags": [
+      "echo-chat",
+      "read-only",
+      "architecture-catalog"
+    ],
+    "priority": "high",
+    "status": "todo",
+    "type": "story",
+    "parent_id": "d042fa71-229e-4994-8077-793c72d3218a",
+    "depends_on": [
+      "b7bfde0f-7694-4d90-afb7-8aa85f44990e"
+    ],
+    "progress": 0,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T22:21:46.396854+00:00"
+  },
+  {
+    "id": "5daa4a57-ad1e-420d-8d27-83e598c6fd36",
+    "title": "Answer grounded questions about components and dependencies",
+    "description": "Let Echo explain a selected spoke/component, its documented dependencies, linked source/test/pipeline status, and Manager blockers or next steps. Responses must identify their catalog/work-item sources and say when data is missing; do not mutate project state.",
+    "assignee": "",
+    "module": "Echo Chat",
+    "feature": "Architecture and backlog Q&A",
+    "workflow_item": "Explain a selected component with sources",
+    "tags": [
+      "echo-chat",
+      "read-only",
+      "grounded-answers"
+    ],
+    "priority": "medium",
+    "status": "todo",
+    "type": "story",
+    "parent_id": "d042fa71-229e-4994-8077-793c72d3218a",
+    "depends_on": [
+      "74eb7c7b-b557-4626-ab14-46d28e3e1e18"
+    ],
+    "progress": 0,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T22:21:46.646739+00:00"
+  },
+  {
+    "id": "543e9881-2ae8-441f-a5d4-8664761b3242",
+    "title": "Require explicit approval before Echo writes Manager work items",
+    "description": "Before any create or edit, present the proposed title, type, parent, status, description, and dependency links for review. Write only after a clear user confirmation, and surface validation failures; never silently add, reorder, or mark work complete.",
+    "assignee": "",
+    "module": "Echo Chat",
+    "feature": "Approved Manager actions",
+    "workflow_item": "Preview and confirm backlog writes",
+    "tags": [
+      "echo-chat",
+      "approval",
+      "manager"
+    ],
+    "priority": "high",
+    "status": "todo",
+    "type": "story",
+    "parent_id": "d042fa71-229e-4994-8077-793c72d3218a",
+    "depends_on": [
+      "74eb7c7b-b557-4626-ab14-46d28e3e1e18"
+    ],
+    "progress": 0,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T22:21:46.720048+00:00"
+  },
+  {
+    "id": "fd7dc018-4daa-44df-809b-25c8eea84f4f",
+    "title": "Let Echo draft staged Manager work items from discussions",
+    "description": "Allow Echo to turn a scoped discussion into a proposed epic/story/task hierarchy with prerequisite links. Show a preview and require confirmation before submitting to Manager; validate parents, dependency IDs, and cycles through the existing work-item API.",
+    "assignee": "",
+    "module": "Echo Chat",
+    "feature": "Backlog drafting",
+    "workflow_item": "Draft and confirm Manager work items",
+    "tags": [
+      "echo-chat",
+      "approval",
+      "manager",
+      "dependencies"
+    ],
+    "priority": "medium",
+    "status": "todo",
+    "type": "story",
+    "parent_id": "d042fa71-229e-4994-8077-793c72d3218a",
+    "depends_on": [
+      "5daa4a57-ad1e-420d-8d27-83e598c6fd36",
+      "543e9881-2ae8-441f-a5d4-8664761b3242"
+    ],
+    "progress": 0,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T22:21:46.968117+00:00"
+  },
+  {
+    "id": "47c47353-aeb4-40d5-b7f0-548fb6ff36a9",
+    "title": "Offer small diff-first code suggestions for linked components",
+    "description": "After architecture-to-source links exist, let Echo propose a narrowly scoped code change for a selected component, show the diff and focused test plan/results, and require explicit approval before writing or running anything. Do not use shell, deployment, or IaC actions autonomously.",
+    "assignee": "",
+    "module": "Echo Chat",
+    "feature": "Bounded code assistance",
+    "workflow_item": "Propose a small change with review evidence",
+    "tags": [
+      "echo-chat",
+      "code-assistance",
+      "approval"
+    ],
+    "priority": "low",
+    "status": "todo",
+    "type": "story",
+    "parent_id": "d042fa71-229e-4994-8077-793c72d3218a",
+    "depends_on": [
+      "5daa4a57-ad1e-420d-8d27-83e598c6fd36",
+      "543e9881-2ae8-441f-a5d4-8664761b3242",
+      "81f316c4-360b-46bb-8251-933b4b408abc"
+    ],
+    "progress": 0,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T22:21:47.038783+00:00"
+  },
+  {
+    "id": "c1850f14-4234-4465-b293-eecdcd06098d",
+    "title": "Audit and reconcile the /about roadmap",
+    "description": "Compare every Current Features, Updates, and Coming Soon claim against implementation, tests, and provider setup. Classify items as shipped, partial, configuration-dependent, pending, or backburner; map existing work to Manager before creating anything new. Refresh About copy only after evidence and priority review.",
+    "assignee": "",
+    "module": "MasterChief",
+    "feature": "About page accuracy",
+    "workflow_item": "Reconcile About roadmap without duplicate work",
+    "tags": [
+      "about-roadmap",
+      "whole-app",
+      "triage"
+    ],
+    "priority": "medium",
+    "status": "todo",
+    "type": "task",
+    "parent_id": "95bf1fa2-3bdb-41af-a731-963ffef302e6",
+    "depends_on": [
+      "59cc309b-a4db-44e0-ba55-dcd1702eb704"
+    ],
+    "progress": 0,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T22:30:43.601010+00:00"
+  },
+  {
+    "id": "84de368d-b130-468e-b330-515264522750",
+    "title": "Build a human-first MasterChief knowledge base",
+    "description": "Make the platform understandable and maintainable without AI, while keeping AI assistance optional. Maintain an evidence-based inventory and repeatable workflow for discovering, changing, validating, and completing work.",
+    "assignee": "",
+    "module": "Documentation",
+    "feature": "Human-first maintainability",
+    "workflow_item": "Incremental platform knowledge base",
+    "tags": [
+      "documentation",
+      "maintainability",
+      "AI-optional"
+    ],
+    "priority": "high",
+    "status": "inprogress",
+    "type": "epic",
+    "parent_id": null,
+    "depends_on": [],
+    "progress": 0,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T23:27:16.900085+00:00"
+  },
+  {
+    "id": "5c1fa0e5-ca89-4e45-9205-74846bbdeacf",
+    "title": "Publish the platform guide and source-linked capability catalog",
+    "description": "Published the maintainer guide; refreshed About and Features with evidence-based current/planned capability status, clickable source and route references, and a repeatable completion workflow; updated architecture and docs indexes and added the Marketplace readiness assessment. Verified the Features catalog rendered 25 curated components and 582 live routes, the guide route returned 200, and focused tests passed (5 tests).",
+    "assignee": "",
+    "module": "Documentation",
+    "feature": "Human-first maintainability",
+    "workflow_item": "Platform guide and v1 reference catalog",
+    "tags": [
+      "documentation",
+      "completed",
+      "source-map"
+    ],
+    "priority": "high",
+    "status": "done",
+    "type": "story",
+    "parent_id": "84de368d-b130-468e-b330-515264522750",
+    "depends_on": [],
+    "progress": 100,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T23:27:17.105816+00:00"
+  },
+  {
+    "id": "0d367e97-9c56-4b4c-a8b0-c86a9dd5427e",
+    "title": "Expand maintenance coverage across core journeys and subsystems",
+    "description": "Extend the curated baseline with maintainers, entry points, dependencies/configuration, persistence, validation steps, and known gaps for core user journeys and operational subsystems. Distinguish first-party behavior from optional integrations and user data; use the live Site Map for broad discovery and keep evidence/status claims current. The initial catalog is curated (25 components), not a claim that every file is individually documented.",
+    "assignee": "",
+    "module": "Documentation",
+    "feature": "Human-first maintainability",
+    "workflow_item": "Expand the platform reference coverage",
+    "tags": [
+      "documentation",
+      "follow-up",
+      "maintainability"
+    ],
+    "priority": "high",
+    "status": "todo",
+    "type": "story",
+    "parent_id": "84de368d-b130-468e-b330-515264522750",
+    "depends_on": [
+      "5c1fa0e5-ca89-4e45-9205-74846bbdeacf"
+    ],
+    "progress": 0,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T23:27:17.226667+00:00"
+  },
+  {
+    "id": "3528d4df-8de2-423b-a25b-77bac4937559",
+    "title": "Turn architecture maps into editable Azure resource plans",
+    "description": "Add an opt-in Azure resource-plan purpose to Archetype Studio; configure supported Azure resource stencils and review/export Terraform and ARM templates from the same plan. Allow PNG/JPEG diagram uploads as traceable backgrounds, with editable resource overlays. Keep ordinary application architecture maps non-deployable unless resources are explicitly configured.",
+    "assignee": "",
+    "module": "Archetype Studio",
+    "feature": "Azure resource planning",
+    "workflow_item": "Shared resource-plan schema and review-first IaC",
+    "tags": [
+      "archetype-studio",
+      "azure",
+      "iac",
+      "completed"
+    ],
+    "priority": "high",
+    "status": "done",
+    "type": "story",
+    "parent_id": "59671c98-a805-45dc-aef5-298934afc089",
+    "depends_on": [],
+    "progress": 100,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T23:38:33.904510+00:00"
+  },
+  {
+    "id": "17bc7d48-2d62-420b-a421-c0f2ae09d2fe",
+    "title": "Add optional AI-assisted image-to-resource proposals",
+    "description": "After the deterministic resource-plan schema and exporters are available, optionally use a configured vision-capable provider to propose typed Azure resources and settings from an uploaded diagram. Require human review and explicit confirmation; never generate or apply infrastructure directly from unverified image guesses. This feature must remain optional and must not require Echo for manual planning.",
+    "assignee": "",
+    "module": "Archetype Studio",
+    "feature": "Image interpretation",
+    "workflow_item": "Vision-provider proposal and approval flow",
+    "tags": [
+      "archetype-studio",
+      "AI-optional",
+      "vision",
+      "follow-up"
+    ],
+    "priority": "medium",
+    "status": "todo",
+    "type": "story",
+    "parent_id": "59671c98-a805-45dc-aef5-298934afc089",
+    "depends_on": [
+      "3528d4df-8de2-423b-a25b-77bac4937559"
+    ],
+    "progress": 0,
+    "blocked_reason": "",
+    "created_at": "2026-11-23T23:38:34.011557+00:00"
   }
 ]

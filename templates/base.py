@@ -163,6 +163,7 @@ code{color:#4CAF50;}
       <a href="/echo-train" class="{{ 'active' if '/echo-train' in request.path else '' }}">🎓 Training</a>
       <a href="/echo-memory" class="{{ 'active' if '/echo-memory' in request.path else '' }}">🧠 Echo Memory</a>
       <a href="/echo-approvals" class="{{ 'active' if '/echo-approvals' in request.path else '' }}">✅ Echo Approvals</a>
+      <a href="/echo-permissions" class="{{ 'active' if '/echo-permissions' in request.path else '' }}">🔐 Echo Permissions</a>
       <a href="/chaos-monkey#ideas-panel">💡 Ideas Basket</a>
       <a href="/web_ide" class="{{ 'active' if '/web_ide' in request.path else '' }}">💻 Web IDE</a>
       <a href="/masterchief_code_ui" class="{{ 'active' if '/masterchief_code_ui' in request.path else '' }}">🧠 MasterChief Code UI</a>

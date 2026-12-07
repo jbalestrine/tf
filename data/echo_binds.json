@@ -1,0 +1,12 @@
+{
+  "custom": {
+    "!hello": "echo Hello! MasterChief SysAdmin Bot is online and ready.",
+    "!time": "time",
+    "!vms": "az vm list -d",
+    "!mytest": "echo EggdropBindActive",
+    "!mycmd": "date",
+    "!date": "date",
+    "!modules": "show me how many modules i have",
+    "!apps": "get all apps"
+  }
+}

@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Echo Chat01 - Local Model Test</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101520; color: #eef2ff; }
+    body { max-width: 860px; margin: auto; padding: 1.5rem; }
+    h1 { margin-bottom: .3rem; }
+    p { color: #bcc7dd; line-height: 1.5; }
+    #messages { min-height: 220px; max-height: 55vh; overflow-y: auto; border: 1px solid #3e4c67; border-radius: 8px; padding: 1rem; }
+    .message { margin: 0 0 1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
+    .message strong { color: #91c6ff; }
+    textarea { box-sizing: border-box; width: 100%; min-height: 90px; margin-top: 1rem; padding: .8rem; font: inherit; }
+    button { font: inherit; padding: .5rem 1rem; margin: .5rem .5rem .5rem 0; cursor: pointer; }
+    #status { min-height: 1.5em; color: #bdd9ff; }
+    .notice { font-size: .9rem; }
+  </style>
+</head>
+<body>
+  <h1>Echo Chat01</h1>
+  <p>Minimal local GGUF test. No saved history, commands, tool execution, or Google connection. Conversation exists only in this page until it is refreshed.</p>
+  <p class="notice">Uses the same model worker as Echo Chat. Requests share a queue, so avoid running both at once. Timing includes any queue and model loading; different prompts and response lengths can affect speed.</p>
+  <p class="notice">For comparison, send the same message once in each diagnostic mode. They use Echo's Chat-mode instructions without saved memories, history, page context, or tool execution. Only the JSON grammar changes; the model may still produce JSON in both modes. Raw output is shown.</p>
+  <div id="messages" role="log" aria-live="polite"></div>
+  <form id="chatForm">
+    <label for="experiment">Test mode</label>
+    <select id="experiment">
+      <option value="echo_full" selected>Echo — full admin control</option>
+      <option value="bare">Bare model</option>
+      <option value="echo_prompt">Echo prompt, no JSON grammar</option>
+      <option value="echo_json">Echo prompt, JSON grammar</option>
+    </select>
+    <br>
+    <label for="message">Message</label>
+    <textarea id="message" maxlength="4000" required></textarea>
+    <button id="send" type="submit">Send</button>
+    <button id="clear" type="button">New conversation</button>
+  </form>
+  <p id="status" role="status"></p>
+  <script>
+    const form = document.getElementById('chatForm');
+    const input = document.getElementById('message');
+    const messages = document.getElementById('messages');
+    const send = document.getElementById('send');
+    const clear = document.getElementById('clear');
+    const experiment = document.getElementById('experiment');
+    const status = document.getElementById('status');
+    let history = [];
+
+    function showMessage(label, text) {
+      const item = document.createElement('div');
+      item.className = 'message';
+      const heading = document.createElement('strong');
+      heading.textContent = label + ': ';
+      item.append(heading, document.createTextNode(text));
+      messages.appendChild(item);
+      messages.scrollTop = messages.scrollHeight;
+    }
+
+    function recentHistory() {
+      const selected = [];
+      let size = 0;
+      for (let i = history.length - 2; i >= 0 && selected.length < 6; i -= 2) {
+        const pair = history.slice(i, i + 2);
+        const length = pair[0].content.length + pair[1].content.length;
+        if (pair.some(turn => turn.content.length > 6000) || size + length > 12000) break;
+        selected.unshift(...pair);
+        size += length;
+      }
+      return selected;
+    }
+
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const message = input.value.trim();
+      if (!message) return;
+      send.disabled = true;
+      clear.disabled = true;
+      input.disabled = true;
+      experiment.disabled = true;
+      const selectedExperiment = experiment.value;
+      showMessage('You', message);
+      const start = performance.now();
+      status.textContent = 'Waiting for the local model...';
+      const timer = setInterval(() => {
+        status.textContent = `Waiting for the local model... ${((performance.now() - start) / 1000).toFixed(1)}s`;
+      }, 250);
+      try {
+        const result = await fetch('/api/echo/chat01', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            message, experiment: selectedExperiment,
+            history: selectedExperiment === 'bare' ? recentHistory() : [],
+          }),
+        });
+        const data = await result.json();
+        if (!result.ok || !data.ok) throw new Error(data.error || `Request failed (${result.status}).`);
+        if (selectedExperiment === 'bare') {
+          history.push({role: 'user', content: message}, {role: 'assistant', content: data.response});
+        }
+        showMessage('Local model', data.response);
+        input.value = '';
+        status.textContent = `${data.model} | ${experiment.options[experiment.selectedIndex].text} | Server: ${data.server_seconds.toFixed(1)}s | Total: ${((performance.now() - start) / 1000).toFixed(1)}s | ${data.response.length} response characters`;
+      } catch (error) {
+        status.textContent = `Error after ${((performance.now() - start) / 1000).toFixed(1)}s: ${error.message}`;
+      } finally {
+        clearInterval(timer);
+        send.disabled = false;
+        clear.disabled = false;
+        input.disabled = false;
+        experiment.disabled = false;
+        input.focus();
+      }
+    });
+
+    clear.addEventListener('click', () => {
+      history = [];
+      messages.replaceChildren();
+      input.value = '';
+      status.textContent = '';
+      input.focus();
+    });
+  </script>
+</body>
+</html>

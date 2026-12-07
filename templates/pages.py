@@ -1069,6 +1069,9 @@ value="es">Español</option></select></label>
 <button class="btn" onclick="saveFile()" style="background:#4CAF50;">💾 Save</button>
 
 <button class="btn" onclick="saveAndReload()" style="background:#00897B;">💾🔄 Save &amp; Reload</button>
+<button type="button" class="btn" onclick="developModuleWithEcho()">Develop with Echo</button>
+<button type="button" class="btn" onclick="previewModuleUI()">Preview UI</button>
+<button type="button" class="btn" onclick="captureModuleStatus()">Check status for Echo</button>
 
 <button class="btn btn-danger" onclick="deleteFile()">🗑️ Delete</button>
 
@@ -1140,10 +1143,74 @@ value="es">Español</option></select></label>
 
 </div>
 
+<script src="/static/echo_development_bridge.js"></script>
 <script>
 
 // Global variables
-let currentModule = '{{ module.name }}';
+let currentModule = {{ module.name|tojson }};
+let moduleEchoFeedback = '';
+
+function previewModuleUI() {
+    if (!currentFile || !/\\.html?$/i.test(currentFile)) {
+        alert('Open an HTML candidate first. Preview does not execute server templates or scripts.');
+        return;
+    }
+    try {
+        window.MasterChiefEchoDevelopment.preview(document.getElementById('fileEditor').value);
+    } catch (error) { alert(error.message); }
+}
+
+async function captureModuleStatus() {
+    const statusEl = document.getElementById('saveStatus');
+    statusEl.textContent = 'Checking module status...';
+    try {
+        const response = await fetch(`/addons/modules/${encodeURIComponent(currentModule)}/status`);
+        const result = await response.json();
+        if (!response.ok || result.error) throw new Error(result.error || 'Status check failed.');
+        moduleEchoFeedback = JSON.stringify({
+            kind: 'client-observed module status',
+            module: currentModule,
+            observed_at: new Date().toISOString(),
+            result,
+            verification: 'Runtime status only; functional behavior and source version are not verified.',
+        }, null, 2);
+        statusEl.textContent = 'Status captured. Develop with Echo can include it.';
+    } catch (error) {
+        moduleEchoFeedback = '';
+        statusEl.textContent = 'Status check failed: ' + error.message;
+    }
+}
+
+function developModuleWithEcho() {
+    if (!currentFile) return;
+    const editor = document.getElementById('fileEditor');
+    const original = editor.value;
+    const originalFile = currentFile;
+    const start = editor.selectionStart;
+    const end = editor.selectionEnd;
+    const selected = start !== end;
+    const goal = window.prompt('Describe the change, expected behavior, or observed test result. Remove secrets before sharing selected code or this buffer.');
+    if (goal === null) return;
+    try {
+        window.MasterChiefEchoDevelopment.open({
+            path: 'Module ' + currentModule + ' / ' + currentFile,
+            source: selected ? original.slice(start, end) : original,
+            goal,
+            feedback: moduleEchoFeedback,
+            mode: 'module-buffer',
+            draftScope: selected ? 'selection' : 'file',
+            onDraft: code => {
+                if (currentFile !== originalFile || editor.value !== original) {
+                    alert('The editor changed since opening Echo. The draft was not staged; review it manually.');
+                    return;
+                }
+                if (!window.confirm("Stage Echo's draft in this editor? This does not save, load, or run it.")) return;
+                editor.value = selected ? original.slice(0, start) + code + original.slice(end) : code;
+                document.getElementById('saveStatus').textContent = 'Echo draft staged, not saved. Review before Save or Save & Reload.';
+            },
+        });
+    } catch (error) { alert(error.message); }
+}
 let currentFile = null;
 let fileTree = {};
 

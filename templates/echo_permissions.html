@@ -1,0 +1,122 @@
+<div class="section">
+    <h2>Echo Permissions</h2>
+    <p style="color:#9aa4b2;margin-bottom:8px;"><strong>Admin full access</strong> (on by default) means that when you are signed in as the RBAC admin, Echo Chat, Echo Chat01 (full-control mode), and ChatServ (<code>!ask</code>, <code>!write</code>, <code>@echo</code>) obey every request. Echo writes and applies files anywhere in the project with no approval card, runs scripts, installs scripts as modules, and rewrites failing scripts until they run. Every other login gets none of these powers. Requests must come from your own MasterChief page; that only blocks other websites, not you.</p>
+    <p style="color:#9aa4b2;margin-bottom:12px;">Every overwritten file is backed up under <code>data/echo_change_backups</code>, and every action is written to the operator audit log. Turn off Admin full access to use the individual switches and approval cards below.</p>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px;">
+        <button class="btn btn-success" id="permissions-save" type="button">Save</button>
+        <button class="btn" id="permissions-defaults" type="button">Restore defaults</button>
+        <a class="btn" href="/echo-chat">Open Echo Chat</a>
+        <a class="btn" href="/echo-approvals">Echo Approvals</a>
+        <span id="permissions-status" aria-live="polite" style="color:#9aa4b2;"></span>
+    </div>
+    <h3>Permissions</h3>
+    <div id="permissions-toggles" style="display:grid;gap:10px;margin-bottom:20px;"></div>
+    <h3>Tuning</h3>
+    <div id="permissions-tuning" style="display:grid;gap:10px;"></div>
+</div>
+<script>
+(function () {
+    const toggleBox = document.getElementById('permissions-toggles');
+    const tuningBox = document.getElementById('permissions-tuning');
+    const statusBox = document.getElementById('permissions-status');
+    let fields = [];
+    const inputs = {};
+
+    function el(tag, props, children) {
+        const node = document.createElement(tag);
+        Object.assign(node, props || {});
+        (children || []).forEach(function (child) { node.append(child); });
+        return node;
+    }
+
+    function setStatus(text) { statusBox.textContent = text || ''; }
+
+    async function call(url, options) {
+        const response = await fetch(url, Object.assign({ credentials: 'same-origin' }, options || {}));
+        let data = {};
+        try { data = await response.json(); } catch (error) { /* non-JSON response */ }
+        if (!response.ok || data.ok === false) {
+            throw new Error(data.error || ('HTTP ' + response.status));
+        }
+        return data;
+    }
+
+    function row(field, control) {
+        const id = 'perm-' + field.name;
+        control.id = id;
+        const card = el('div', { style: 'background:#1f2937;border:1px solid #334155;border-radius:8px;padding:10px 12px;display:flex;gap:12px;align-items:center;' });
+        const text = el('div', { style: 'flex:1;' }, [
+            el('label', { htmlFor: id, textContent: field.label, style: 'font-weight:700;color:#e5e7eb;cursor:pointer;' }),
+            el('div', { textContent: field.help, style: 'font-size:13px;color:#9aa4b2;margin-top:2px;' })
+        ]);
+        card.append(control, text);
+        return card;
+    }
+
+    function render(settings) {
+        toggleBox.replaceChildren();
+        tuningBox.replaceChildren();
+        fields.forEach(function (field) {
+            let control;
+            if (field.type === 'boolean') {
+                control = el('input', { type: 'checkbox', checked: !!settings[field.name], style: 'width:20px;height:20px;' });
+                toggleBox.append(row(field, control));
+            } else {
+                control = el('input', {
+                    type: 'number', value: settings[field.name], min: field.min, max: field.max,
+                    step: field.type === 'integer' ? 1 : 0.05, style: 'width:110px;'
+                });
+                tuningBox.append(row(field, control));
+            }
+            inputs[field.name] = { field: field, control: control };
+        });
+    }
+
+    function collect() {
+        const updates = {};
+        Object.keys(inputs).forEach(function (name) {
+            const item = inputs[name];
+            if (item.field.type === 'boolean') {
+                updates[name] = item.control.checked;
+            } else {
+                updates[name] = item.field.type === 'integer' ? parseInt(item.control.value, 10) : parseFloat(item.control.value);
+            }
+        });
+        return updates;
+    }
+
+    async function save(updates) {
+        setStatus('Saving…');
+        try {
+            const data = await call('/api/echo/permissions', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(updates)
+            });
+            render(data.settings);
+            setStatus('Saved. Echo Chat uses these settings on the next message.');
+        } catch (error) {
+            setStatus('Not saved: ' + error.message);
+        }
+    }
+
+    async function load() {
+        try {
+            const data = await call('/api/echo/permissions');
+            fields = data.fields;
+            render(data.settings);
+        } catch (error) {
+            setStatus('Failed to load: ' + error.message);
+        }
+    }
+
+    document.getElementById('permissions-save').addEventListener('click', function () { save(collect()); });
+    document.getElementById('permissions-defaults').addEventListener('click', function () {
+        if (!window.confirm('Restore the default Echo permissions?')) { return; }
+        const defaults = {};
+        fields.forEach(function (field) { defaults[field.name] = field.default; });
+        save(defaults);
+    });
+    load();
+})();
+</script>

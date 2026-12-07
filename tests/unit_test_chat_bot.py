@@ -288,6 +288,10 @@ class TestEchoChatBot(unittest.TestCase):
                 'data/sessions.json': '{"private-session-content": true}',
                 'data/conversations/private.py': 'def private_conversation(): pass',
                 'venv/Scripts/site_package.py': 'def third_party(): pass',
+                'data/roku_builds/tv-app/source/main.brs': 'sub Main()\nend sub',
+                'data/roku_mirror/settings.json': '{"password": "dev-secret"}',
+                'roku/tv-copy/data/channels_index.json': '{"count": 1}',
+                'roku/tv-copy/data/channels_000.json': '[{"title": "shard"}]',
             }
             for relative_path, content in files.items():
                 path = root / relative_path
@@ -314,6 +318,9 @@ class TestEchoChatBot(unittest.TestCase):
             self.assertNotIn('data/sessions.json', indexed_files)
             self.assertNotIn('data/conversations/private.py', indexed_files)
             self.assertNotIn('venv/Scripts/site_package.py', indexed_files)
+            self.assertNotIn('data/roku_builds/tv-app/source/main.brs', indexed_files)
+            self.assertNotIn('data/roku_mirror/settings.json', indexed_files)
+            self.assertNotIn('roku/tv-copy/data/channels_000.json', indexed_files)
 
             newly_added = root / 'scripts' / 'newly_added' / 'just_added.fish'
             newly_added.parent.mkdir(parents=True)

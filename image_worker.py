@@ -19,7 +19,10 @@ JOBS_DIR.mkdir(parents=True, exist_ok=True)
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 
 PIPELINE = None
+IMG2IMG_PIPELINE = None
+ANIM_PIPELINE = None
 MODEL_ID = os.environ.get('IMAGE_LOCAL_MODEL', 'runwayml/stable-diffusion-v1-5')
+REF_IMAGE_PATH = OUT_DIR / 'echo_reference.png'
 
 # Style -> prompt suffix mapping so the selected style actually affects generation
 _STYLE_SUFFIXES = {
@@ -86,6 +89,29 @@ def load_pipeline():
         return None
 
 
+def load_anim_pipeline():
+    global ANIM_PIPELINE
+    if ANIM_PIPELINE is not None:
+        return ANIM_PIPELINE
+    import torch
+    from diffusers import AnimateDiffPipeline, MotionAdapter, EulerDiscreteScheduler
+    from huggingface_hub import hf_hub_download
+    from safetensors.torch import load_file
+
+    repo = "ByteDance/AnimateDiff-Lightning"
+    ckpt = "animatediff_lightning_4step_diffusers.safetensors"
+    print("Loading AnimateDiff-Lightning 4-step motion adapter...")
+    adapter = MotionAdapter().to("cpu", torch.float32)
+    adapter.load_state_dict(load_file(hf_hub_download(repo, ckpt), device="cpu"))
+    pipe = AnimateDiffPipeline.from_pretrained(MODEL_ID, motion_adapter=adapter, torch_dtype=torch.float32).to("cpu")
+    pipe.scheduler = EulerDiscreteScheduler.from_config(
+        pipe.scheduler.config, timestep_spacing="trailing", beta_schedule="linear"
+    )
+    pipe.enable_attention_slicing()
+    ANIM_PIPELINE = pipe
+    return ANIM_PIPELINE
+
+
 def process_job(job_path: Path):
     try:
         job = json.loads(job_path.read_text(encoding='utf-8'))
@@ -97,6 +123,36 @@ def process_job(job_path: Path):
         job['status'] = 'running'
         job['progress'] = 5
         job_path.write_text(json.dumps(job), encoding='utf-8')
+
+        if job.get('mode') == 'animate':
+            from diffusers.utils import export_to_gif
+            anim_pipe = load_anim_pipeline()
+            job['progress'] = 25
+            job_path.write_text(json.dumps(job), encoding='utf-8')
+            prompt = _build_prompt(job)
+            anim_steps = int(os.environ.get('ECHO_ANIM_STEPS', '4'))
+            anim_frames = int(os.environ.get('ECHO_ANIM_FRAMES', '12'))
+            anim_size = int(os.environ.get('ECHO_ANIM_SIZE', '384'))
+            out = anim_pipe(
+                prompt=prompt,
+                negative_prompt="bad quality, worse quality, low resolution, blurry, distorted",
+                num_frames=anim_frames,
+                height=anim_size,
+                width=anim_size,
+                guidance_scale=1.0,
+                num_inference_steps=anim_steps,
+            )
+            frames = out.frames[0]
+            fname = f"anim_{int(time.time()*1000)}_{uuid.uuid4().hex}.gif"
+            fpath = OUT_DIR / fname
+            export_to_gif(frames, str(fpath), fps=8)
+            rel = fpath.relative_to(Path(__file__).parent).as_posix()
+            job['path'] = rel
+            job['progress'] = 100
+            job['status'] = 'done'
+            job_path.write_text(json.dumps(job), encoding='utf-8')
+            print('Animation job done:', job_id, '->', rel)
+            return
 
         pipe = load_pipeline()
         if pipe is None:
@@ -172,10 +228,36 @@ def process_job(job_path: Path):
             except Exception:
                 pass
 
-        try:
-            out = pipe(prompt, height=height, width=width, num_inference_steps=num_steps, callback=_cb, callback_steps=1)
-        except TypeError:
-            out = pipe(prompt, height=height, width=width, num_inference_steps=num_steps)
+        global IMG2IMG_PIPELINE
+        use_ref = REF_IMAGE_PATH.is_file() and any(
+            k in prompt.lower() for k in ('echo', 'woman', 'redhead', 'auburn', 'portrait', 'selfie', 'girl')
+        )
+        if use_ref:
+            try:
+                from PIL import Image as _PILImage
+                from diffusers import StableDiffusionImg2ImgPipeline
+                if IMG2IMG_PIPELINE is None:
+                    IMG2IMG_PIPELINE = StableDiffusionImg2ImgPipeline.from_pipe(pipe)
+                init_img = _PILImage.open(REF_IMAGE_PATH).convert('RGB').resize((width, height))
+                strength = float(os.environ.get('ECHO_IMG2IMG_STRENGTH', '0.62'))
+                try:
+                    out = IMG2IMG_PIPELINE(
+                        prompt=prompt, image=init_img, strength=strength,
+                        num_inference_steps=num_steps, callback=_cb, callback_steps=1
+                    )
+                except TypeError:
+                    out = IMG2IMG_PIPELINE(
+                        prompt=prompt, image=init_img, strength=strength,
+                        num_inference_steps=num_steps
+                    )
+            except Exception as ref_err:
+                print('Reference img2img fallback to txt2img:', ref_err)
+                out = pipe(prompt, height=height, width=width, num_inference_steps=num_steps)
+        else:
+            try:
+                out = pipe(prompt, height=height, width=width, num_inference_steps=num_steps, callback=_cb, callback_steps=1)
+            except TypeError:
+                out = pipe(prompt, height=height, width=width, num_inference_steps=num_steps)
 
         image = out.images[0]
         fname = f"img_{int(time.time()*1000)}_{uuid.uuid4().hex}.png"

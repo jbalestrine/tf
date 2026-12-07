@@ -44,6 +44,9 @@ def test_proposal_rejects_unsafe_paths_invalid_source_and_stale_files(tmp_path):
 
     manager.create_pending("chat", "admin", "Change", [{"path": "feature.py", "content": "value = 2\n"}])
     source.write_text("value = 3\n", encoding="utf-8")
+    pending = manager.get_pending("chat", "admin")
+    with pytest.raises(EchoChangeError, match="changed since drafting"):
+        manager.diff_preview(pending["files"][0])
     with pytest.raises(EchoChangeError, match="changed since"):
         manager.confirm_pending("chat", "admin")
     assert source.read_text(encoding="utf-8") == "value = 3\n"

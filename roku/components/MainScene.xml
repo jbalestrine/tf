@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <component name="MainScene" extends="Scene">
+  <interface>
+    <field id="remoteChannel" type="assocarray" alwaysNotify="true" onChange="onRemoteChannel" />
+  </interface>
   <script type="text/brightscript" uri="pkg:/components/MainScene.brs" />
   <children>
     <!-- Your native IPTV list browser -->
@@ -9,30 +12,39 @@
       visible="true"
     />
 
+    <!-- Preview and mini player share one 16:9 slot in the NOW SELECTED panel. -->
     <Rectangle
       id="channelPreviewBackground"
-      translation="[900, 426]"
-      width="350"
-      height="164"
+      translation="[886, 346]"
+      width="348"
+      height="198"
       color="0x05080DEE"
       visible="false" />
     <Video
       id="channelPreview"
-      translation="[906, 432]"
-      width="338"
-      height="152"
+      translation="[890, 350]"
+      width="340"
+      height="190"
       visible="false" />
     <Label
       id="channelPreviewLabel"
-      translation="[908, 438]"
-      width="334"
-      height="36"
+      translation="[896, 354]"
+      width="328"
+      height="28"
       text="CHANNEL PREVIEW"
       color="0xFFFFFFFF"
       font="font:SmallBoldSystemFont"
       visible="false" />
 
-    <!-- The native streaming player layer -->
+    <Rectangle
+      id="miniPlayerBackground"
+      translation="[886, 346]"
+      width="348"
+      height="198"
+      color="0xD5B778FF"
+      visible="false" />
+
+    <!-- The native streaming player layer (full screen or mini player) -->
     <Video
       id="iptvPlayer"
       translation="[0, 0]"
@@ -40,6 +52,14 @@
       height="720"
       visible="false"
     />
+    <Label
+      id="miniPlayerLabel"
+      translation="[896, 354]"
+      width="328"
+      height="28"
+      color="0xFFFFFFFF"
+      font="font:SmallBoldSystemFont"
+      visible="false" />
     <Rectangle
       id="playerStatusBackground"
       translation="[80, 604]"
@@ -56,5 +76,8 @@
         font="font:SmallSystemFont"
         wrap="true" />
     </Rectangle>
+    <!-- Multi-View slot bar shown over the full-screen player. -->
+    <Group id="slotBar" translation="[0, 500]" visible="false" />
+    <Timer id="slotBarTimer" duration="5" repeat="false" />
   </children>
 </component>

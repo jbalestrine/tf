@@ -1,4 +1,40 @@
-from core.roku_playlist import infer_stream_format, parse_json_playlist, parse_m3u_playlist
+from core.roku_playlist import (
+    infer_stream_format,
+    parse_episode_title,
+    parse_json_playlist,
+    parse_m3u_playlist,
+    roku_browse_metadata,
+    roku_search_metadata,
+)
+
+
+def test_roku_browse_facets_preserve_provider_categories_and_unknowns():
+    movie = {"title": "A Film (2001)", "group": "US Action & Comedy", "url": "https://example.com/movie/123.mp4"}
+    assert roku_browse_metadata(movie) == {
+        "content_type": "movies", "year": "2001", "genres": ["Action", "Comedy"],
+    }
+    assert roku_browse_metadata({
+        "title": "Episode", "group": "Original group", "url": "https://example.com/series/123.mkv",
+        "metadata": {"year": "1999", "genre": "Drama|Mystery"},
+    }) == {"content_type": "series", "year": "1999", "genres": ["Drama", "Mystery"]}
+    assert roku_browse_metadata({
+        "title": "Channel", "group": "Original group", "url": "https://example.com/unknown/123",
+    }) == {"content_type": "", "year": "", "genres": []}
+
+
+def test_roku_search_metadata_keeps_smart_collections_and_search_fields():
+    result = roku_search_metadata({
+        "title": "HBO NFL Football", "group": "Sports", "category": "live",
+        "tvg_id": "channel.one", "metadata": {"genre": "Drama", "tvg_logo": "excluded"},
+    })
+    assert {"HBO", "NFL", "Soccer", "Sports"} <= set(result["collections"])
+    assert "channel.one" in result["search_text"]
+    assert "drama" in result["search_text"]
+    assert "excluded" not in result["search_text"]
+    assert result["tolkien"] is False
+    result = roku_search_metadata({"title": "The Hobbit", "group": "Movies", "category": "movies"})
+    assert result["tolkien"] is True
+    assert "XXX" not in result["collections"]
 
 
 def test_parse_m3u_playlist_resolves_relative_stream_urls():
@@ -61,6 +97,85 @@ def test_stream_format_defaults_to_hls_and_detects_ts_with_query_strings():
     assert infer_stream_format("https://streams.example/playlist?type=m3u") == "hls"
     assert infer_stream_format("https://streams.example/archive/movie.mkv") == "mkv"
     assert infer_stream_format("https://streams.example/archive/movie.avi") == "unsupported"
+
+
+def test_playlist_output_format_is_used_only_for_extensionless_streams():
+    entries = parse_m3u_playlist(
+        '#EXTM3U\n'
+        '#EXTINF:-1 group-title="News",Live channel\n'
+        'https://streams.example/live/123\n'
+        '#EXTINF:-1 group-title="Movies",Movie\n'
+        'https://streams.example/movie/456.mp4\n'
+        '#EXTINF:-1 group-title="News",HLS channel\n'
+        'https://streams.example/live/789.m3u8\n',
+        "https://streams.example/get.php?type=m3u_plus&output=mpegts",
+    )
+    assert {entry["title"]: entry["stream_format"] for entry in entries} == {
+        "Live channel": "mp2ts", "Movie": "mp4", "HLS channel": "hls",
+    }
+
+
+def test_xtream_live_urls_use_hls_route_when_account_is_confirmed():
+    entries = parse_m3u_playlist(
+        '#EXTM3U\n'
+        '#EXTINF:-1 group-title="News",Bare live\n'
+        'http://Xtream.example:8080/user/pass/101?token=x\n'
+        '#EXTINF:-1 group-title="News",Already routed\n'
+        'http://xtream.example:8080/live/user/pass/102.ts\n'
+        '#EXTINF:-1 group-title="Movies",Movie\n'
+        'http://xtream.example:8080/movie/user/pass/900.mp4\n',
+        "http://xtream.example:8080/get.php?type=m3u_plus&output=mpegts",
+    )
+
+    by_title = {entry["title"]: (entry["url"], entry["stream_format"]) for entry in entries}
+    assert by_title == {
+        "Bare live": ("http://Xtream.example:8080/live/user/pass/101.m3u8?token=x", "hls"),
+        "Already routed": ("http://xtream.example:8080/live/user/pass/102.ts", "mp2ts"),
+        "Movie": ("http://xtream.example:8080/movie/user/pass/900.mp4", "mp4"),
+    }
+
+
+def test_xtream_live_urls_are_kept_without_a_matching_account_route():
+    unconfirmed = [
+        "http://xtream.example/user/pass/101",
+        "http://xtream.example/user/other/102",
+        "http://other.example/user/pass/103",
+        "http://xtream.example/user/pass/abc",
+        "http://xtream.example/user/pass/104.ts",
+    ]
+    playlist = "#EXTM3U\n" + "".join(
+        f'#EXTINF:-1 group-title="News",Channel {index}\n{url}\n' for index, url in enumerate(unconfirmed)
+    )
+
+    assert [entry["url"] for entry in parse_m3u_playlist(playlist)] == unconfirmed
+
+    confirmed = parse_m3u_playlist(
+        playlist + '#EXTINF:-1 group-title="Series",Episode\nhttp://xtream.example/series/user/pass/900.mkv\n'
+    )
+    urls = {entry["title"]: entry["url"] for entry in confirmed}
+    assert urls["Channel 0"] == "http://xtream.example/live/user/pass/101.m3u8"
+    assert [urls[f"Channel {index}"] for index in range(1, 5)] == unconfirmed[1:]
+
+
+def test_xtream_radio_entries_keep_their_original_urls():
+    entries = parse_m3u_playlist(
+        '#EXTM3U\n'
+        '#EXTINF:-1 group-title="UK Radio",Radio by group\n'
+        'http://xtream.example/user/pass/201\n'
+        '#EXTINF:-1 group-title="Audio" category="internet-radio",Radio by category\n'
+        'http://xtream.example/user/pass/202\n'
+        '#EXTINF:-1 group-title="News",Radio Times TV\n'
+        'http://xtream.example/user/pass/203\n'
+        '#EXTINF:-1 group-title="Movies",Movie\n'
+        'http://xtream.example/movie/user/pass/900.mp4\n'
+    )
+
+    assert {entry["title"]: entry["url"] for entry in entries} == {
+        "Radio by group": "http://xtream.example/user/pass/201",
+        "Radio by category": "http://xtream.example/user/pass/202",
+        "Radio Times TV": "http://xtream.example/live/user/pass/203.m3u8",
+        "Movie": "http://xtream.example/movie/user/pass/900.mp4",
+    }
 
 
 def test_m3u_entries_infer_format_and_group_from_title_and_url():
@@ -247,3 +362,16 @@ def test_parser_sorts_groups_and_removes_only_exact_duplicate_streams():
         ("News", "Alpha News"),
         ("Sports", "Zeta"),
     ]
+
+
+def test_series_titles_are_grouped_by_show_and_episode_order():
+    assert parse_episode_title("Breaking Bad S01 E06") == {
+        "show": "Breaking Bad", "episode_order": 1006, "episode_label": "S01E06",
+    }
+    assert parse_episode_title("The Office - 2x10") == {
+        "show": "The Office", "episode_order": 2010, "episode_label": "S02E10",
+    }
+    assert parse_episode_title("S01E01") == {}
+    assert parse_episode_title("Planet Earth") == {}
+    browse = roku_browse_metadata({"title": "Lost S02E01", "group": "SERIES | Drama", "url": "http://x/series/u/p/1.mkv"})
+    assert (browse.get("show"), browse.get("episode_order")) == ("Lost", 2001)

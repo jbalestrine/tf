@@ -181,6 +181,9 @@ setup(
         "prometheus-client>=0.19.0",
     ],
     extras_require={
+        "gemini": [
+            "google-genai>=1.55.0",
+        ],
         "cloud": [
             "azure-identity>=1.15.0",
             "azure-mgmt-resource>=23.0.0",

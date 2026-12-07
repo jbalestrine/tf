@@ -8,6 +8,8 @@
         <field id="batchIndex"   type="integer" value="0" />
         <field id="batchAck"     type="integer" value="0" />
         <field id="complete"     type="boolean" value="false" />
+        <field id="sourcesJson"  type="string"  value="" />
+        <field id="warnings"     type="string"  value="" />
     </interface>
     <script type="text/brightscript"><![CDATA[
 
@@ -16,6 +18,7 @@
         end sub
 
         sub onUrlChange()
+            if m.top.url = "" then return
             m.top.control = "run"
         end sub
 
@@ -29,107 +32,308 @@
             m.top.batchIndex = 0
             m.top.batchAck = 0
             m.top.complete = false
-            indexText = ReadAsciiFile("pkg:/data/channels_index.json")
-            if indexText <> ""
-                loadPlaylistShards(indexText)
+            m.batchFailed = false
+            sources = invalid
+            if m.top.sourcesJson <> "" then sources = ParseJson(m.top.sourcesJson)
+            if type(sources) <> "roArray" or sources.count() = 0 then sources = [{type: "pkg", name: "Built-in playlist"}]
+            warnings = []
+            totalChannels = 0
+            for each source in sources
+                m.sourceError = ""
+                sourceName = "Playlist"
+                if type(source) = "roAssociativeArray" and source.name <> invalid then sourceName = source.name
+                if type(source) = "roAssociativeArray" and source.type = "url"
+                    loaded = loadRemotePlaylist(source)
+                else
+                    loaded = loadPackagedPlaylist(path)
+                end if
+                if m.batchFailed then return
+                if loaded < 0
+                    warnings.push(sourceName + ": " + m.sourceError)
+                else
+                    totalChannels = totalChannels + loaded
+                end if
+            end for
+            m.top.warnings = warnings.join(" | ")
+            if totalChannels = 0
+                if warnings.count() > 0
+                    m.top.error = warnings.join(" | ")
+                else
+                    m.top.error = "No playable channels were found in the selected playlists."
+                end if
                 return
             end if
-
-            legacyText = ReadAsciiFile(path)
-            if legacyText = ""
-                m.top.error = "Playlist data is missing or too large in this package. Rebuild it in the MasterChief Roku Builder and install the new ZIP."
-                return
-            end if
-            legacyChannels = ParseJson(legacyText)
-            if legacyChannels = invalid or type(legacyChannels) <> "roArray"
-                m.top.error = "Playlist data is not a valid channel list. Rebuild the Roku package in MasterChief."
-                return
-            end if
-            channels = normalizeChannels(legacyChannels)
-            if channels.count() = 0
-                m.top.error = "No playable channels were found in the packaged playlist."
-                return
-            end if
-            if not sendChannelsBatch(channels) then return
             m.top.complete = true
         end sub
 
-        sub loadPlaylistShards(indexText as String)
+        function failSource(message as String) as Integer
+            m.sourceError = message
+            return -1
+        end function
+
+        function loadPackagedPlaylist(path as String) as Integer
+            indexText = ReadAsciiFile("pkg:/data/channels_index.json")
+            if indexText <> "" then return loadPlaylistShards(indexText)
+
+            legacyText = ReadAsciiFile(path)
+            if legacyText = "" then return failSource("Playlist data is missing or too large in this package. Rebuild it in the MasterChief Roku Builder and install the new ZIP.")
+            legacyChannels = ParseJson(legacyText)
+            if legacyChannels = invalid or type(legacyChannels) <> "roArray" then return failSource("Playlist data is not a valid channel list. Rebuild the Roku package in MasterChief.")
+            channels = normalizeChannels(legacyChannels)
+            if channels.count() = 0 then return failSource("No playable channels were found in the packaged playlist.")
+            if not sendChannelsBatch(channels) then return -1
+            return channels.count()
+        end function
+
+        function loadPlaylistShards(indexText as String) as Integer
             playlistIndex = ParseJson(indexText)
-            if playlistIndex = invalid
-                m.top.error = "The packaged playlist index is invalid. Rebuild the Roku package in MasterChief."
-                return
-            end if
-            if type(playlistIndex.shards) <> "roArray"
-                m.top.error = "The packaged playlist index is invalid. Rebuild the Roku package in MasterChief."
-                return
-            end if
+            if playlistIndex = invalid then return failSource("The packaged playlist index is invalid. Rebuild the Roku package in MasterChief.")
+            if type(playlistIndex.shards) <> "roArray" then return failSource("The packaged playlist index is invalid. Rebuild the Roku package in MasterChief.")
             shardNamePattern = CreateObject("roRegex", "^channels_[0-9]+\.json$", "i")
             totalChannels = 0
             for each shardName in playlistIndex.shards
-                if type(shardName) <> "roString" and type(shardName) <> "String"
-                    m.top.error = "The packaged playlist index contains an invalid shard name."
-                    return
-                end if
-                if not shardNamePattern.IsMatch(shardName)
-                    m.top.error = "The packaged playlist index contains an unsafe shard name."
-                    return
-                end if
-                shardPath = "pkg:/data/" + shardName
-                shardText = ReadAsciiFile(shardPath)
-                if shardText = ""
-                    m.top.error = "A playlist data shard is empty or missing (" + shardName + "). Rebuild the Roku package in MasterChief."
-                    return
-                end if
+                if type(shardName) <> "roString" and type(shardName) <> "String" then return failSource("The packaged playlist index contains an invalid shard name.")
+                if not shardNamePattern.IsMatch(shardName) then return failSource("The packaged playlist index contains an unsafe shard name.")
+                shardText = ReadAsciiFile("pkg:/data/" + shardName)
+                if shardText = "" then return failSource("A playlist data shard is empty or missing (" + shardName + "). Rebuild the Roku package in MasterChief.")
                 parsed = ParseJson(shardText)
-                if parsed = invalid or type(parsed) <> "roArray"
-                    m.top.error = "A playlist data shard is not valid JSON (" + shardName + "). Rebuild the Roku package in MasterChief."
-                    return
-                end if
+                if parsed = invalid or type(parsed) <> "roArray" then return failSource("A playlist data shard is not valid JSON (" + shardName + "). Rebuild the Roku package in MasterChief.")
                 channels = normalizeChannels(parsed)
                 if channels.count() > 0
-                    if not sendChannelsBatch(channels) then return
+                    if not sendChannelsBatch(channels) then return -1
                     totalChannels = totalChannels + channels.count()
                 end if
             end for
-            if totalChannels = 0
-                m.top.error = "No playable channels were found in the packaged playlist."
-                return
+            if totalChannels = 0 then return failSource("No playable channels were found in the packaged playlist.")
+            return totalChannels
+        end function
+
+        ' Downloads an M3U playlist saved on this Roku and sends it in the same batches as packaged data.
+        function loadRemotePlaylist(source as Object) as Integer
+            url = source.url
+            if type(url) <> "roString" and type(url) <> "String" then return failSource("The saved URL is empty.")
+            lowerUrl = LCase(url)
+            if Left(lowerUrl, 7) <> "http://" and Left(lowerUrl, 8) <> "https://" then return failSource("The URL must start with http:// or https://.")
+            tempPath = "tmp:/masterchief_playlist.m3u"
+            fileSystem = CreateObject("roFileSystem")
+            if fileSystem.Exists(tempPath) then fileSystem.Delete(tempPath)
+            port = CreateObject("roMessagePort")
+            transfer = CreateObject("roUrlTransfer")
+            transfer.SetMessagePort(port)
+            transfer.SetUrl(url)
+            transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
+            transfer.InitClientCertificates()
+            transfer.EnableEncodings(true)
+            transfer.AddHeader("User-Agent", "MasterChief-Roku/1.0")
+            if not transfer.AsyncGetToFile(tempPath) then return failSource("Roku could not start the download.")
+            response = wait(120000, port)
+            if response = invalid
+                transfer.AsyncCancel()
+                return failSource("The download timed out after 2 minutes.")
             end if
-            m.top.complete = true
+            code = response.GetResponseCode()
+            if code <> 200
+                if fileSystem.Exists(tempPath) then fileSystem.Delete(tempPath)
+                if code < 0 then return failSource("Download failed (" + response.GetFailureReason() + ").")
+                return failSource("The server answered HTTP " + stri(code).trim() + ".")
+            end if
+            info = fileSystem.Stat(tempPath)
+            if info <> invalid and info.size <> invalid and info.size > 31457280
+                fileSystem.Delete(tempPath)
+                return failSource("The playlist is larger than 30 MB. Load it in the MasterChief Roku Builder instead.")
+            end if
+            text = ReadAsciiFile(tempPath)
+            fileSystem.Delete(tempPath)
+            if text = "" then return failSource("The download was empty.")
+            channels = normalizeChannels(parseM3UText(text))
+            text = invalid
+            if channels.count() = 0 then return failSource("No playable entries were found. Check that the URL returns an M3U playlist.")
+            rewriteXtreamLiveUrls(channels)
+            batch = []
+            for each channel in channels
+                batch.push(channel)
+                if batch.count() >= 1500
+                    if not sendChannelsBatch(batch) then return -1
+                    batch = []
+                end if
+            end for
+            if batch.count() > 0 and not sendChannelsBatch(batch) then return -1
+            return channels.count()
+        end function
+
+        function parseM3UText(text as String) as Object
+            items = []
+            pending = invalid
+            pendingGroup = ""
+            headers = {}
+            for each rawLine in text.Split(chr(10))
+                line = rawLine.Replace(chr(13), "").Trim()
+                if line <> ""
+                    upper = UCase(Left(line, 11))
+                    if Left(upper, 8) = "#EXTINF:"
+                        pending = parseExtinfLine(line)
+                        headers = {}
+                    else if Left(upper, 8) = "#EXTGRP:"
+                        pendingGroup = Mid(line, 9).Trim()
+                    else if upper = "#EXTVLCOPT:"
+                        setting = Mid(line, 12)
+                        equals = Instr(1, setting, "=")
+                        if equals > 1
+                            optionName = LCase(Left(setting, equals - 1).Trim())
+                            optionValue = Mid(setting, equals + 1).Trim()
+                            if optionName = "http-user-agent" then headers["User-Agent"] = optionValue
+                            if optionName = "http-referrer" or optionName = "http-referer" then headers["Referer"] = optionValue
+                        end if
+                    else if Left(line, 1) <> "#"
+                        lowerLine = LCase(line)
+                        if Left(lowerLine, 7) = "http://" or Left(lowerLine, 8) = "https://"
+                            item = {url: line}
+                            if pending <> invalid then item = pending
+                            item.url = line
+                            if (item.group = invalid or item.group = "") and pendingGroup <> "" then item.group = pendingGroup
+                            if headers.count() > 0 then item.http_headers = headers
+                            content = ""
+                            if Instr(1, lowerLine, "/movie/") > 0 then content = "movies"
+                            if Instr(1, lowerLine, "/series/") > 0 then content = "series"
+                            if Instr(1, lowerLine, "/live/") > 0 then content = "live"
+                            if content <> "" then item.browse = {content_type: content}
+                            items.push(item)
+                        end if
+                        pending = invalid
+                        pendingGroup = ""
+                        headers = {}
+                    end if
+                end if
+            end for
+            return items
+        end function
+
+        function parseExtinfLine(line as String) as Object
+            body = Mid(line, 9)
+            quote = chr(34)
+            attributes = {}
+            position = 1
+            while true
+                equals = Instr(position, body, "=" + quote)
+                comma = Instr(position, body, ",")
+                if equals = 0 or (comma > 0 and comma < equals) then exit while
+                keyStart = equals - 1
+                while keyStart >= position and Mid(body, keyStart, 1) <> " "
+                    keyStart = keyStart - 1
+                end while
+                closing = Instr(equals + 2, body, quote)
+                if closing = 0 then exit while
+                attributeName = LCase(Mid(body, keyStart + 1, equals - keyStart - 1)).Replace("-", "_")
+                if attributeName <> "" then attributes[attributeName] = Mid(body, equals + 2, closing - equals - 2)
+                position = closing + 1
+            end while
+            comma = Instr(position, body, ",")
+            title = ""
+            if comma > 0 then title = Mid(body, comma + 1).Trim()
+            durationEnd = Instr(1, body, " ")
+            if durationEnd = 0 or (comma > 0 and comma < durationEnd) then durationEnd = comma
+            duration = "-1"
+            if durationEnd > 1 then duration = Left(body, durationEnd - 1).Trim()
+            if title = "" and attributes.tvg_name <> invalid then title = attributes.tvg_name
+            item = {title: title, duration: duration, metadata: attributes}
+            if attributes.group_title <> invalid then item.group = attributes.group_title
+            if attributes.tvg_logo <> invalid then item.logo = attributes.tvg_logo
+            if attributes.tvg_id <> invalid then item.tvg_id = attributes.tvg_id
+            return item
+        end function
+
+        ' Matches core/roku_playlist.py: bare Xtream live URLs move to the HLS route only when the
+        ' same host and account also appear in movie/series/live URLs in this playlist.
+        sub rewriteXtreamLiveUrls(channels as Object)
+            routePattern = CreateObject("roRegex", "^/(movie|series|live)/([^/]+)/([^/]+)/[^/]+$", "i")
+            barePattern = CreateObject("roRegex", "^/([^/]+)/([^/]+)/([0-9]+)$", "")
+            accounts = {}
+            candidates = []
+            for each channel in channels
+                parts = splitHttpUrl(channel.url)
+                if parts <> invalid
+                    route = routePattern.Match(parts.path)
+                    if route.count() > 0
+                        accounts[parts.host + chr(10) + route[2] + chr(10) + route[3]] = true
+                    else
+                        bare = barePattern.Match(parts.path)
+                        if bare.count() > 0 then candidates.push({channel: channel, parts: parts, account: parts.host + chr(10) + bare[1] + chr(10) + bare[2]})
+                    end if
+                end if
+            end for
+            for each candidate in candidates
+                channel = candidate.channel
+                labels = ""
+                if channel.group <> invalid then labels = channel.group
+                if channel.category <> invalid then labels = labels + " " + channel.category
+                if accounts.DoesExist(candidate.account) and Instr(1, LCase(labels), "radio") = 0
+                    channel.url = candidate.parts.origin + "/live" + candidate.parts.path + ".m3u8" + candidate.parts.suffix
+                    channel.stream_format = "hls"
+                    if channel.browse = invalid then channel.browse = {content_type: "live"}
+                end if
+            end for
         end sub
+
+        function splitHttpUrl(url as String) as Object
+            lowerUrl = LCase(url)
+            hostStart = 0
+            if Left(lowerUrl, 7) = "http://" then hostStart = 8
+            if Left(lowerUrl, 8) = "https://" then hostStart = 9
+            if hostStart = 0 then return invalid
+            slash = Instr(hostStart, url, "/")
+            if slash = 0 then return invalid
+            rest = Mid(url, slash)
+            cut = Instr(1, rest, "?")
+            fragment = Instr(1, rest, "#")
+            if cut = 0 or (fragment > 0 and fragment < cut) then cut = fragment
+            path = rest
+            suffix = ""
+            if cut > 0
+                path = Left(rest, cut - 1)
+                suffix = Mid(rest, cut)
+            end if
+            return {origin: Left(url, slash - 1), host: LCase(Mid(url, hostStart, slash - hostStart)), path: path, suffix: suffix}
+        end function
 
         function normalizeChannels(parsed as Object) as Object
             channels = []
             for each item in parsed
-                if type(item) <> "roAssociativeArray" then continue for
-                url = item.url
-                if url = invalid or url = "" then continue for
-                name = item.title
-                if name = invalid or name = "" then name = "Channel " + stri(channels.count() + 1).trim()
-                grp = item.group
-                if grp = invalid or grp = "" then grp = "Uncategorized"
-                logo = item.logo
-                if logo = invalid then logo = ""
-                streamFormat = item.stream_format
-                if streamFormat = invalid or streamFormat = "" then
-                    streamFormat = inferStreamFormat(url)
+                if type(item) = "roAssociativeArray"
+                    url = item.url
+                    if url <> invalid and url <> ""
+                        name = item.title
+                        if name = invalid or name = "" then name = "Channel " + stri(channels.count() + 1).trim()
+                        grp = item.group
+                        if grp = invalid or grp = "" then grp = "Uncategorized"
+                        logo = item.logo
+                        if logo = invalid then logo = ""
+                        streamFormat = item.stream_format
+                        if streamFormat = invalid or streamFormat = "" then
+                            streamFormat = inferStreamFormat(url)
+                        end if
+                        channel = {name: name, url: url, group: grp, logo: logo, stream_format: streamFormat}
+                        if item.http_headers <> invalid and type(item.http_headers) = "roAssociativeArray"
+                            channel.http_headers = item.http_headers
+                        end if
+                        if item.category <> invalid then
+                            channel.category = item.category
+                        else
+                            channel.category = grp
+                        end if
+                        if item.tvg_id <> invalid then channel.tvg_id = item.tvg_id
+                        if item.epg_id <> invalid then channel.epg_id = item.epg_id
+                        if type(item.program_now) = "roAssociativeArray" then channel.program_now = item.program_now
+                        if type(item.program_next) = "roAssociativeArray" then channel.program_next = item.program_next
+                        if item.duration <> invalid then channel.duration = item.duration
+                        if item.metadata <> invalid and type(item.metadata) = "roAssociativeArray"
+                            channel.metadata = item.metadata
+                        end if
+                        if item.browse <> invalid and type(item.browse) = "roAssociativeArray"
+                            channel.browse = item.browse
+                        end if
+                        channels.push(channel)
+                    end if
                 end if
-                channel = {name: name, url: url, group: grp, logo: logo, stream_format: streamFormat}
-                if item.http_headers <> invalid and type(item.http_headers) = "roAssociativeArray"
-                    channel.http_headers = item.http_headers
-                end if
-                if item.category <> invalid then
-                    channel.category = item.category
-                else
-                    channel.category = grp
-                end if
-                if item.tvg_id <> invalid then channel.tvg_id = item.tvg_id
-                if item.duration <> invalid then channel.duration = item.duration
-                if item.metadata <> invalid and type(item.metadata) = "roAssociativeArray"
-                    channel.metadata = item.metadata
-                end if
-                channels.push(channel)
             end for
             return channels
         end function
@@ -138,24 +342,21 @@
             nextBatch = m.top.batchIndex + 1
             m.top.channelsJson = FormatJson(channels)
             m.top.batchIndex = nextBatch
-            for attempt = 1 to 300
+            for attempt = 1 to 3000
                 if m.top.batchAck >= nextBatch then return true
                 sleep(10)
             end for
+            m.batchFailed = true
             m.top.error = "Roku did not finish indexing playlist data. Try rebuilding with fewer entries."
             return false
         end function
 
         function inferStreamFormat(url as String) as String
             normalized = LCase(url)
-            if Instr(1, normalized, "output=ts") > 0 or Instr(1, normalized, "format=ts") > 0 or
-                Instr(1, normalized, "output=mp2ts") > 0 or Instr(1, normalized, "format=mp2ts") > 0 or
-                Instr(1, normalized, "container=mp2ts") > 0 or Instr(1, normalized, "stream_format=mp2ts") > 0
+            if Instr(1, normalized, "output=ts") > 0 or Instr(1, normalized, "format=ts") > 0 or Instr(1, normalized, "output=mp2ts") > 0 or Instr(1, normalized, "format=mp2ts") > 0 or Instr(1, normalized, "container=mp2ts") > 0 or Instr(1, normalized, "stream_format=mp2ts") > 0
                 return "mp2ts"
             end if
-            if Instr(1, normalized, "output=m3u8") > 0 or Instr(1, normalized, "format=hls") > 0 or
-                Instr(1, normalized, "output=hls") > 0 or Instr(1, normalized, "container=m3u8") > 0 or
-                Instr(1, normalized, "stream_format=hls") > 0
+            if Instr(1, normalized, "output=m3u8") > 0 or Instr(1, normalized, "format=hls") > 0 or Instr(1, normalized, "output=hls") > 0 or Instr(1, normalized, "container=m3u8") > 0 or Instr(1, normalized, "stream_format=hls") > 0
                 return "hls"
             end if
             queryStart = Instr(1, normalized, "?")

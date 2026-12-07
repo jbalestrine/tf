@@ -15,6 +15,7 @@ from PIL import Image, ImageDraw, ImageFont
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ROKU_ROOT = PROJECT_ROOT / "roku"
 ROKU_PLAYLIST_SHARD_SIZE = 500
+ROKU_APP_VERSION = "1.1"
 ROKU_COLLECTIONS = (
     "XXX",
     "Sports",
@@ -163,6 +164,33 @@ def _write_custom_logo(path: Path, content: bytes) -> None:
         raise ValueError("Custom logo image could not be read.") from exc
 
 
+ROKU_WEB_LINKS = (
+    ("MasterChief Home", "/", "Dashboard, Echo Chat and every tool"),
+    ("Roku Builder", "/media/roku", "Load playlists and build this app"),
+    ("Roku Studio", "/media/roku/studio", "Edit categories, branding and rows"),
+    ("Multiview", "/media/roku/multiview", "Watch several streams and Send to TV"),
+    ("Web IDE", "/web_ide", "Edit code in the browser"),
+    ("Terraform Wizard", "/tf_wizard", "Generate infrastructure as code"),
+    ("Azure CAF Generator", "/arm_creator", "Azure landing zone templates"),
+    ("MasterChief Code UI", "/masterchief_code_ui", "Code assistant workspace"),
+)
+
+
+def _write_web_link_qr_codes(images_dir: Path, base_url: str) -> list[dict]:
+    """Roku has no browser, so each web page gets a QR code to open it on a phone."""
+    from core.roku_qr import write_qr_png
+
+    links = []
+    for index, (name, path, note) in enumerate(ROKU_WEB_LINKS):
+        link = {"name": name, "path": path, "note": note, "url": "", "qr": ""}
+        if base_url:
+            link["url"] = base_url + path
+            write_qr_png(images_dir / f"qr_{index}.png", link["url"], scale=8, border=4)
+            link["qr"] = f"pkg:/images/qr_{index}.png"
+        links.append(link)
+    return links
+
+
 def load_latest_saved_playlist(build_root: Path) -> list[dict]:
     """Load the most recently built non-empty playlist for one-click rebuilds."""
     root = Path(build_root).resolve()
@@ -196,7 +224,7 @@ def load_latest_saved_playlist(build_root: Path) -> list[dict]:
                     continue
                 playlist_data = []
                 for shard_name in shard_names:
-                    if not isinstance(shard_name, str) or not re.fullmatch(r"channels_[0-9]{4}\.json", shard_name):
+                    if not isinstance(shard_name, str) or not re.fullmatch(r"channels_[0-9]{4,}\.json", shard_name):
                         playlist_data = []
                         break
                     shard_path = project_dir / "data" / shard_name
@@ -222,7 +250,7 @@ def load_latest_saved_playlist(build_root: Path) -> list[dict]:
     )
 
 
-def build_roku_project(project_dir: Path, config: dict, entries: list[dict]) -> Path:
+def build_roku_project(project_dir: Path, config: dict, entries: list[dict], imdb_index: dict | None = None) -> Path:
     name = _safe_manifest_text(config.get("channel_name"), "Channel name")
     logo_text = str(config.get("logo_text") or "JBTV").strip().upper()
     if not re.fullmatch(r"[A-Z0-9-]{1,8}", logo_text):
@@ -242,9 +270,23 @@ def build_roku_project(project_dir: Path, config: dict, entries: list[dict]) -> 
         raise ValueError("Bundle ID must use reverse-domain style, such as com.example.channel.")
     render_url = _validate_render_url(config.get("render_url", ""))
     web_app_url = _validate_web_app_url(config.get("web_app_url", ""))
+    # Only used for the QR codes on the About Me and Web Tools pages; it never enables the live guide.
+    link_base_url = _validate_web_app_url(config.get("link_base_url", ""))
     guide_api_url = str(config.get("guide_api_url") or "").strip()
     if guide_api_url and not guide_api_url.startswith(("http://", "https://")):
         raise ValueError("Live guide API URL must start with HTTP or HTTPS.")
+    tmdb_api_url = str(config.get("tmdb_api_url") or "").strip().rstrip("/")
+    if tmdb_api_url and not tmdb_api_url.startswith(("http://", "https://")):
+        raise ValueError("TMDB API URL must start with HTTP or HTTPS.")
+    tmdb_trending = config.get("tmdb_trending") if isinstance(config.get("tmdb_trending"), dict) else None
+    account_api_url = str(config.get("account_api_url") or "").strip().rstrip("/")
+    if account_api_url and not account_api_url.startswith(("http://", "https://")):
+        raise ValueError("Account API URL must start with HTTP or HTTPS.")
+    from core.roku_account import new_build_id
+
+    build_id = str(config.get("build_id") or "") or new_build_id()
+    if not re.fullmatch(r"\d{8}\.\d{6}", build_id):
+        raise ValueError("Build ID must look like YYYYMMDD.HHMMSS.")
     custom_logo = config.get("logo_image_bytes")
     theme = str(config.get("theme") or "dark").lower()
     if theme not in {"dark", "light", "sport"}:
@@ -256,7 +298,7 @@ def build_roku_project(project_dir: Path, config: dict, entries: list[dict]) -> 
         raise ValueError("Roku package requires at least one playable playlist channel.")
 
     project_dir.mkdir(parents=True, exist_ok=False)
-    for directory in ("source", "components", "images"):
+    for directory in ("source", "components", "images", "sounds"):
         source = ROKU_ROOT / directory
         if not source.is_dir():
             raise FileNotFoundError(f"Required Roku app template directory is missing: {source}")
@@ -273,6 +315,7 @@ def build_roku_project(project_dir: Path, config: dict, entries: list[dict]) -> 
         logo_text,
         ROKU_LOGO_COLORS[logo_color_name],
     )
+    web_links = _write_web_link_qr_codes(project_dir / "images", web_app_url or link_base_url)
     if custom_logo:
         if not isinstance(custom_logo, bytes):
             raise ValueError("Custom logo image data must be bytes.")
@@ -281,14 +324,45 @@ def build_roku_project(project_dir: Path, config: dict, entries: list[dict]) -> 
     data_dir = project_dir / "data"
     data_dir.mkdir()
     shard_names = []
+    from core.roku_imdb import build_top10, match_imdb
+    from core.roku_playlist import roku_browse_metadata, roku_search_metadata
+    from core.roku_studio import category_matches, device_config, normalize_studio, prepare_categories
+
+    studio = normalize_studio(config["studio"]) if config.get("studio") else None
+    custom_categories = prepare_categories(studio)
+    imdb_matches = []
+    typed_entries = []
     for shard_index, offset in enumerate(range(0, len(entries), ROKU_PLAYLIST_SHARD_SIZE)):
         shard_name = f"channels_{shard_index:04d}.json"
-        shard_entries = entries[offset:offset + ROKU_PLAYLIST_SHARD_SIZE]
+        shard_entries = []
+        for entry in entries[offset:offset + ROKU_PLAYLIST_SHARD_SIZE]:
+            browse = {**roku_browse_metadata(entry), **roku_search_metadata(entry)}
+            if tmdb_trending and browse["content_type"] in {"movies", "series"}:
+                typed_entries.append((entry, browse["content_type"]))
+            if imdb_index:
+                imdb = match_imdb(entry, browse["content_type"], imdb_index)
+                if imdb:
+                    browse["imdb"] = {"id": imdb["id"], "rating": imdb["rating"], "votes": imdb["votes"]}
+                    imdb_matches.append((entry, browse["content_type"], imdb))
+            if custom_categories:
+                extra = [c["name"] for c in custom_categories if category_matches(entry, browse["content_type"], c)]
+                if extra:
+                    browse["collections"] = list(browse.get("collections") or []) + extra
+            shard_entries.append({**entry, "browse": browse})
         (data_dir / shard_name).write_text(
             json.dumps(shard_entries, ensure_ascii=False, separators=(",", ":")) + "\n",
             encoding="utf-8",
         )
         shard_names.append(shard_name)
+    top10 = build_top10(imdb_matches) if imdb_index else {"source": "", "movies": [], "series": []}
+    if tmdb_trending:
+        from core.roku_tmdb import match_trending_typed
+
+        top10.update(match_trending_typed(typed_entries, tmdb_trending))
+    (data_dir / "top10.json").write_text(
+        json.dumps(top10, ensure_ascii=False, separators=(",", ":")) + "\n",
+        encoding="utf-8",
+    )
     (data_dir / "channels_index.json").write_text(
         json.dumps({"shards": shard_names, "count": len(entries)}, separators=(",", ":")) + "\n",
         encoding="utf-8",
@@ -300,11 +374,17 @@ def build_roku_project(project_dir: Path, config: dict, entries: list[dict]) -> 
             "theme": theme,
             "render_url": render_url,
             "web_app_url": web_app_url,
+            "web_links": web_links,
             "guide_api_url": guide_api_url,
+            "tmdb_api_url": tmdb_api_url,
+            "account_api_url": account_api_url,
+            "build_id": build_id,
+            "app_version": ROKU_APP_VERSION,
             "custom_logo": bool(custom_logo),
             "logo_text": logo_text,
             "logo_color": logo_color_name,
             "collection_order": collection_order,
+            **device_config(studio),
         }, indent=2) + "\n",
         encoding="utf-8",
     )
@@ -312,7 +392,7 @@ def build_roku_project(project_dir: Path, config: dict, entries: list[dict]) -> 
         "\n".join([
             f"title={name}",
             "major_version=1",
-            "minor_version=0",
+            "minor_version=1",
             "build_version=00001",
             "mm_icon_focus_hd=pkg:/images/icon_focus_hd.png",
             "mm_icon_side_hd=pkg:/images/icon_side_hd.png",
@@ -321,6 +401,7 @@ def build_roku_project(project_dir: Path, config: dict, entries: list[dict]) -> 
             "splash_min_time=1000",
             "ui_resolutions=hd",
             "requires_audiometadata=0",
+            "supports_input_launch=1",
             "",
         ]),
         encoding="utf-8",
@@ -334,7 +415,8 @@ def build_roku_project(project_dir: Path, config: dict, entries: list[dict]) -> 
         "The package contains a native Roku SceneGraph player and the complete normalized playlist split into small JSON shards for reliable loading on Roku devices.\n"
         "The channel icon text and accent color are configurable in the Builder; curated sidebar collections can be reordered or hidden without removing the provider playlist categories.\n"
         "The Roku browser caches searchable metadata and per-category channel indexes at load time so searches and category counts avoid reprocessing the full playlist.\n"
-        "Search also uses a three-character title/metadata prefix index to narrow typical queries; the left sidebar includes Web Tools Links, sports collections, XXX, Jackie Chan Films, Transporter, Two and a Half Men, Batman, The Big Bang Theory, Curb Your Enthusiasm, BBC Earth, 24/7 Channels, HBO, CINEMAX, SHOWTIME, STARZ, NETFLIX, News Channels, and Series.\n"
+        "Browse Live TV, Movies, or Series by provider category, or choose All Categories, Other / Unclassified, Networks, Years, or Genres. Years come from supplied metadata or titles; genres come from metadata or recognizable provider category names.\n"
+        "Press * to search the selected category, or choose Search for all channels; the Controls menu and configured smart collections remain available in the sidebar.\n"
         "Roku cannot run HTML or JavaScript pages. Web Tools Links lists the MasterChief pages to open in a browser on another device; configure a URL reachable from the Roku to show complete links.\n"
         "The About Me screen identifies the Roku edition and notes that server-backed features remain in the MasterChief web app; JOEY BALLZ appears at the bottom of that screen.\n"
         "Original non-empty provider group-title labels are kept as separate Roku categories rather than merged into generic genres.\n"
@@ -342,8 +424,19 @@ def build_roku_project(project_dir: Path, config: dict, entries: list[dict]) -> 
         "Leading numeric labels such as '24/7 X-MEN' are displayed as category '24/7' and title 'X-MEN' when no explicit group-title is supplied.\n"
         "The Roku browser opens on All Channels, with About Me, Search, Favorites, and the configured smart collections in the sidebar.\n"
         "Choose Search channels in the category list to open Roku's on-screen keyboard. Press OK on a category to play its first channel, or press Right to browse individual channels.\n"
-        "Press * for search, All Channels, Favorites, favorite management, and the dashboard; press Play to toggle a channel favorite.\n"
-        "Favorites are saved in Roku storage. Channel details include available EXTINF metadata.\n"
+        "Use the directional pad to explore the artwork grid; Left from its first column returns to categories. Press OK to play, * to search, and Play to toggle a favorite without losing your place in the list.\n"
+        "Press Play on a category in the left list to save the whole category; saved categories are marked [FAV] and collected under Favorite Categories.\n"
+        "Playlists lets you type an M3U URL on the Roku, add it to the current lineup or load it as a new playlist, and later turn it on or off, rename it, change its URL, or delete it. Saved lists stay on the Roku; lists over 30 MB should be loaded through this Builder.\n"
+        "Help in the sidebar (or Controls) explains every button and feature.\n"
+        "Press Up from the top of a list to reach the quick tabs (Home, Live TV, Movies, Series, Favorites, Slots, Search, Playlists, Settings, Help). Settings switches between the Azure, Classic Gold, Midnight, and High contrast themes.\n"
+        "While browsing, Rewind and Fast Forward jump one page in the focused category list or title grid. Scrollbars and position counters show where you are; paging stops at the first and last entries.\n"
+        "Controls includes Favorites, the dashboard, and Stream details for the last selected title's available metadata and guide information.\n"
+        "Controls also offers an experimental Roku default playback mode for extensionless streams. It does not change stream URLs or affect explicit file formats.\n"
+        "The Builder includes every valid, unique playlist entry without a channel-count cap. Reload the original source before rebuilding if an older build stopped at 100,000 entries. Very large libraries still depend on available Roku memory and storage.\n"
+        "Favorites are saved in Roku storage. Select a title, press RIGHT to highlight its + Fav / - Fav button, then OK to add or remove it without leaving the list. LEFT returns to the title; RIGHT again moves to the next column. This works while the mini player is active. Stream details include available EXTINF metadata.\n"
+        "Press BACK while watching to shrink the video into a mini player and keep browsing. Press PLAY, or OK on the same title, to return to full screen; press BACK at the main menu or use Controls to stop it.\n"
+        "Multi-View: Roku apps play one video at a time, so press REPLAY on up to 8 titles to pin them to slots ([S1] to [S8], listed under Slots). While watching full screen, Up and Down switch slots and * shows the slot bar.\n"
+        "To watch several streams at once, open Multiview in the MasterChief web app (/media/roku/multiview). Its TV button sends a tile to this app through Roku ECP (set Control by mobile apps > Network access to Default or Permissive), and Cast this grid explains Windows + K screen mirroring to the Roku.\n"
         "HLS/M3U8 and MPEG-TS (mp2ts) are detected and the player retries the alternate HLS/TS format after a playback error. A recognized container does not guarantee its audio/video codecs are supported by every Roku model.\n"
         "Enable Roku Developer Mode, upload this ZIP through the Roku Developer web page, and install it.\n"
         "The channel loads only streams you supplied; confirm you have rights to use each stream.\n",

@@ -23,11 +23,13 @@ class ReflectionHeartbeat:
         inference_lock: threading.Lock,
         generate: Callable[[str], str | None],
         interval_seconds: int = 3600,
+        enabled: Callable[[], bool] | None = None,
     ):
         self.root_dir = Path(root_dir).resolve()
         self.memory = memory
         self.inference_lock = inference_lock
         self.generate = generate
+        self.enabled = enabled
         self.interval_seconds = max(60, interval_seconds)
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -46,6 +48,8 @@ class ReflectionHeartbeat:
             self.reflect_if_idle()
 
     def reflect_if_idle(self) -> bool:
+        if self.enabled is not None and not self.enabled():
+            return False
         if not self.inference_lock.acquire(blocking=False):
             return False
         try:
@@ -82,4 +86,4 @@ class ReflectionHeartbeat:
             lines.append("Previous reflection: " + item["content"][:1000])
         for item in self.memory.recent_memories(limit=5):
             lines.append(f"Recent learned memory ({item['category']}): {item['fact'][:500]}")
-        return "\n\n".join(lines)[:8000]
+        return "\n\n".join(lines)[:2500]

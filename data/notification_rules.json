@@ -18,6 +18,15 @@
       "channel_id": "1af9cbd8-5c3a-4365-8eaf-94a0ff8b852e",
       "active": true,
       "created": "2026-09-22T02:30:44.931621"
+    },
+    {
+      "id": "4a99f9c3-cba9-4406-a8e2-f2038f893442",
+      "name": "test",
+      "event_type": "training_completed",
+      "severity_filter": "all",
+      "channel_id": "cabbc226-5196-477e-9cf5-22ac02a2649f",
+      "active": true,
+      "created": "2026-11-25T04:14:02.452958"
     }
   ]
 }

@@ -29,6 +29,7 @@ _ALLOWED_SUFFIXES = {
     ".c", ".h", ".cpp", ".hpp",
 }
 _SYMBOL = re.compile(r"(?m)^(?=(?:async\s+)?def\s+|class\s+|(?:export\s+)?(?:function|class)\s+)")
+_ECHO_CHAT_ROUTE = re.compile(r"""(?m)^[ \t]*@\w+\.route\([ \t]*['"]/echo-chat['"]""")
 _WORDS = re.compile(r"[a-z0-9_./-]{2,}", re.IGNORECASE)
 _SUBWORDS = re.compile(r"[a-z0-9]{2,}", re.IGNORECASE)
 _QUERY_STOPWORDS = {
@@ -225,9 +226,23 @@ class RepoRAG:
     def retrieve(self, query: str, top_k: int = 5) -> list[dict[str, str]]:
         if not query.strip():
             return []
-        self.reindex()
         all_words = set(_words(query))
         query_words = all_words - _QUERY_STOPWORDS or all_words
+        route_lookup = bool({"echo-chat", "/echo-chat"} & all_words)
+        if route_lookup:
+            path = self.root_dir / "main.py"
+            try:
+                if stat.S_ISREG(path.lstat().st_mode):
+                    source = _sanitize_source(path.read_text(encoding="utf-8", errors="replace"))
+                    route = _ECHO_CHAT_ROUTE.search(source) if source else None
+                    if route and source:
+                        section = source[route.start():route.start() + 700]
+                        return [{"path": "main.py", "content": re.split(r"\n\n@app\.", section, maxsplit=1)[0].strip()}]
+            except FileNotFoundError:
+                pass  # Some workspaces define the route in a different file.
+            except OSError:
+                logger.warning("Could not read Echo Chat route from %s", path, exc_info=True)
+        self.reindex()
         identifiers = [
             word for word in _WORDS.findall(query.casefold().replace("\\", "/"))
             if len(word) >= 3 and word in query_words
@@ -248,6 +263,15 @@ class RepoRAG:
                 for word in query_words
             }
             for item, counts, path_words in zip(self._chunks, self._chunk_words, self._path_words):
+                if route_lookup:
+                    parts = Path(item["path"]).parts
+                    if "tests" in parts or parts[-1].startswith("test_"):
+                        continue
+                    if not (
+                        _ECHO_CHAT_ROUTE.search(item["content"])
+                        or item["path"] == "templates/echo_chat.html"
+                    ):
+                        continue
                 score = 0.0
                 for word in query_words:
                     if counts[word]:

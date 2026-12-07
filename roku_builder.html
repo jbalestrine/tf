@@ -195,6 +195,58 @@
       align-items: stretch;
     }
 
+    .guide-panel {
+      margin-top: 20px;
+      padding: 18px;
+      background: rgba(9,12,17,0.78);
+      border: 1px solid var(--tv-line);
+      border-radius: 16px;
+    }
+    .guide-panel[hidden] { display: none; }
+    .guide-panel h3 { margin: 0 0 8px; }
+    .guide-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0; align-items: center; }
+    .guide-toolbar input[type=search] {
+      flex: 1 1 180px; min-width: 150px; padding: 8px 10px;
+      border: 1px solid var(--tv-line); border-radius: 8px;
+      background: var(--tv-dark); color: var(--tv-text);
+    }
+    .guide-toolbar label {
+      display: inline-flex; align-items: center; gap: 6px;
+      color: var(--tv-muted); font-size: 13px; white-space: nowrap;
+    }
+    .guide-toolbar input[type=checkbox] { width: auto; margin: 0; padding: 0; flex: none; }
+    .guide-status, .guide-details { color: var(--tv-muted); font-size: 13px; margin: 8px 0; min-height: 18px; }
+    .guide-scroll { overflow-x: auto; }
+    .guide-grid { min-width: 800px; }
+    .guide-heading, .guide-row { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 4px; }
+    .guide-heading { color: var(--tv-muted); font-size: 13px; font-weight: bold; margin-bottom: 4px; }
+    .guide-hours { display: grid; grid-template-columns: repeat(4, 1fr); }
+    .guide-hours span { padding: 4px 8px; }
+    .guide-row { margin-bottom: 4px; min-height: 58px; }
+    .guide-channel {
+      background: rgba(255,255,255,0.06); border-radius: 5px;
+      padding: 7px 9px; overflow: hidden;
+    }
+    .guide-channel strong, .guide-channel small {
+      display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .guide-channel small { color: var(--tv-muted); margin-top: 4px; }
+    .guide-timeline {
+      position: relative; min-height: 58px; overflow: hidden; border-radius: 5px;
+      background: repeating-linear-gradient(to right, rgba(255,255,255,0.06) 0, rgba(255,255,255,0.06) calc(25% - 1px), rgba(255,255,255,0.2) calc(25% - 1px), rgba(255,255,255,0.2) 25%);
+    }
+    .guide-empty { padding: 20px 8px; color: var(--tv-muted); font-size: 12px; }
+    .guide-programme {
+      position: absolute; top: 2px; bottom: 2px; overflow: hidden;
+      text-align: left; padding: 5px; border: 1px solid rgba(255,255,255,0.22);
+      background: #394b60; color: var(--tv-text); cursor: pointer;
+    }
+    .guide-programme:hover, .guide-programme:focus { background: #526e8c; outline: 2px solid var(--accent); z-index: 1; }
+    .guide-programme strong, .guide-programme small {
+      display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+    }
+    .guide-programme small { margin-top: 3px; }
+
     .preview-video-wrap {
       background: rgba(9,12,17,0.8);
       border: 1px solid rgba(255,255,255,0.14);
@@ -235,6 +287,15 @@
       line-height: 1.5;
       font-size: 14px;
     }
+
+    .tmdb-card { display: grid; grid-template-columns: 92px 1fr; gap: 12px; align-items: start; }
+    .tmdb-card[hidden] { display: none; }
+    .tmdb-card img { width: 92px; border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.4); }
+    .tmdb-card .tmdb-facts { font-size: 13px; color: rgba(255,255,255,0.85); }
+    .tmdb-card .tmdb-facts strong { color: #f5c518; }
+    .tmdb-card .tmdb-overview { margin-top: 6px; font-size: 13px; line-height: 1.45; color: rgba(255,255,255,0.72); max-height: 7.3em; overflow: auto; }
+    .tmdb-card .tmdb-links { margin-top: 6px; font-size: 12px; display: flex; gap: 12px; flex-wrap: wrap; }
+    .tmdb-card .tmdb-links a { color: #90cea1; }
 
     .channel-list {
       display: grid;
@@ -502,6 +563,42 @@
       font-weight: 800;
     }
 
+    .roku-admin { grid-column: 1 / -1; border-top: 1px solid rgba(255,255,255,0.12); padding-top: 18px; }
+    .roku-admin h2 { margin: 0; }
+    .roku-admin h3 { margin: 10px 0 0; font-size: 16px; }
+    .roku-admin .settings-row { font-size: 16px; }
+    .admin-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+    .admin-pane { display: grid; gap: 12px; }
+    .admin-pane[hidden] { display: none; }
+    .admin-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    .admin-actions a.btn { text-decoration: none; display: inline-block; }
+    .admin-inline { display: grid; grid-template-columns: 120px 1fr auto; gap: 10px; align-items: end; }
+    .admin-table-wrap { overflow-x: auto; }
+    .admin-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .admin-table th, .admin-table td { text-align: left; padding: 7px 8px; border-bottom: 1px solid rgba(255,255,255,0.1); vertical-align: top; }
+    .admin-table th { color: rgba(255,255,255,0.6); font-weight: 700; text-transform: uppercase; font-size: 11px; letter-spacing: 0.08em; }
+    .admin-table code { font-size: 13px; color: #9fe3b8; }
+    .admin-table .btn { padding: 5px 9px; font-size: 12px; margin: 0 4px 4px 0; }
+    .admin-badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800; background: rgba(255,255,255,0.1); }
+    .admin-badge.good { background: rgba(87,214,160,0.2); color: #9fe3b8; }
+    .admin-badge.warn { background: rgba(255,193,7,0.2); color: #ffd666; }
+    .admin-badge.bad { background: rgba(255,120,120,0.2); color: #ff9c9c; }
+    .mirror-layout { display: grid; grid-template-columns: minmax(0, 1fr) 230px; gap: 14px; align-items: start; }
+    .mirror-screen { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 12px; overflow: hidden; border: 1px solid rgba(255,255,255,0.14); outline: none; }
+    .mirror-screen:focus-visible { box-shadow: 0 0 0 3px rgba(87,214,160,0.6); }
+    .mirror-screen img { width: 100%; height: 100%; object-fit: contain; display: block; }
+    .mirror-screen img[hidden] { display: none; }
+    .mirror-empty { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 20px; color: rgba(255,255,255,0.6); font-size: 14px; }
+    .mirror-empty[hidden] { display: none; }
+    .mirror-live { position: absolute; top: 10px; left: 10px; padding: 3px 9px; border-radius: 999px; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; background: rgba(230,40,40,0.85); }
+    .mirror-live[hidden] { display: none; }
+    .remote-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 12px; border-radius: 18px; background: linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.03)); border: 1px solid rgba(255,255,255,0.1); }
+    .remote-pad .btn { padding: 9px 4px; font-size: 13px; min-width: 0; }
+    .remote-pad .remote-ok { border-radius: 50%; aspect-ratio: 1; font-weight: 800; }
+    .remote-pad .remote-gap { visibility: hidden; }
+    .remote-text { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-top: 8px; }
+    @media (max-width: 960px) { .admin-inline, .mirror-layout { grid-template-columns: 1fr; } }
+
     .builder-panel {
       position: relative; z-index: 4;
       margin-top: 18px;
@@ -614,6 +711,15 @@
       .wizard-progress { grid-template-columns: 1fr 1fr; }
       .tv-shell { min-height: auto; }
     }
+    @media (max-width: 600px) {
+      body { padding: 8px; }
+      .tv-shell { width: 100%; border-width: 5px; padding: 8px; }
+      .tv-screen { padding: 18px 12px 12px; }
+      .app-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .guide-panel { padding: 12px; }
+      .guide-grid { min-width: 720px; }
+      .guide-heading, .guide-row { grid-template-columns: 160px minmax(0, 1fr); }
+    }
   </style>
 </head>
 <body>
@@ -625,6 +731,8 @@
           <div class="brand-name">MasterChief TV</div>
         </div>
         <div class="status">
+          <a class="status-pill" href="/media/roku/studio" title="Edit the Roku app's title, colors, Explore menu, and custom categories, and browse the playlist" style="color:inherit;text-decoration:none"><strong>Studio</strong></a>
+          <a class="status-pill" href="/media/roku/multiview" title="Watch up to 8 streams at once, send one to the Roku, or mirror the grid to the TV" style="color:inherit;text-decoration:none"><strong>Multiview</strong></a>
           <div class="status-pill"><strong>Wed</strong></div>
           <div class="status-pill"><strong>23 Sep</strong></div>
           <div class="status-pill"><strong>4:19 PM</strong></div>
@@ -664,12 +772,33 @@
             <div class="preview-meta">
               <h3 id="activeChannelTitle">Choose a playlist to begin</h3>
                   <p id="activeChannelMeta">Upload or enter a playlist in the Roku app wizard below.</p>
+              <div id="tmdbCard" class="tmdb-card" hidden></div>
               <div class="channel-row" id="liveQuickActions">
                 <button type="button" class="channel-chip active" id="previewActionBtn">Preview player</button>
                 <button type="button" class="channel-chip" id="refreshPreviewBtn">Refresh</button>
+                <button type="button" class="channel-chip" id="guideOpenBtn" aria-controls="guidePanel" aria-expanded="false">TV Guide</button>
               </div>
             </div>
           </div>
+
+          <section class="guide-panel" id="guidePanel" aria-label="TV guide" hidden>
+            <h3>TV Guide</h3>
+            <p class="guide-status">Schedule preview for the latest saved playlist. Times use your local time zone.</p>
+            <div class="guide-toolbar">
+              <input id="guideSearch" type="search" placeholder="Find channel or group" aria-label="Search TV guide">
+              <button class="btn" type="button" id="guideSearchBtn">Find</button>
+              <button class="btn" type="button" id="guideSearchClearBtn">Clear</button>
+              <label><input id="guideMappedOnly" type="checkbox"> Guide IDs only</label>
+              <button class="btn" type="button" id="guidePreviousRows">Previous channels</button>
+              <button class="btn" type="button" id="guideNextRows">Next channels</button>
+              <button class="btn" type="button" id="guideEarlier">Earlier</button>
+              <button class="btn" type="button" id="guideNow">Now</button>
+              <button class="btn" type="button" id="guideLater">Later</button>
+            </div>
+            <p class="guide-status" id="guideStatus" role="status" aria-live="polite"></p>
+            <div class="guide-scroll"><div class="guide-grid" id="guideGrid"></div></div>
+            <p class="guide-details" id="guideDetails">Select a programme for details. On Roku, OK plays that channel.</p>
+          </section>
 
           <div class="channel-list" id="previewCategories"></div>
         </div>
@@ -715,6 +844,162 @@
             <input id="settingsDisplayName" maxlength="60" placeholder="MasterChief TV">
           </label>
           <button type="button" class="btn" id="saveDisplayNameBtn">Save display name</button>
+        </div>
+
+        <div class="settings-info roku-admin" id="rokuAdmin">
+          <h2>Roku app settings</h2>
+          <p>Edit what the Roku app uses. Installed apps check in with this server when they start and from their own Settings menu, so most changes reach the TV without rebuilding.</p>
+          <div class="admin-tabs" role="tablist" aria-label="Roku app settings sections">
+            <button type="button" class="channel-chip active" role="tab" data-admin-tab="epg">EPG / TV Guide</button>
+            <button type="button" class="channel-chip" role="tab" data-admin-tab="playlists">Playlists</button>
+            <button type="button" class="channel-chip" role="tab" data-admin-tab="tmdb">TMDB</button>
+            <button type="button" class="channel-chip" role="tab" data-admin-tab="subscriptions">Subscriptions</button>
+            <button type="button" class="channel-chip" role="tab" data-admin-tab="updates">Updates</button>
+            <button type="button" class="channel-chip" role="tab" data-admin-tab="devices">Devices &amp; MAC</button>
+            <button type="button" class="channel-chip" role="tab" data-admin-tab="mirror">Live TV view</button>
+          </div>
+
+          <section class="admin-pane active" data-admin-pane="epg">
+            <div class="settings-row"><span>Guide used by Roku apps</span><strong id="epgStatus">Checking…</strong></div>
+            <label class="settings-control">XMLTV guide URL
+              <input id="guideUrlInput" type="url" autocomplete="off" spellcheck="false" placeholder="https://your-provider.example/xmltv.php?username=…&amp;password=…">
+            </label>
+            <div class="admin-actions">
+              <button type="button" class="btn primary" id="guideSaveBtn">Save guide</button>
+              <button type="button" class="btn" id="guideTestBtn">Test guide</button>
+              <button type="button" class="btn warning" id="guideClearBtn">Use each build's own guide</button>
+            </div>
+            <p class="wizard-help">This guide replaces the one chosen when an app was built. The TV picks it up the next time the app starts, or from Settings &gt; EPG / TV Guide &gt; Refresh guide now. Large XMLTV URLs are streamed and cached; the Roku guide refreshes about every 30 minutes and the server refreshes its source cache every 6 hours.</p>
+          </section>
+
+          <section class="admin-pane" data-admin-pane="playlists" hidden>
+            <div class="settings-row"><span>Latest Roku package</span><strong id="playlistPackage">—</strong></div>
+            <div class="settings-row"><span>Channels in that package</span><strong id="playlistPackageCount">—</strong></div>
+            <div class="admin-actions">
+              <button type="button" class="btn primary" id="playlistLoadBtn">Load a new playlist</button>
+              <button type="button" class="btn" id="playlistRebuildBtn">Rebuild from latest saved playlist</button>
+              <a class="btn" href="/media/roku/studio">Open Studio</a>
+            </div>
+            <p class="wizard-help">The built-in playlist is packaged into the app. On the TV, Menu &gt; Playlists can also add, rename, turn off, or delete extra M3U URLs saved on that Roku.</p>
+          </section>
+
+          <section class="admin-pane" data-admin-pane="tmdb" hidden>
+            <p>Posters, plots, cast, trailers, and the weekly Trending Top 10 come from TMDB. The credential is stored on this server only; the Roku app never receives it. Get yours at <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org → Settings → API</a>.</p>
+            <div class="settings-row"><span>Status</span><strong id="tmdbStatus">Checking…</strong></div>
+            <div class="settings-row"><span>Saved token</span><strong id="tmdbTokenHint">—</strong></div>
+            <div class="settings-row"><span>Cached lookups</span><strong id="tmdbCacheCount">—</strong></div>
+            <label class="settings-control">API Read Access Token
+              <input id="tmdbToken" type="password" autocomplete="off" spellcheck="false" placeholder="Leave blank to keep the saved token">
+            </label>
+            <label class="settings-control">API key (optional, v3)
+              <input id="tmdbApiKey" type="password" autocomplete="off" spellcheck="false" placeholder="Leave blank to keep the saved key">
+            </label>
+            <div class="admin-actions">
+              <button type="button" class="btn primary" id="tmdbSaveBtn">Save &amp; verify</button>
+              <button type="button" class="btn" id="tmdbTestBtn">Test connection</button>
+              <button type="button" class="btn warning" id="tmdbClearBtn">Remove saved credential</button>
+            </div>
+            <p class="wizard-help" id="tmdbAttribution">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
+          </section>
+
+          <section class="admin-pane" data-admin-pane="subscriptions" hidden>
+            <div class="settings-row"><span>Subscription mode</span><strong id="subscriptionStatus">Checking…</strong></div>
+            <div class="admin-actions">
+              <button type="button" class="btn" id="subscriptionToggle" aria-pressed="false">Checking…</button>
+            </div>
+            <p class="wizard-help">While subscription mode is off, every Roku has open access. When it is on, unregistered Rokus get a trial that starts on their first check-in; after it ends they need a registration key.</p>
+            <label class="settings-control">Trial length (days)
+              <input id="trialDaysInput" type="number" min="1" max="999999" step="1">
+            </label>
+            <div class="admin-actions">
+              <button type="button" class="btn" id="trialSaveBtn">Save trial length</button>
+            </div>
+            <h3>Registration keys</h3>
+            <div class="admin-inline">
+              <label class="settings-control">How many
+                <input id="keyCountInput" type="number" min="1" max="50" value="1">
+              </label>
+              <label class="settings-control">Note (who it is for)
+                <input id="keyNoteInput" maxlength="80" placeholder="Living room TV">
+              </label>
+              <button type="button" class="btn primary" id="keyCreateBtn">Create keys</button>
+            </div>
+            <div class="admin-table-wrap"><table class="admin-table" id="keyTable"></table></div>
+          </section>
+
+          <section class="admin-pane" data-admin-pane="updates" hidden>
+            <div class="settings-row"><span>Latest build</span><strong id="updateLatest">—</strong></div>
+            <div class="settings-row"><span>Rokus on the latest build</span><strong id="updateDevices">—</strong></div>
+            <div class="admin-actions">
+              <button type="button" class="btn primary" id="updateInstallBtn">Install the latest build on a Roku</button>
+              <button type="button" class="btn" id="updateRebuildBtn">Rebuild now</button>
+            </div>
+            <p class="wizard-help">Each package gets a build number. Rokus compare theirs with the latest one in Settings &gt; Updates. Roku only lets sideloaded apps be updated from a computer, so install new builds here (Step 4) or upload the zip on the Roku's developer page.</p>
+          </section>
+
+          <section class="admin-pane" data-admin-pane="devices" hidden>
+            <p>Rokus appear here after the app checks in. Roku does not let apps read the MAC address, so MasterChief asks the TV for it on your network (it needs Settings &gt; System &gt; Advanced system settings &gt; Control by mobile apps &gt; Network access set to Default or Permissive).</p>
+            <div class="admin-actions">
+              <button type="button" class="btn" id="devicesRefreshBtn">Refresh list</button>
+            </div>
+            <div class="admin-table-wrap"><table class="admin-table" id="deviceTable"></table></div>
+          </section>
+
+          <section class="admin-pane" data-admin-pane="mirror" hidden>
+            <p>See what the TV shows and control it from here. Use Open app on Roku to dismiss the screensaver and launch the installed sideloaded app; it does not rebuild or reinstall it. Turn on TV sends a power-on request to a reachable, compatible Roku TV; Fast TV Start and network access for mobile apps may be needed. It cannot wake a TV that is disconnected from the network. The view stays off until you press Start, refreshes about once a second, pauses while this browser tab is hidden, and stops by itself after 5 minutes without remote use. Menus, the guide, and settings show exactly; playing video usually shows black because Roku screenshots do not capture the video layer.</p>
+            <div class="admin-inline mirror-setup">
+              <label class="settings-control">Roku IP address
+                <input id="mirrorDevice" autocomplete="off" spellcheck="false" placeholder="10.0.0.220">
+              </label>
+              <label class="settings-control">Developer Mode password
+                <input id="mirrorPassword" type="password" autocomplete="new-password" placeholder="Saved on this server">
+              </label>
+              <button type="button" class="btn" id="mirrorSaveBtn">Save</button>
+            </div>
+            <div class="admin-actions">
+              <button type="button" class="btn" id="mirrorPowerOnBtn">Turn on TV</button>
+              <button type="button" class="btn" id="mirrorLaunchBtn">Open app on Roku / dismiss screensaver</button>
+              <button type="button" class="btn primary" id="mirrorToggle" aria-pressed="false">Start live view</button>
+              <button type="button" class="btn warning" id="mirrorForgetBtn">Forget saved password</button>
+            </div>
+            <div class="settings-row"><span>Status</span><strong id="mirrorStatus">Off</strong></div>
+            <div class="mirror-layout">
+              <div class="mirror-screen" id="mirrorScreen" tabindex="0" aria-label="Live Roku screen. When focused, arrow keys, Enter, Backspace, and Space control the TV.">
+                <img id="mirrorImage" alt="Live Roku screen" hidden>
+                <div class="mirror-empty" id="mirrorEmpty">Live view is off. Press Start live view.</div>
+                <span class="mirror-live" id="mirrorLive" hidden>LIVE</span>
+              </div>
+              <div>
+                <div class="remote-pad" aria-label="Roku remote">
+                  <button type="button" class="btn" data-remote-key="Back" title="Back">⟵ Back</button>
+                  <button type="button" class="btn" data-remote-key="Home" title="Home">⌂ Home</button>
+                  <button type="button" class="btn" data-remote-key="Info" title="Options (*)">✱ Menu</button>
+                  <span class="remote-gap"></span>
+                  <button type="button" class="btn" data-remote-key="Up" title="Up">▲</button>
+                  <span class="remote-gap"></span>
+                  <button type="button" class="btn" data-remote-key="Left" title="Left">◀</button>
+                  <button type="button" class="btn remote-ok" data-remote-key="Select" title="OK">OK</button>
+                  <button type="button" class="btn" data-remote-key="Right" title="Right">▶</button>
+                  <span class="remote-gap"></span>
+                  <button type="button" class="btn" data-remote-key="Down" title="Down">▼</button>
+                  <span class="remote-gap"></span>
+                  <button type="button" class="btn" data-remote-key="InstantReplay" title="Instant replay">↺ Replay</button>
+                  <button type="button" class="btn" data-remote-key="Search" title="Search">⌕ Search</button>
+                  <button type="button" class="btn" data-remote-key="Backspace" title="Delete a letter">⌫ Del</button>
+                  <button type="button" class="btn" data-remote-key="Rev" title="Rewind">⏪</button>
+                  <button type="button" class="btn" data-remote-key="Play" title="Play / pause">⏯</button>
+                  <button type="button" class="btn" data-remote-key="Fwd" title="Fast forward">⏩</button>
+                  <button type="button" class="btn" data-remote-key="VolumeDown" title="Volume down">🔉</button>
+                  <button type="button" class="btn" data-remote-key="VolumeMute" title="Mute">🔇</button>
+                  <button type="button" class="btn" data-remote-key="VolumeUp" title="Volume up">🔊</button>
+                </div>
+                <div class="remote-text">
+                  <input id="mirrorText" maxlength="64" autocomplete="off" placeholder="Type into a search box">
+                  <button type="button" class="btn" id="mirrorTextBtn">Send</button>
+                </div>
+              </div>
+            </div>
+          </section>
         </div>
       </div>
 
@@ -831,12 +1116,12 @@ Series</textarea>
               <div style="grid-column:1/-1">
                 <label>XMLTV guide URL (optional)</label>
                 <input name="epg_url" id="epg_url" type="url" placeholder="https://your-authorized-provider.example/guide.xml" autocomplete="off" />
-                <small>Used for current/next listings. The guide's channel IDs must match playlist tvg-id values. A Roku-reachable MasterChief web app URL is required for scheduled refresh.</small>
+                <small>Used for current/next listings. Channels match by tvg-id first, then network/call letters and normalized names; radio groups are excluded. Use a URL for large guides and scheduled refresh. A Roku-reachable MasterChief web app URL is required.</small>
               </div>
               <div style="grid-column:1/-1">
                 <label>Upload XMLTV guide (optional)</label>
                 <input type="file" name="epg_file" accept=".xml,.xmltv,.gz,application/xml,text/xml" />
-                <small>Uploaded guide data is included in the built playlist; use a guide URL for periodic updates.</small>
+                <small>Small uploads add current/next listings at build time only. Use a URL for scheduled refresh; uploads are subject to the server's request-size limit.</small>
               </div>
             </div>
             <div class="btn-row">
@@ -853,7 +1138,7 @@ Series</textarea>
             <p class="wizard-help">Use this if Roku reports playlist data missing or empty. It reuses the newest saved playlist from an earlier package and rebuilds with the latest Roku fixes.</p>
           </section>
           <section class="wizard-stage" data-wizard-stage="4">
-            <p>Install directly to a Roku in Developer Mode on this same LAN, or download the package and upload it in the Roku Developer web page.</p>
+            <p>Install directly to a Roku in Developer Mode reachable from the MasterChief server, or download the package and upload it on the Roku Developer web page. Use the case-sensitive password set when enabling Developer Mode (not your Roku account password).</p>
             <div class="builder-grid">
               <div><label>Roku Developer Mode device IP</label><input id="rokuDeviceIp" placeholder="192.168.1.25 or 192.168.1.25:80"></div>
               <div><label>Developer Mode password (used once)</label><input id="rokuDevPassword" type="password" autocomplete="new-password"></div>
@@ -947,7 +1232,13 @@ Series</textarea>
 
       async function requestJson(url, options = {}) {
         const response = await fetch(url, options);
-        const body = await response.json().catch(() => ({}));
+        const text = await response.text();
+        let body = {};
+        try {
+          body = text ? JSON.parse(text) : {};
+        } catch (error) {
+          throw new Error(`The server sent an unreadable response (HTTP ${response.status}).`);
+        }
         if (!response.ok) throw new Error(body.error || `Request failed (HTTP ${response.status})`);
         return body;
       }
@@ -974,6 +1265,457 @@ Series</textarea>
       }
 
       function categoryName(group) { return settings.categoryNames[group] || group; }
+
+      function tmdbContentType(item) {
+        const url = String(item.url || '');
+        if (/\/movie\//i.test(url)) return 'movies';
+        if (/\/series\//i.test(url)) return 'series';
+        const group = String(item.group || '');
+        if (/movie|film|vod/i.test(group)) return 'movies';
+        if (/series|shows?\b/i.test(group)) return 'series';
+        return '';
+      }
+
+      let tmdbConfigured = false;
+      let tmdbRequest = 0;
+      async function showTmdbDetails(item) {
+        const card = document.getElementById('tmdbCard');
+        const type = tmdbContentType(item);
+        const ticket = ++tmdbRequest;
+        card.hidden = true;
+        card.replaceChildren();
+        if (!tmdbConfigured || !type) return;
+        try {
+          const params = new URLSearchParams({ title: item.title || '', type });
+          const body = await requestJson(`/api/roku/tmdb/lookup?${params}`);
+          if (ticket !== tmdbRequest) return;
+          const d = body.details;
+          if (!d) {
+            card.append(Object.assign(document.createElement('p'), { textContent: 'No TMDB match for this title.' }));
+            card.hidden = false;
+            return;
+          }
+          if (d.poster) card.append(Object.assign(document.createElement('img'), { src: d.poster, alt: `${d.title} poster`, loading: 'lazy' }));
+          const info = document.createElement('div');
+          const facts = document.createElement('div');
+          facts.className = 'tmdb-facts';
+          const rating = document.createElement('strong');
+          rating.textContent = d.rating ? `★ ${d.rating.toFixed(1)}` : '';
+          const runtime = d.runtime ? `${Math.floor(d.runtime / 60) ? Math.floor(d.runtime / 60) + 'h ' : ''}${d.runtime % 60}m` : '';
+          const seasons = d.seasons ? `${d.seasons} season${d.seasons === 1 ? '' : 's'}` : '';
+          facts.append(rating, ` ${[d.title + (d.year ? ` (${d.year})` : ''), d.certification, runtime, seasons, d.genres.join(', ')].filter(Boolean).join(' · ')}`);
+          const people = [];
+          if (d.people.length) people.push(`${d.kind === 'tv' ? 'Created by' : 'Directed by'} ${d.people.join(', ')}`);
+          if (d.cast.length) people.push(`Starring ${d.cast.join(', ')}`);
+          const credits = Object.assign(document.createElement('div'), { className: 'tmdb-overview', textContent: [d.tagline, d.overview, people.join('. ')].filter(Boolean).join('\n\n') });
+          credits.style.whiteSpace = 'pre-line';
+          const links = document.createElement('div');
+          links.className = 'tmdb-links';
+          const addLink = (href, text) => links.append(Object.assign(document.createElement('a'), { href, textContent: text, target: '_blank', rel: 'noopener' }));
+          addLink(d.tmdb_url, 'View on TMDB');
+          if (d.trailer) addLink(d.trailer.url, `▶ ${d.trailer.name || 'Trailer'}`);
+          if (d.imdb_id) addLink(`https://www.imdb.com/title/${d.imdb_id}/`, 'IMDb');
+          info.append(facts, credits, links);
+          card.append(info);
+          card.hidden = false;
+        } catch (error) {
+          if (ticket !== tmdbRequest) return;
+          card.append(Object.assign(document.createElement('p'), { textContent: `TMDB: ${error.message}` }));
+          card.hidden = false;
+        }
+      }
+
+      function renderTmdbStatus(tmdb) {
+        tmdbConfigured = !!tmdb.configured;
+        const sources = { saved: 'Configured (saved in MasterChief)', environment: 'Configured (server environment variable)' };
+        document.getElementById('tmdbStatus').textContent = tmdb.configured ? sources[tmdb.source] || 'Configured' : 'Not configured';
+        document.getElementById('tmdbTokenHint').textContent = [tmdb.token_hint && `Token ${tmdb.token_hint}`, tmdb.api_key_hint && `Key ${tmdb.api_key_hint}`].filter(Boolean).join(' · ') || 'None';
+        document.getElementById('tmdbCacheCount').textContent = String(tmdb.cache_entries ?? 0);
+        document.getElementById('tmdbClearBtn').disabled = tmdb.source !== 'saved';
+        if (tmdb.attribution) document.getElementById('tmdbAttribution').textContent = tmdb.attribution;
+      }
+
+      async function loadTmdbStatus() {
+        try {
+          renderTmdbStatus((await requestJson('/api/roku/tmdb/settings')).tmdb);
+        } catch (error) {
+          document.getElementById('tmdbStatus').textContent = 'Unavailable';
+        }
+      }
+
+      async function saveTmdb(payload, button, message) {
+        button.disabled = true;
+        try {
+          const body = await requestJson('/api/roku/tmdb/settings', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
+          });
+          document.getElementById('tmdbToken').value = '';
+          document.getElementById('tmdbApiKey').value = '';
+          renderTmdbStatus(body.tmdb);
+          notify(message);
+        } catch (error) { notify(`TMDB: ${error.message}`, true); }
+        finally { button.disabled = false; }
+      }
+
+      document.getElementById('tmdbSaveBtn').addEventListener('click', event => saveTmdb({
+        token: document.getElementById('tmdbToken').value.trim(),
+        api_key: document.getElementById('tmdbApiKey').value.trim(),
+      }, event.currentTarget, 'TMDB credential verified and saved.'));
+      document.getElementById('tmdbClearBtn').addEventListener('click', event => {
+        if (confirm('Remove the TMDB credential saved in MasterChief? Roku TMDB features stop until you add one again.')) {
+          saveTmdb({ clear: true }, event.currentTarget, 'Saved TMDB credential removed.');
+        }
+      });
+      document.getElementById('tmdbTestBtn').addEventListener('click', async event => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try { notify((await requestJson('/api/roku/tmdb/test', { method: 'POST' })).message); }
+        catch (error) { notify(`TMDB: ${error.message}`, true); }
+        finally { button.disabled = false; }
+      });
+
+      // ── Roku app settings: EPG, playlists, subscriptions, updates, devices ──
+      const postJson = (url, payload) => requestJson(url, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload || {})
+      });
+      const when = seconds => seconds ? new Date(seconds * 1000).toLocaleString() : '—';
+      function buildLabel(id) {
+        const match = /^(\d{4})(\d{2})(\d{2})\.(\d{2})(\d{2})/.exec(id || '');
+        return match ? `${match[1]}-${match[2]}-${match[3]} ${match[4]}:${match[5]} UTC` : (id || 'Unknown');
+      }
+      function el(tag, props = {}, children = []) {
+        const node = Object.assign(document.createElement(tag), props);
+        node.append(...children.filter(child => child !== null && child !== undefined && child !== ''));
+        return node;
+      }
+      const badge = (text, tone) => el('span', { className: `admin-badge ${tone || ''}`, textContent: text });
+
+      const guidePageSize = 12;
+      const guideWindow = 7200;
+      let guideStart = 0;
+      let guideMinStart = 0;
+      let guideOffset = 0;
+      let guideTotal = 0;
+      let guideQuery = '';
+      let guideRequest = null;
+      let guideTicket = 0;
+      const guideTime = seconds => new Date(seconds * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+      const guideDate = seconds => new Date(seconds * 1000).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' });
+
+      function renderGuide(body) {
+        const grid = document.getElementById('guideGrid');
+        const date = guideDate(guideStart);
+        const hours = el('div', { className: 'guide-hours' });
+        for (let slot = 0; slot < 4; slot++) {
+          const time = guideStart + slot * 1800;
+          const day = guideDate(time);
+          hours.append(el('span', { textContent: `${guideTime(time)}${day === date ? '' : ` · ${day}`}` }));
+        }
+        const heading = el('div', { className: 'guide-heading' }, [
+          el('span', { textContent: `Channel · ${date}` }), hours
+        ]);
+        grid.replaceChildren(heading);
+        for (const channel of body.channels) {
+          const label = el('div', { className: 'guide-channel' }, [
+            el('strong', { textContent: `${channel.index + 1}. ${channel.title}` }),
+            el('small', { textContent: channel.group || 'Uncategorized' })
+          ]);
+          const timeline = el('div', { className: 'guide-timeline' });
+          const primary = body.programmes[channel.epg_id] || [];
+          const items = primary.length ? primary : (body.programmes[channel.tvg_id] || []);
+          if (!items.length) timeline.append(el('div', { className: 'guide-empty', textContent: 'No listings' }));
+          for (const programme of items) {
+            const start = Math.max(guideStart, Number(programme.start));
+            const end = Math.min(guideStart + guideWindow, Number(programme.end));
+            if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) continue;
+            const times = `${guideTime(programme.start)} – ${guideTime(programme.end)}`;
+            const detail = `${channel.title}: ${programme.title} | ${times}${programme.description ? ` | ${programme.description}` : ''}`;
+            const block = el('button', {
+              type: 'button', className: 'guide-programme', title: detail,
+              onclick: () => { document.getElementById('guideDetails').textContent = detail; },
+              onfocus: () => { document.getElementById('guideDetails').textContent = detail; }
+            }, [
+              el('strong', { textContent: programme.title }),
+              el('small', { textContent: times })
+            ]);
+            block.setAttribute('aria-label', detail);
+            block.style.left = `${(start - guideStart) / guideWindow * 100}%`;
+            block.style.width = `${(end - start) / guideWindow * 100}%`;
+            timeline.append(block);
+          }
+          grid.append(el('div', { className: 'guide-row' }, [label, timeline]));
+        }
+      }
+
+      async function loadGuideGrid() {
+        if (guideRequest) guideRequest.abort();
+        guideRequest = new AbortController();
+        const ticket = ++guideTicket;
+        const status = document.getElementById('guideStatus');
+        status.textContent = 'Loading guide…';
+        document.getElementById('guideGrid').replaceChildren();
+        document.getElementById('guideDetails').textContent = 'Select a programme for details. On Roku, OK plays that channel.';
+        const params = new URLSearchParams({
+          start: String(guideStart), end: String(guideStart + guideWindow),
+          offset: String(guideOffset), limit: String(guidePageSize), q: guideQuery,
+          mapped: document.getElementById('guideMappedOnly').checked ? '1' : '0'
+        });
+        try {
+          const body = await requestJson(`/api/roku/guide/preview?${params}`, { signal: guideRequest.signal });
+          if (ticket !== guideTicket) return;
+          guideTotal = body.total;
+          renderGuide(body);
+          const range = guideTotal ? `${guideOffset + 1}–${Math.min(guideOffset + body.channels.length, guideTotal)} of ${guideTotal}` : 'No matching channels';
+          const notices = [];
+          if (body.refreshing) notices.push('Showing cached listings while the source refreshes.');
+          if (body.truncated.length) notices.push('Some channels have too many listings to show in this window.');
+          status.textContent = `${range} · Local time. ${notices.join(' ')}`;
+          document.getElementById('guidePreviousRows').disabled = guideOffset === 0;
+          document.getElementById('guideNextRows').disabled = guideOffset + guidePageSize >= guideTotal;
+          document.getElementById('guideEarlier').disabled = guideStart <= guideMinStart;
+          document.getElementById('guideLater').disabled = guideStart >= guideMinStart + 22 * 3600;
+        } catch (error) {
+          if (error.name !== 'AbortError' && ticket === guideTicket) status.textContent = `TV guide: ${error.message}`;
+        }
+      }
+
+      document.getElementById('guideOpenBtn').addEventListener('click', event => {
+        const panel = document.getElementById('guidePanel');
+        panel.hidden = !panel.hidden;
+        event.currentTarget.setAttribute('aria-expanded', String(!panel.hidden));
+        if (panel.hidden) {
+          guideTicket++;
+          if (guideRequest) guideRequest.abort();
+          return;
+        }
+        guideMinStart = Math.floor(Date.now() / 1800000) * 1800;
+        guideStart = guideMinStart;
+        guideOffset = 0;
+        loadGuideGrid();
+        panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+      function searchGuide() {
+        guideQuery = document.getElementById('guideSearch').value.trim();
+        guideOffset = 0;
+        loadGuideGrid();
+      }
+      document.getElementById('guideSearchBtn').addEventListener('click', searchGuide);
+      document.getElementById('guideSearch').addEventListener('keydown', event => {
+        if (event.key === 'Enter') { event.preventDefault(); searchGuide(); }
+      });
+      document.getElementById('guideSearchClearBtn').addEventListener('click', () => {
+        document.getElementById('guideSearch').value = '';
+        searchGuide();
+      });
+      document.getElementById('guideMappedOnly').addEventListener('change', () => {
+        guideOffset = 0; loadGuideGrid();
+      });
+      document.getElementById('guidePreviousRows').addEventListener('click', () => {
+        guideOffset = Math.max(0, guideOffset - guidePageSize); loadGuideGrid();
+      });
+      document.getElementById('guideNextRows').addEventListener('click', () => {
+        if (guideOffset + guidePageSize < guideTotal) { guideOffset += guidePageSize; loadGuideGrid(); }
+      });
+      document.getElementById('guideEarlier').addEventListener('click', () => {
+        guideStart = Math.max(guideMinStart, guideStart - guideWindow); loadGuideGrid();
+      });
+      document.getElementById('guideNow').addEventListener('click', () => {
+        guideMinStart = Math.floor(Date.now() / 1800000) * 1800;
+        guideStart = guideMinStart; loadGuideGrid();
+      });
+      document.getElementById('guideLater').addEventListener('click', () => {
+        guideStart = Math.min(guideMinStart + 22 * 3600, guideStart + guideWindow); loadGuideGrid();
+      });
+
+      function tableHead(table, labels) {
+        table.replaceChildren(el('tr', {}, labels.map(label => el('th', { textContent: label }))));
+      }
+
+      function showAdminTab(name) {
+        document.querySelectorAll('[data-admin-tab]').forEach(tab => {
+          const on = tab.dataset.adminTab === name;
+          tab.classList.toggle('active', on);
+          tab.setAttribute('aria-selected', String(on));
+        });
+        document.querySelectorAll('[data-admin-pane]').forEach(pane => { pane.hidden = pane.dataset.adminPane !== name; });
+        if (name !== 'mirror') stopMirror();
+        if (name === 'subscriptions') loadKeys();
+        if (name === 'devices' || name === 'updates') loadDevices();
+        if (name === 'mirror') loadMirrorSettings();
+        else if (name !== 'tmdb') loadAccount();
+      }
+      document.querySelectorAll('[data-admin-tab]').forEach(tab =>
+        tab.addEventListener('click', () => showAdminTab(tab.dataset.adminTab)));
+
+      function renderAccount(body) {
+        const s = body.settings;
+        document.getElementById('epgStatus').textContent = s.guide_url ? 'Set here (overrides each build)' : "Each build's own guide";
+        const guideInput = document.getElementById('guideUrlInput');
+        if (document.activeElement !== guideInput) guideInput.value = s.guide_url || '';
+        document.getElementById('guideClearBtn').disabled = !s.guide_url;
+        document.getElementById('subscriptionStatus').textContent = s.subscription_mode
+          ? 'On: trials and keys are enforced' : 'Off: open access for every Roku';
+        const toggle = document.getElementById('subscriptionToggle');
+        toggle.textContent = s.subscription_mode ? 'Turn subscription mode off' : 'Turn subscription mode on';
+        toggle.setAttribute('aria-pressed', String(s.subscription_mode));
+        toggle.dataset.on = String(s.subscription_mode);
+        const trial = document.getElementById('trialDaysInput');
+        trial.max = body.max_trial_days;
+        if (document.activeElement !== trial) trial.value = s.trial_days;
+        const latest = body.latest_build || {};
+        document.getElementById('updateLatest').textContent = latest.build_id
+          ? `${buildLabel(latest.build_id)}${latest.version ? ` · v${latest.version}` : ''}` : 'No build recorded yet';
+        const playlist = body.playlist || {};
+        document.getElementById('playlistPackage').textContent = playlist.slug || 'None yet';
+        document.getElementById('playlistPackageCount').textContent = playlist.entries ? playlist.entries.toLocaleString() : '—';
+      }
+
+      async function loadAccount() {
+        try { renderAccount(await requestJson('/api/roku/account/settings')); }
+        catch (error) {
+          document.getElementById('epgStatus').textContent = 'Unavailable';
+          document.getElementById('subscriptionStatus').textContent = 'Unavailable';
+        }
+      }
+
+      async function saveAccount(changes, button, message) {
+        button.disabled = true;
+        try { renderAccount(await postJson('/api/roku/account/settings', changes)); notify(message); }
+        catch (error) { notify(`Roku settings: ${error.message}`, true); }
+        finally { button.disabled = false; }
+      }
+
+      document.getElementById('guideSaveBtn').addEventListener('click', event => {
+        const url = document.getElementById('guideUrlInput').value.trim();
+        saveAccount({ guide_url: url }, event.currentTarget, url
+          ? 'Guide saved. Rokus switch to it at their next check-in.'
+          : "Guide cleared. Rokus go back to each build's own guide.");
+      });
+      document.getElementById('guideClearBtn').addEventListener('click', event =>
+        saveAccount({ guide_url: '' }, event.currentTarget, "Guide cleared. Rokus go back to each build's own guide."));
+      document.getElementById('guideTestBtn').addEventListener('click', async event => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        button.textContent = 'Testing…';
+        try { notify((await postJson('/api/roku/account/guide/test', { guide_url: document.getElementById('guideUrlInput').value.trim() })).message); }
+        catch (error) { notify(`Guide: ${error.message}`, true); }
+        finally { button.disabled = false; button.textContent = 'Test guide'; }
+      });
+
+      document.getElementById('playlistLoadBtn').addEventListener('click', () => {
+        setWizardStep(2);
+        document.getElementById('builderPanel').scrollIntoView({ behavior: 'smooth' });
+      });
+      document.getElementById('playlistRebuildBtn').addEventListener('click', () => document.getElementById('rebuildSavedBtn').click());
+      document.getElementById('updateRebuildBtn').addEventListener('click', () => document.getElementById('rebuildSavedBtn').click());
+      document.getElementById('updateInstallBtn').addEventListener('click', () => {
+        setWizardStep(4);
+        document.getElementById('builderPanel').scrollIntoView({ behavior: 'smooth' });
+      });
+
+      document.getElementById('subscriptionToggle').addEventListener('click', event => {
+        const turnOn = event.currentTarget.dataset.on !== 'true';
+        if (turnOn && !confirm('Turn on subscription mode? Rokus without a registration key will be on a trial; when it ends they cannot play until a key is entered.')) return;
+        saveAccount({ subscription_mode: turnOn }, event.currentTarget,
+          turnOn ? 'Subscription mode is on.' : 'Subscription mode is off: every Roku has open access.');
+      });
+      document.getElementById('trialSaveBtn').addEventListener('click', event =>
+        saveAccount({ trial_days: Number(document.getElementById('trialDaysInput').value) }, event.currentTarget, 'Trial length saved.'));
+
+      function renderKeys(keys) {
+        const table = document.getElementById('keyTable');
+        if (!keys.length) {
+          table.replaceChildren(el('tr', {}, [el('td', { textContent: 'No registration keys yet. Create one above.' })]));
+          return;
+        }
+        tableHead(table, ['Key', 'Note', 'Status', 'Created', '']);
+        keys.forEach(item => {
+          const status = item.revoked ? badge('Turned off', 'bad')
+            : item.device ? badge(`In use${item.device_name ? `: ${item.device_name}` : ''}`, 'good') : badge('Available', 'warn');
+          const action = (text, name, tone) => el('button', {
+            type: 'button', className: `btn ${tone || ''}`, textContent: text,
+            onclick: async () => {
+              if (name === 'delete' && !confirm(`Delete ${item.key}? A Roku using it loses its registration.`)) return;
+              try { await postJson(`/api/roku/account/keys/${encodeURIComponent(item.key)}`, { action: name }); loadKeys(); }
+              catch (error) { notify(`Keys: ${error.message}`, true); }
+            },
+          });
+          const copy = el('button', { type: 'button', className: 'btn', textContent: 'Copy', onclick: () =>
+            navigator.clipboard.writeText(item.key).then(() => notify(`Copied ${item.key}.`), () => notify('Copy failed; select the key instead.', true)) });
+          table.append(el('tr', {}, [
+            el('td', {}, [el('code', { textContent: item.key })]),
+            el('td', { textContent: item.note || '—' }),
+            el('td', {}, [status]),
+            el('td', { textContent: when(item.created) }),
+            el('td', {}, [copy, item.revoked ? action('Turn on', 'restore') : action('Turn off', 'revoke', 'warning'),
+              item.device ? action('Free key', 'release') : null, action('Delete', 'delete', 'warning')]),
+          ]));
+        });
+      }
+
+      async function loadKeys() {
+        try { renderKeys((await requestJson('/api/roku/account/keys')).keys); }
+        catch (error) { notify(`Keys: ${error.message}`, true); }
+      }
+
+      document.getElementById('keyCreateBtn').addEventListener('click', async event => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+          const body = await postJson('/api/roku/account/keys', {
+            count: Number(document.getElementById('keyCountInput').value) || 1,
+            note: document.getElementById('keyNoteInput').value.trim(),
+          });
+          renderKeys(body.keys);
+          notify(`Created ${body.created.join(', ')}. Enter it on the Roku in Settings > Subscription.`);
+        } catch (error) { notify(`Keys: ${error.message}`, true); }
+        finally { button.disabled = false; }
+      });
+
+      function renderDevices(devices) {
+        const table = document.getElementById('deviceTable');
+        const upToDate = devices.filter(item => item.update.latest && item.update.installed === item.update.latest).length;
+        document.getElementById('updateDevices').textContent = devices.length ? `${upToDate} of ${devices.length}` : 'No Rokus have checked in yet';
+        if (!devices.length) {
+          table.replaceChildren(el('tr', {}, [el('td', { textContent: 'No Rokus have checked in yet. Build with a Roku-reachable web app URL, install, and open the app.' })]));
+          return;
+        }
+        tableHead(table, ['Roku', 'Network', 'MAC addresses', 'Serial', 'Build', 'Access', 'Last seen', '']);
+        devices.forEach(item => {
+          const hw = item.hardware || {};
+          const tone = { registered: 'good', open: 'good', trial: 'warn', expired: 'bad' }[item.account.status];
+          const macs = hw.wifi_mac || hw.ethernet_mac
+            ? [hw.wifi_mac && `Wi-Fi ${hw.wifi_mac}`, hw.ethernet_mac && `Ethernet ${hw.ethernet_mac}`].filter(Boolean).join('\n')
+            : (item.hardware_error || 'Not read yet');
+          const button = (text, tone2, run) => el('button', { type: 'button', className: `btn ${tone2 || ''}`, textContent: text, onclick: run });
+          table.append(el('tr', {}, [
+            el('td', { textContent: [item.name || hw.friendly_name || 'Roku', [hw.model_name || item.model, item.os && `OS ${item.os}`].filter(Boolean).join(' · ')].filter(Boolean).join('\n'), style: 'white-space:pre-line' }),
+            el('td', { textContent: [item.ip, hw.network_type].filter(Boolean).join(' · ') || '—' }),
+            el('td', { textContent: macs, style: 'white-space:pre-line' }),
+            el('td', { textContent: hw.serial || '—' }),
+            el('td', {}, [buildLabel(item.update.installed), item.update.available ? el('br') : null, item.update.available ? badge('Update available', 'warn') : null]),
+            el('td', {}, [badge(item.account.label, tone)]),
+            el('td', { textContent: when(item.last_seen) }),
+            el('td', {}, [
+              button('Read MAC again', '', async () => {
+                try { await postJson(`/api/roku/account/devices/${encodeURIComponent(item.id)}`); loadDevices(); notify('Device details refreshed.'); }
+                catch (error) { notify(`Devices: ${error.message}`, true); }
+              }),
+              button('Forget', 'warning', async () => {
+                if (!confirm('Forget this Roku? It reappears at its next check-in and its trial starts over.')) return;
+                try { await requestJson(`/api/roku/account/devices/${encodeURIComponent(item.id)}`, { method: 'DELETE' }); loadDevices(); }
+                catch (error) { notify(`Devices: ${error.message}`, true); }
+              }),
+            ]),
+          ]));
+        });
+      }
+
+      async function loadDevices() {
+        try { renderDevices((await requestJson('/api/roku/account/devices')).devices); }
+        catch (error) { notify(`Devices: ${error.message}`, true); }
+      }
+      document.getElementById('devicesRefreshBtn').addEventListener('click', loadDevices);
 
       function refreshFilters() {
         const selected = categoryFilter.value;
@@ -1080,7 +1822,14 @@ Series</textarea>
             if (!featureEnabled) return;
             activeIndex = index;
             document.getElementById('activeChannelTitle').textContent = item.title || 'Selected channel';
-            document.getElementById('activeChannelMeta').textContent = `${categoryName(item.group || 'Uncategorized')} · ${item.tvg_id || 'No TVG ID'}`;
+            const guidePreview = [];
+            if (item.program_now && item.program_now.title) guidePreview.push(`NOW: ${item.program_now.title}`);
+            if (item.program_next && item.program_next.title) guidePreview.push(`NEXT: ${item.program_next.title}`);
+            document.getElementById('activeChannelMeta').textContent = [
+              `${categoryName(item.group || 'Uncategorized')} · ${item.tvg_id || 'No TVG ID'}`,
+              ...guidePreview
+            ].join(' · ');
+            showTmdbDetails(item);
             play(item.url);
             renderCatalog();
           });
@@ -1140,12 +1889,24 @@ Series</textarea>
           refreshFilters();
           renderGraph();
           renderCatalog();
-          const summary = `${entries.length.toLocaleString()} channels · ${body.categories.length.toLocaleString()} categories`;
+          const categoryCount = Array.isArray(body.categories) ? body.categories.length : new Set(entries.map(item => item.group)).size;
+          const maxEntries = Number(body.max_entries) || 200000;
+          const limitNote = body.truncated
+            ? `Only the first ${maxEntries.toLocaleString()} channels were loaded (limit reached).`
+            : `All parsed entries are included (limit ${maxEntries.toLocaleString()}).`;
+          const guideUrl = form.elements.namedItem('epg_url').value.trim();
+          const guideFile = form.elements.namedItem('epg_file').files[0];
+          const guideNote = guideUrl || guideFile
+            ? ` · EPG matched ${Number(body.epg_matches || 0).toLocaleString()} playlist entries from ${Number(body.epg_guide_channels || 0).toLocaleString()} guide channels`
+            : '';
+          const summary = `${entries.length.toLocaleString()} channels · ${categoryCount.toLocaleString()} categories${guideNote}`;
           document.getElementById('playlistSummary').textContent = summary;
-          document.getElementById('buildSummary').textContent = `${summary}. ${body.truncated ? 'The 100,000-entry safety limit was reached.' : 'All parsed entries are included.'}`;
+          document.getElementById('buildSummary').textContent = `${summary}. ${limitNote}`;
           document.getElementById('activeChannelTitle').textContent = entries.length ? 'Playlist ready' : 'No playable channels';
-          document.getElementById('activeChannelMeta').textContent = entries.length ? 'Search or select a category, then choose a channel.' : 'Check that entries contain supported stream URLs.';
-          notify(`Playlist loaded with ${entries.length.toLocaleString()} entries across ${body.categories.length.toLocaleString()} categories.${body.truncated ? ' The 100,000-entry limit was reached.' : ''}`);
+          document.getElementById('activeChannelMeta').textContent = entries.length
+            ? `Search or select a category, then choose a channel.${guideNote ? ` ${guideNote.slice(3)}; select a channel to preview Now/Next.` : ''}`
+            : 'Check that entries contain supported stream URLs.';
+          notify(`Playlist loaded with ${entries.length.toLocaleString()} entries across ${categoryCount.toLocaleString()} categories. ${limitNote}`);
           return true;
         } catch (error) {
           notify(`Playlist could not be loaded: ${error.message}`, true);
@@ -1215,7 +1976,14 @@ Series</textarea>
           document.getElementById('deployRokuBtn').disabled = false;
           document.getElementById('downloadRokuBtn').disabled = false;
           const sourceMessage = useSavedPlaylist ? ' using the latest saved playlist' : '';
-          notify(`Roku package ready${sourceMessage}: ${body.playlist_count.toLocaleString()} entries in ${body.category_count.toLocaleString()} categories. Project ${body.slug}.`);
+          let guideMessage = '';
+          if (body.live_guide) {
+            const matches = Number(body.epg_matches || 0).toLocaleString();
+            guideMessage = body.epg_guide_channels === null
+              ? ` Existing EPG retained; ${matches} playlist entries have saved matches.`
+              : ` EPG contains ${Number(body.epg_guide_channels || 0).toLocaleString()} channels; mapped ${matches} playlist entries.`;
+          }
+          notify(`Roku package ready${sourceMessage}: ${body.playlist_count.toLocaleString()} entries in ${body.category_count.toLocaleString()} categories.${guideMessage} Project ${body.slug}.`);
           setWizardStep(4);
         } catch (error) { notify(`Roku build failed: ${error.message}`, true); }
         finally { button.disabled = false; button.textContent = defaultText; }
@@ -1321,6 +2089,198 @@ Series</textarea>
       renderGraph();
       renderCatalog();
       loadFeatureStatus();
+      loadTmdbStatus();
+      // ── Live TV view: on only while the user watches; one request at a time ──
+      const MIRROR_INTERVAL_MS = 1000;
+      const MIRROR_IDLE_MS = 5 * 60 * 1000;
+      const mirror = { on: false, timer: null, busy: false, url: '', lastActive: 0, failures: 0, passwordSaved: false };
+      const mirrorImage = document.getElementById('mirrorImage');
+      const mirrorPane = document.querySelector('[data-admin-pane="mirror"]');
+
+      function setMirrorStatus(text) { document.getElementById('mirrorStatus').textContent = text; }
+      function showMirrorEmpty(text) {
+        const empty = document.getElementById('mirrorEmpty');
+        empty.textContent = text;
+        empty.hidden = !text;
+      }
+
+      function stopMirror(reason) {
+        const wasOn = mirror.on;
+        mirror.on = false;
+        clearTimeout(mirror.timer);
+        mirror.timer = null;
+        const button = document.getElementById('mirrorToggle');
+        button.textContent = 'Start live view';
+        button.setAttribute('aria-pressed', 'false');
+        document.getElementById('mirrorLive').hidden = true;
+        if (wasOn || reason) setMirrorStatus(reason || 'Off');
+        if (reason) { mirrorImage.hidden = true; showMirrorEmpty(reason); }
+      }
+
+      function scheduleMirror(delay) {
+        clearTimeout(mirror.timer);
+        mirror.timer = mirror.on ? setTimeout(mirrorFrame, delay) : null;
+      }
+
+      async function mirrorFrame() {
+        mirror.timer = null;
+        if (!mirror.on || mirror.busy) return;
+        if (mirrorPane.offsetParent === null) { stopMirror('Stopped because the Live TV view was closed.'); return; }
+        if (document.hidden) { setMirrorStatus('Paused while this browser tab is hidden'); return; }
+        if (Date.now() - mirror.lastActive > MIRROR_IDLE_MS) {
+          stopMirror('Stopped after 5 minutes without remote use. Press Start live view to watch again.');
+          return;
+        }
+        mirror.busy = true;
+        const started = performance.now();
+        try {
+          const response = await fetch('/api/roku/mirror/screenshot', { cache: 'no-store', credentials: 'same-origin' });
+          if (!response.ok) {
+            let message = '';
+            try { message = (await response.json()).error; } catch (error) { /* not JSON */ }
+            throw new Error(message || `Screenshot failed (HTTP ${response.status})`);
+          }
+          const url = URL.createObjectURL(await response.blob());
+          if (!mirror.on) { URL.revokeObjectURL(url); return; }
+          mirrorImage.src = url;
+          if (mirror.url) URL.revokeObjectURL(mirror.url);
+          mirror.url = url;
+          mirrorImage.hidden = false;
+          showMirrorEmpty('');
+          document.getElementById('mirrorLive').hidden = false;
+          mirror.failures = 0;
+          setMirrorStatus(`Live · ${Math.round(performance.now() - started)} ms per picture`);
+        } catch (error) {
+          mirror.failures += 1;
+          if (mirror.failures >= 3 || /password|IP address|switched off|Developer Mode/i.test(error.message)) {
+            stopMirror(error.message);
+          } else {
+            setMirrorStatus(`Retrying… ${error.message}`);
+          }
+        } finally {
+          mirror.busy = false;
+        }
+        scheduleMirror(Math.max(250, MIRROR_INTERVAL_MS - (performance.now() - started)));
+      }
+
+      function mirrorForm() {
+        return { device: document.getElementById('mirrorDevice').value.trim(), password: document.getElementById('mirrorPassword').value };
+      }
+
+      function renderMirrorSettings(body) {
+        mirror.passwordSaved = Boolean(body.password_saved);
+        const device = document.getElementById('mirrorDevice');
+        if (!device.value) device.value = body.device || body.suggested_device || document.getElementById('rokuDeviceIp').value.trim();
+        document.getElementById('mirrorPassword').placeholder = mirror.passwordSaved ? 'Saved (leave blank to keep)' : 'Roku Developer Mode password';
+        document.getElementById('mirrorForgetBtn').disabled = !mirror.passwordSaved;
+        if (!mirror.on) setMirrorStatus(mirror.passwordSaved ? 'Off' : 'Off · save the Developer Mode password to start');
+      }
+
+      async function loadMirrorSettings() {
+        try { renderMirrorSettings(await requestJson('/api/roku/mirror/settings')); }
+        catch (error) { setMirrorStatus(`Unavailable: ${error.message}`); }
+      }
+
+      async function saveMirrorSettings(extra = {}) {
+        const body = await postJson('/api/roku/mirror/settings', { ...mirrorForm(), ...extra });
+        document.getElementById('mirrorPassword').value = '';
+        renderMirrorSettings(body);
+        return body;
+      }
+
+      document.getElementById('mirrorSaveBtn').addEventListener('click', async event => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try { await saveMirrorSettings(); notify('Live TV view settings saved.'); }
+        catch (error) { notify(`Live TV view: ${error.message}`, true); }
+        finally { button.disabled = false; }
+      });
+      document.getElementById('mirrorForgetBtn').addEventListener('click', async () => {
+        if (!confirm('Forget the Roku Developer Mode password saved for the Live TV view?')) return;
+        stopMirror();
+        try { await saveMirrorSettings({ forget_password: true }); notify('Saved Developer Mode password removed.'); }
+        catch (error) { notify(`Live TV view: ${error.message}`, true); }
+      });
+      document.getElementById('mirrorPowerOnBtn').addEventListener('click', async event => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+          await saveMirrorSettings();
+          await postJson('/api/roku/mirror/key', { key: 'PowerOn' });
+          mirror.lastActive = Date.now();
+          const message = 'Power-on request sent. Allow the TV to wake, then open the app.';
+          setMirrorStatus(message);
+          notify(message);
+          if (mirror.on && !mirror.busy) scheduleMirror(1000);
+        } catch (error) {
+          setMirrorStatus(`Power-on failed: ${error.message}`);
+          notify(`Roku: ${error.message}`, true);
+        } finally { button.disabled = false; }
+      });
+      document.getElementById('mirrorLaunchBtn').addEventListener('click', async event => {
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+          await saveMirrorSettings();
+          const body = await postJson('/api/roku/mirror/launch');
+          mirror.lastActive = Date.now();
+          setMirrorStatus(body.message);
+          notify(body.message);
+          if (mirror.on && !mirror.busy) scheduleMirror(1000);
+        } catch (error) {
+          setMirrorStatus(`Launch failed: ${error.message}`);
+          notify(`Roku: ${error.message}`, true);
+        } finally { button.disabled = false; }
+      });
+      document.getElementById('mirrorToggle').addEventListener('click', async event => {
+        if (mirror.on) { stopMirror(); return; }
+        const button = event.currentTarget;
+        button.disabled = true;
+        try {
+          if (mirrorForm().password || !mirror.passwordSaved) await saveMirrorSettings();
+          if (!mirror.passwordSaved) throw new Error('Enter the Roku Developer Mode password first.');
+          mirror.on = true;
+          mirror.failures = 0;
+          mirror.lastActive = Date.now();
+          button.textContent = 'Stop live view';
+          button.setAttribute('aria-pressed', 'true');
+          setMirrorStatus('Connecting…');
+          showMirrorEmpty(mirrorImage.hidden ? 'Connecting to the TV…' : '');
+          scheduleMirror(0);
+        } catch (error) { notify(`Live TV view: ${error.message}`, true); }
+        finally { button.disabled = false; }
+      });
+
+      async function sendRemote(payload) {
+        mirror.lastActive = Date.now();
+        try {
+          await postJson('/api/roku/mirror/key', payload);
+          if (mirror.on && !mirror.busy) scheduleMirror(300);
+        } catch (error) { notify(`Remote: ${error.message}`, true); }
+      }
+      document.querySelectorAll('[data-remote-key]').forEach(button =>
+        button.addEventListener('click', () => sendRemote({ key: button.dataset.remoteKey })));
+      document.getElementById('mirrorTextBtn').addEventListener('click', () => {
+        const input = document.getElementById('mirrorText');
+        if (!input.value) return;
+        sendRemote({ text: input.value });
+        input.value = '';
+      });
+      document.getElementById('mirrorText').addEventListener('keydown', event => {
+        if (event.key === 'Enter') { event.preventDefault(); document.getElementById('mirrorTextBtn').click(); }
+      });
+      const MIRROR_KEYBOARD = { ArrowUp: 'Up', ArrowDown: 'Down', ArrowLeft: 'Left', ArrowRight: 'Right', Enter: 'Select', Backspace: 'Back', ' ': 'Play', '*': 'Info' };
+      document.getElementById('mirrorScreen').addEventListener('keydown', event => {
+        const key = MIRROR_KEYBOARD[event.key];
+        if (!key) return;
+        event.preventDefault();
+        sendRemote({ key });
+      });
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && mirror.on && !mirror.busy && !mirror.timer) scheduleMirror(0);
+      });
+
+      loadAccount();
     })();
   </script>
 </body>

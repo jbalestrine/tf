@@ -40,6 +40,11 @@ gui/backups/
 *.egg-info/
 *.log
 data/roku_builds/
+data/imdb/
+data/tmdb/
+data/roku_account/
+data/roku_mirror/
+data/roku_guides/
 data/chatserv.sqlite3
 data/chaos_monkey_ideas.sqlite3
 data/echo_change_approvals.sqlite3

@@ -38,6 +38,14 @@
       "config": {},
       "enabled": true,
       "created": "2026-10-02T02:17:08.344424"
+    },
+    {
+      "id": "cabbc226-5196-477e-9cf5-22ac02a2649f",
+      "name": "Chatserv",
+      "type": "in_app",
+      "config": {},
+      "enabled": true,
+      "created": "2026-11-25T04:13:29.891938"
     }
   ]
 }

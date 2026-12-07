@@ -1,0 +1,2 @@
+# Optional Google-hosted Echo chat models; the local model does not require this.
+google-genai>=1.55.0

@@ -3,74 +3,425 @@
     {
       "id": "e357a3c9-ed91-4dd5-8e47-6f1e0c7f5ffa",
       "name": "kk",
-      "description": "",
-      "stages": [],
+      "description": "MasterChief Python CI: compile the application source and run the pytest suite. This workflow validates code only; it does not deploy.",
+      "stages": [
+        {
+          "id": "stage-ebc218ab",
+          "name": "Compile application",
+          "order": 0,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-c76c7c71",
+              "name": "Compile Python source",
+              "type": "custom_command",
+              "config": {
+                "command": "python -m compileall -q core echo managers blueprints tests main.py sys_diagnostics.py",
+                "working_dir": ".",
+                "timeout": 300
+              }
+            }
+          ]
+        },
+        {
+          "id": "stage-39d06684",
+          "name": "Run tests",
+          "order": 1,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-a8e3047a",
+              "name": "Run pytest suite",
+              "type": "test_run",
+              "config": {
+                "test_command": "python -m pytest -q",
+                "working_dir": ".",
+                "timeout": 900
+              }
+            }
+          ]
+        }
+      ],
       "created": "2026-02-15T17:44:09.773531",
-      "updated": "2026-02-15T17:44:09.773662"
+      "updated": "2026-11-23T12:55:11"
     },
     {
       "id": "17632107-6acc-45d1-8e7a-86bc4278cea4",
       "name": "jamroom",
-      "description": "",
-      "stages": [],
+      "description": "MasterChief Python CI: compile the application source and run the pytest suite. This workflow validates code only; it does not deploy.",
+      "stages": [
+        {
+          "id": "stage-a866fb95",
+          "name": "Compile application",
+          "order": 0,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-f12bf3d6",
+              "name": "Compile Python source",
+              "type": "custom_command",
+              "config": {
+                "command": "python -m compileall -q core echo managers blueprints tests main.py sys_diagnostics.py",
+                "working_dir": ".",
+                "timeout": 300
+              }
+            }
+          ]
+        },
+        {
+          "id": "stage-8c7920b0",
+          "name": "Run tests",
+          "order": 1,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-0d890b92",
+              "name": "Run pytest suite",
+              "type": "test_run",
+              "config": {
+                "test_command": "python -m pytest -q",
+                "working_dir": ".",
+                "timeout": 900
+              }
+            }
+          ]
+        }
+      ],
       "created": "2026-02-16T18:52:37.742820",
-      "updated": "2026-02-16T18:52:37.742827"
+      "updated": "2026-11-23T12:55:11"
     },
     {
       "id": "b928cd5a-fabd-4cc2-a7a1-a33fa3234bf9",
       "name": "ptod",
-      "description": "",
-      "stages": [],
+      "description": "MasterChief Python CI: compile the application source and run the pytest suite. This workflow validates code only; it does not deploy.",
+      "stages": [
+        {
+          "id": "stage-edf56ae7",
+          "name": "Compile application",
+          "order": 0,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-7312cc25",
+              "name": "Compile Python source",
+              "type": "custom_command",
+              "config": {
+                "command": "python -m compileall -q core echo managers blueprints tests main.py sys_diagnostics.py",
+                "working_dir": ".",
+                "timeout": 300
+              }
+            }
+          ]
+        },
+        {
+          "id": "stage-d6114c8b",
+          "name": "Run tests",
+          "order": 1,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-c22e7817",
+              "name": "Run pytest suite",
+              "type": "test_run",
+              "config": {
+                "test_command": "python -m pytest -q",
+                "working_dir": ".",
+                "timeout": 900
+              }
+            }
+          ]
+        }
+      ],
       "created": "2026-02-19T00:02:42.546498",
-      "updated": "2026-02-19T00:02:42.546506"
+      "updated": "2026-11-23T12:55:11"
     },
     {
       "id": "7fccbd29-625d-43c1-a864-bb63be53f3da",
       "name": "jb",
-      "description": "work",
-      "stages": [],
+      "description": "MasterChief Python CI: compile the application source and run the pytest suite. This workflow validates code only; it does not deploy.",
+      "stages": [
+        {
+          "id": "stage-1bb0801e",
+          "name": "Compile application",
+          "order": 0,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-45c9aee4",
+              "name": "Compile Python source",
+              "type": "custom_command",
+              "config": {
+                "command": "python -m compileall -q core echo managers blueprints tests main.py sys_diagnostics.py",
+                "working_dir": ".",
+                "timeout": 300
+              }
+            }
+          ]
+        },
+        {
+          "id": "stage-398435ee",
+          "name": "Run tests",
+          "order": 1,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-78f3533a",
+              "name": "Run pytest suite",
+              "type": "test_run",
+              "config": {
+                "test_command": "python -m pytest -q",
+                "working_dir": ".",
+                "timeout": 900
+              }
+            }
+          ]
+        }
+      ],
       "created": "2026-02-19T00:17:02.969040",
-      "updated": "2026-02-19T00:17:02.969049"
+      "updated": "2026-11-23T12:55:11"
     },
     {
       "id": "b696c000-bdda-4bd9-9db7-e150473faa33",
       "name": "jbbbb",
-      "description": "test",
-      "stages": [],
+      "description": "MasterChief Python CI: compile the application source and run the pytest suite. This workflow validates code only; it does not deploy.",
+      "stages": [
+        {
+          "id": "stage-2b2995b4",
+          "name": "Compile application",
+          "order": 0,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-dfccda9d",
+              "name": "Compile Python source",
+              "type": "custom_command",
+              "config": {
+                "command": "python -m compileall -q core echo managers blueprints tests main.py sys_diagnostics.py",
+                "working_dir": ".",
+                "timeout": 300
+              }
+            }
+          ]
+        },
+        {
+          "id": "stage-8c56fc9d",
+          "name": "Run tests",
+          "order": 1,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-75ebfa17",
+              "name": "Run pytest suite",
+              "type": "test_run",
+              "config": {
+                "test_command": "python -m pytest -q",
+                "working_dir": ".",
+                "timeout": 900
+              }
+            }
+          ]
+        }
+      ],
       "created": "2026-02-19T01:47:33.020903",
-      "updated": "2026-02-19T01:47:33.020913"
+      "updated": "2026-11-23T12:55:11"
     },
     {
       "id": "aa30acc8-6c75-4894-af0c-eb52aa876846",
       "name": "kkk",
-      "description": "automates a deployment",
-      "stages": [],
+      "description": "MasterChief Python CI: compile the application source and run the pytest suite. This workflow validates code only; it does not deploy.",
+      "stages": [
+        {
+          "id": "stage-53cae9a3",
+          "name": "Compile application",
+          "order": 0,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-cddd73a4",
+              "name": "Compile Python source",
+              "type": "custom_command",
+              "config": {
+                "command": "python -m compileall -q core echo managers blueprints tests main.py sys_diagnostics.py",
+                "working_dir": ".",
+                "timeout": 300
+              }
+            }
+          ]
+        },
+        {
+          "id": "stage-93fdd381",
+          "name": "Run tests",
+          "order": 1,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-0fc7462c",
+              "name": "Run pytest suite",
+              "type": "test_run",
+              "config": {
+                "test_command": "python -m pytest -q",
+                "working_dir": ".",
+                "timeout": 900
+              }
+            }
+          ]
+        }
+      ],
       "created": "2026-02-19T02:14:07.852456",
-      "updated": "2026-02-19T02:14:07.852471"
+      "updated": "2026-11-23T12:55:11"
     },
     {
       "id": "55f38fe8-ccb0-461a-b9f3-8bc72819c9c1",
       "name": "m",
-      "description": "",
-      "stages": [],
+      "description": "MasterChief Python CI: compile the application source and run the pytest suite. This workflow validates code only; it does not deploy.",
+      "stages": [
+        {
+          "id": "stage-acc29152",
+          "name": "Compile application",
+          "order": 0,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-e665c9e2",
+              "name": "Compile Python source",
+              "type": "custom_command",
+              "config": {
+                "command": "python -m compileall -q core echo managers blueprints tests main.py sys_diagnostics.py",
+                "working_dir": ".",
+                "timeout": 300
+              }
+            }
+          ]
+        },
+        {
+          "id": "stage-c5670253",
+          "name": "Run tests",
+          "order": 1,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-9fc92a01",
+              "name": "Run pytest suite",
+              "type": "test_run",
+              "config": {
+                "test_command": "python -m pytest -q",
+                "working_dir": ".",
+                "timeout": 900
+              }
+            }
+          ]
+        }
+      ],
       "created": "2026-02-19T03:39:30.838183",
-      "updated": "2026-02-19T03:39:30.838191"
+      "updated": "2026-11-23T12:55:11"
     },
     {
       "id": "dea9f22e-49d8-4c7e-b6d2-860f63940faa",
       "name": "depl",
-      "description": "depl",
-      "stages": [],
+      "description": "MasterChief Python CI: compile the application source and run the pytest suite. This workflow validates code only; it does not deploy.",
+      "stages": [
+        {
+          "id": "stage-4bf1c480",
+          "name": "Compile application",
+          "order": 0,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-6d7478a3",
+              "name": "Compile Python source",
+              "type": "custom_command",
+              "config": {
+                "command": "python -m compileall -q core echo managers blueprints tests main.py sys_diagnostics.py",
+                "working_dir": ".",
+                "timeout": 300
+              }
+            }
+          ]
+        },
+        {
+          "id": "stage-ff3d4178",
+          "name": "Run tests",
+          "order": 1,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-d534563a",
+              "name": "Run pytest suite",
+              "type": "test_run",
+              "config": {
+                "test_command": "python -m pytest -q",
+                "working_dir": ".",
+                "timeout": 900
+              }
+            }
+          ]
+        }
+      ],
       "created": "2026-08-19T05:24:11.088063",
-      "updated": "2026-08-19T05:24:11.088091"
+      "updated": "2026-11-23T12:55:11"
     },
     {
       "id": "4d8d60be-b17b-4fe5-a65e-142762903a06",
       "name": "d",
-      "description": "dd",
-      "stages": [],
+      "description": "MasterChief Python CI: compile the application source and run the pytest suite. This workflow validates code only; it does not deploy.",
+      "stages": [
+        {
+          "id": "stage-397f12df",
+          "name": "Compile application",
+          "order": 0,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-ba58c9f9",
+              "name": "Compile Python source",
+              "type": "custom_command",
+              "config": {
+                "command": "python -m compileall -q core echo managers blueprints tests main.py sys_diagnostics.py",
+                "working_dir": ".",
+                "timeout": 300
+              }
+            }
+          ]
+        },
+        {
+          "id": "stage-6a2f24ad",
+          "name": "Run tests",
+          "order": 1,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-b318590b",
+              "name": "Run pytest suite",
+              "type": "test_run",
+              "config": {
+                "test_command": "python -m pytest -q",
+                "working_dir": ".",
+                "timeout": 900
+              }
+            }
+          ]
+        }
+      ],
       "created": "2026-08-19T05:25:32.709343",
-      "updated": "2026-08-19T05:25:32.709362"
+      "updated": "2026-11-23T12:55:11"
     },
     {
       "id": "869eaa49-3038-47d3-9f51-7c258c3dd9b0",
@@ -330,6 +681,132 @@
       ],
       "created": "2026-10-09T08:25:52.162825",
       "updated": "2026-10-09T08:25:52.187439"
+    },
+    {
+      "id": "578830d9-7216-44d7-94fa-ccaf75c33e5c",
+      "name": "test",
+      "description": "test",
+      "stages": [
+        {
+          "id": "stage-hikmwjeq",
+          "name": "Build",
+          "order": 0,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-x5tc7rmr",
+              "name": "Build application package",
+              "type": "custom_command",
+              "config": {
+                "command": "python -m build",
+                "working_dir": "."
+              }
+            }
+          ]
+        },
+        {
+          "id": "stage-119yk33a",
+          "name": "Test",
+          "order": 1,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-ndoxu8xu",
+              "name": "Run test suite",
+              "type": "test_run",
+              "config": {
+                "test_command": "python -m pytest -q",
+                "working_dir": "."
+              }
+            }
+          ]
+        },
+        {
+          "id": "stage-xe79xvkg",
+          "name": "Release gate",
+          "order": 2,
+          "parallel": false,
+          "approval_required": true,
+          "steps": [
+            {
+              "id": "step-so8j8ono",
+              "name": "Confirm release readiness",
+              "type": "deploy",
+              "config": {
+                "target": "configured release target",
+                "strategy": "rolling"
+              }
+            }
+          ]
+        }
+      ],
+      "created": "2026-11-21T05:09:03.332935",
+      "updated": "2026-11-21T05:09:03.351115"
+    },
+    {
+      "id": "5df68c38-858b-4c0f-acff-deecca14205a",
+      "name": "m",
+      "description": "",
+      "stages": [
+        {
+          "id": "stage-qtzyjinr",
+          "name": "Build",
+          "order": 0,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-t8qjyfbw",
+              "name": "Build application package",
+              "type": "custom_command",
+              "config": {
+                "command": "python -m build",
+                "working_dir": "."
+              }
+            }
+          ]
+        },
+        {
+          "id": "stage-xovswll2",
+          "name": "Test",
+          "order": 1,
+          "parallel": false,
+          "approval_required": false,
+          "steps": [
+            {
+              "id": "step-8iieydoz",
+              "name": "Run test suite",
+              "type": "test_run",
+              "config": {
+                "test_command": "python -m pytest -q",
+                "working_dir": "."
+              }
+            }
+          ]
+        },
+        {
+          "id": "stage-aftzrosn",
+          "name": "Release gate",
+          "order": 2,
+          "parallel": false,
+          "approval_required": true,
+          "steps": [
+            {
+              "id": "step-88hs5syf",
+              "name": "Confirm release readiness",
+              "type": "deploy",
+              "config": {
+                "target": "configured release target",
+                "strategy": "rolling"
+              }
+            }
+          ]
+        }
+      ],
+      "created": "2026-11-21T07:03:17.616603",
+      "updated": "2026-11-21T07:03:17.645738"
     }
   ]
 }
