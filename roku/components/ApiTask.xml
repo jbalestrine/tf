@@ -32,6 +32,11 @@
             if query <> "" then url = url + "?" + query
             transfer.SetUrl(url)
             transfer.AddHeader("Accept", "application/json")
+            if type(req.headers) = "roAssociativeArray"
+                for each name in req.headers
+                    transfer.AddHeader(name, req.headers[name].ToStr())
+                end for
+            end if
             transfer.EnableEncodings(true)
             transfer.RetainBodyOnError(true)
             if Left(LCase(url), 6) = "https:"
@@ -40,7 +45,10 @@
             end if
             port = CreateObject("roMessagePort")
             transfer.SetMessagePort(port)
-            result = { id: req.id, ok: false, data: invalid, error: "" }
+            result = {
+                id: req.id, phase: req.phase, kind: req.kind, title: req.title,
+                year: req.year, ok: false, data: invalid, error: ""
+            }
             if not transfer.AsyncGetToString()
                 result.error = "Could not reach the MasterChief server."
                 m.top.response = result

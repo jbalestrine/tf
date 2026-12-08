@@ -19,7 +19,7 @@ MAX_XMLTV_BYTES = 50 * 1024 * 1024
 MAX_XMLTV_PROGRAMMES = 500_000
 # Streamed guides are filtered while parsing, so large national guides are allowed.
 MAX_XMLTV_STREAM_BYTES = 1536 * 1024 * 1024
-GUIDE_LOOKAHEAD = timedelta(hours=24)
+GUIDE_LOOKAHEAD = timedelta(days=3)
 _XMLTV_TIME = re.compile(r"^(\d{14})(?:\s*([+-]\d{4}|Z))?")
 _UNSAFE_DECLARATION = re.compile(br"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
 

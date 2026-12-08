@@ -1,41 +1,193 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <component name="EPGTask" extends="Task">
     <interface>
-        <field id="url" type="string" onChange="onUrlChange" />
+        <field id="sourceUrl" type="string" />
+        <field id="channelIdsJson" type="string" />
+        <field id="refresh" type="boolean" onChange="onRefresh" />
         <field id="listingsJson" type="string" value="" />
         <field id="error" type="string" value="" />
+        <field id="mode" type="string" value="xmltv" />
+        <field id="currentListings" type="assocarray" />
+        <field id="packagedLoads" type="integer" value="0" />
+        <field id="refreshSkipped" type="string" value="" />
     </interface>
     <script type="text/brightscript"><![CDATA[
         sub init()
-            m.top.functionName = "fetchGuide"
+            m.top.functionName = "runGuideTask"
         end sub
 
-        sub onUrlChange()
+        sub runGuideTask()
+            if m.top.mode = "packaged"
+                m.top.currentListings = packagedListings(CreateObject("roDateTime").AsSeconds())
+                m.top.packagedLoads = m.top.packagedLoads + 1
+            else
+                fetchGuide()
+            end if
+        end sub
+
+        ' Parsing guide.json here keeps the multi-megabyte JSON off the render thread; only now/next is returned.
+        function packagedListings(now as Integer) as Object
+            text = ReadAsciiFile("pkg:/data/guide.json")
+            if text = invalid or text = "" then return {}
+            data = ParseJson(text)
+            if type(data) <> "roAssociativeArray" or type(data.programmes) <> "roAssociativeArray" then return {}
+            return listingsAt(data.programmes, now)
+        end function
+
+        function listingsAt(schedules as Object, now as Integer) as Object
+            result = {}
+            for each channelId in schedules
+                current = invalid
+                upcoming = invalid
+                items = schedules[channelId]
+                if type(items) = "roArray"
+                    for each item in items
+                        if type(item) = "roAssociativeArray" and item.start <> invalid and item.end <> invalid
+                            if item.start <= now and item.end > now
+                                current = {start: item.start, stop: item.end, title: item.title, description: item.description}
+                            else if item.start > now and (upcoming = invalid or item.start < upcoming.start)
+                                upcoming = {start: item.start, stop: item.end, title: item.title, description: item.description}
+                            end if
+                        end if
+                    end for
+                end if
+                listings = {}
+                if current <> invalid then listings.now = current
+                if upcoming <> invalid then listings.next = upcoming
+                if listings.Count() > 0 then result[channelId] = listings
+            end for
+            return result
+        end function
+
+        sub onRefresh()
             m.top.control = "run"
         end sub
 
         sub fetchGuide()
-            if m.top.url = "" then return
+            url = m.top.sourceUrl
+            if url = invalid or url = "" then return
             transfer = CreateObject("roUrlTransfer")
-            transfer.SetUrl(m.top.url)
-            transfer.AddHeader("Accept", "application/json")
-            if Left(LCase(m.top.url), 6) = "https:"
+            transfer.SetUrl(url)
+            transfer.AddHeader("Accept", "application/xml,text/xml,*/*")
+            transfer.EnableEncodings(true)
+            if Left(LCase(url), 6) = "https:"
                 transfer.SetCertificatesFile("common:/certs/ca-bundle.crt")
                 transfer.InitClientCertificates()
             end if
-            response = transfer.GetToString()
-            if response = invalid or response = ""
-                m.top.error = "Live guide refresh returned no data."
+            port = CreateObject("roMessagePort")
+            transfer.SetMessagePort(port)
+            if not transfer.AsyncHead()
+                m.top.refreshSkipped = "The guide host cannot report the XMLTV file size."
                 return
             end if
-            parsed = ParseJson(response)
-            if parsed = invalid or parsed.ok <> true or type(parsed.programmes) <> "roAssociativeArray"
-                detail = "Live guide response could not be parsed."
-                if parsed <> invalid and parsed.error <> invalid then detail = parsed.error
-                m.top.error = detail
+            head = wait(15000, port)
+            if type(head) <> "roUrlEvent" or head.GetResponseCode() < 200 or head.GetResponseCode() >= 300
+                m.top.refreshSkipped = "The guide host did not report the XMLTV file size."
                 return
             end if
-            m.top.listingsJson = FormatJson(parsed)
+            headers = head.GetResponseHeaders()
+            contentLength = responseHeader(headers, "content-length")
+            if contentLength = "" or val(contentLength) <= 0 or val(contentLength) > 5242880
+                m.top.refreshSkipped = "The XMLTV file is larger than the 5 MiB the TV can download."
+                return
+            end if
+            filePath = "tmp:/masterchief_xmltv.xml"
+            if not transfer.AsyncGetToFile(filePath)
+                m.top.error = "Could not start the XMLTV download; showing the packaged guide."
+                return
+            end if
+            downloaded = wait(120000, port)
+            if type(downloaded) <> "roUrlEvent" or downloaded.GetResponseCode() < 200 or downloaded.GetResponseCode() >= 300
+                m.top.error = "Could not download XMLTV; showing the packaged guide."
+                return
+            end if
+            fileSystem = CreateObject("roFileSystem")
+            fileInfo = fileSystem.Stat(filePath)
+            if fileInfo = invalid or fileInfo.type <> "file" or fileInfo.size <= 0 or fileInfo.size > 5242880
+                fileSystem.Delete(filePath)
+                m.top.error = "Downloaded XMLTV exceeds the 5 MiB refresh limit; showing the packaged guide."
+                return
+            end if
+            body = ReadAsciiFile(filePath)
+            fileSystem.Delete(filePath)
+            if body = invalid or body = "" or Left(body, 2) = Chr(31) + Chr(139)
+                m.top.error = "XMLTV is empty or compressed as a .gz file; showing the packaged guide."
+                return
+            end if
+            lowerBody = LCase(body)
+            if Instr(1, lowerBody, "<!doctype") > 0 or Instr(1, lowerBody, "<!entity") > 0
+                m.top.error = "XMLTV contains an unsupported document declaration; showing the packaged guide."
+                return
+            end if
+            xml = CreateObject("roXMLElement")
+            if not xml.Parse(body)
+                m.top.error = "Downloaded XMLTV is invalid; showing the packaged guide."
+                return
+            end if
+            wanted = {}
+            channelIds = ParseJson(m.top.channelIdsJson)
+            if type(channelIds) <> "roArray" then channelIds = []
+            for each channelId in channelIds
+                wanted[channelId] = true
+            end for
+            programmes = {}
+            count = 0
+            now = CreateObject("roDateTime").AsSeconds()
+            latest = now + 259200
+            for each programme in xml.GetNamedElements("programme")
+                attrs = programme.GetAttributes()
+                channelId = attrs.channel
+                if channelId <> invalid and wanted.DoesExist(channelId)
+                    start = xmltvSeconds(attrs.start)
+                    endSeconds = xmltvSeconds(attrs.stop)
+                    title = xmlChildText(programme, "title")
+                    if start > 0 and endSeconds > start and title <> "" and endSeconds > now and start < latest
+                        items = programmes[channelId]
+                        if type(items) <> "roArray" then items = []
+                        item = {start: start, title: Left(title, 300), description: Left(xmlChildText(programme, "desc"), 300)}
+                        item["end"] = endSeconds
+                        items.push(item)
+                        programmes[channelId] = items
+                        count = count + 1
+                        if count >= 100000 exit for
+                    end if
+                end if
+            end for
+            if count = 0
+                m.top.error = "No matching programmes were found in the direct XMLTV file; showing the packaged guide."
+                return
+            end if
+            m.top.listingsJson = FormatJson({ok: true, programmes: programmes})
         end sub
+
+        function responseHeader(headers as Object, wanted as String) as String
+            if type(headers) <> "roAssociativeArray" then return ""
+            for each key in headers
+                if LCase(key) = wanted then return headers[key].ToStr()
+            end for
+            return ""
+        end function
+
+        function xmlChildText(parent as Object, name as String) as String
+            children = parent.GetNamedElements(name)
+            if children.Count() = 0 then return ""
+            return children[0].GetText().Trim()
+        end function
+
+        function xmltvSeconds(value as String) as Integer
+            if Len(value) < 14 then return 0
+            iso = Left(value, 4) + "-" + Mid(value, 5, 2) + "-" + Mid(value, 7, 2) + "T" + Mid(value, 9, 2) + ":" + Mid(value, 11, 2) + ":" + Mid(value, 13, 2)
+            zone = Mid(value, 15).Trim()
+            if zone = "" or zone = "Z"
+                iso = iso + "Z"
+            else if Len(zone) = 5 and (Left(zone, 1) = "+" or Left(zone, 1) = "-")
+                iso = iso + Left(zone, 3) + ":" + Right(zone, 2)
+            else
+                return 0
+            end if
+            moment = CreateObject("roDateTime")
+            moment.FromISO8601String(iso)
+            return moment.AsSeconds()
+        end function
     ]]></script>
 </component>

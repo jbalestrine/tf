@@ -3,9 +3,10 @@
 <component name="IPTVPanel" extends="Group">
     <interface>
         <function name="load" />
+        <function name="upNextEpisode" />
+        <function name="playUpNext" />
         <field id="selectedChannel" type="assocarray" />
         <field id="previewChannel" type="assocarray" />
-        <field id="openCloudDashboard" type="boolean" value="false" />
         <field id="miniPlayerActive" type="boolean" value="false" onChange="onMiniPlayerActiveChanged" />
         <field id="playerCommand" type="string" alwaysNotify="true" />
         <field id="slots" type="array" />
@@ -82,20 +83,32 @@ sub init()
     m.webAppUrl = ""
     m.webLinks = []
     m.webToolsIdx = 0
-    m.guideApiUrl = ""
-    m.buildGuideApiUrl = ""
+    m.guideXmltvUrl = ""
+    m.guideSchedules = {}
     m.guideProgrammes = invalid
     m.guideChannelCount = -1
     m.guideUpdatedText = ""
+    m.guideLive = false
+    m.guideDirectRefresh = true
+    m.guideRefreshNote = ""
+    m.guideTicks = 0
+    m.guideIds = []
+    m.guideIdSeen = {}
+    m.guideChannelList = []
     m.guideGridVisible = false
     m.guideGridOverlay = invalid
     m.guideGridAllChannels = invalid
     m.guideGridChannels = invalid
-    m.guideGridTask = invalid
+    m.guideGridOnlyMapped = true
+    m.guideGridFallback = false
     m.guideGridPending = false
     m.guideGridSequence = 0
     m.accountApiUrl = ""
     m.tmdbApiUrl = ""
+    m.tmdbApiKey = ""
+    m.tmdbAccessToken = ""
+    m.tmdbTrendingMovies = invalid
+    m.tmdbTrendingSeries = invalid
     m.buildId = ""
     m.appVersion = ""
     m.account = invalid
@@ -108,7 +121,7 @@ sub init()
     m.tmdbDetailsVisible = false
     m.tmdbDetailsChannel = invalid
     m.tmdbDetailTask = invalid
-    m.tmdbTrendingTask = invalid
+    m.tmdbTrendingTasks = {}
     m.tmdbTimer = CreateObject("roSGNode", "Timer")
     m.tmdbTimer.duration = 0.6
     m.tmdbTimer.repeat = false
@@ -118,6 +131,12 @@ sub init()
     m.top10LinkTimer.duration = 0.01
     m.top10LinkTimer.repeat = false
     m.top10LinkTimer.observeField("fire", "onTop10LinkTimer")
+    m.trendIndex = invalid
+    m.trendIndexCursor = 0
+    m.trendIndexTimer = CreateObject("roSGNode", "Timer")
+    m.trendIndexTimer.duration = 0.01
+    m.trendIndexTimer.repeat = false
+    m.trendIndexTimer.observeField("fire", "onTrendIndexTimer")
     m.customLogoEnabled = false
     m.webToolsVisible = false
     m.wordSplitter = CreateObject("roRegex", "[^a-z0-9]+", "i")
@@ -132,6 +151,7 @@ sub init()
     m.streamCursor= 0
     m.focusSide   = "group"
     m.favoriteActionFocused = false
+    m.tileAction = "fav"
     m.detailText  = "No title is selected."
     m.loaded      = false
     m.aboutVisible = false
@@ -166,6 +186,9 @@ sub init()
     m.sortCache = {}
     m.sortCacheKeys = []
     m.showsSorted = {}
+    m.folderCache = {}
+    m.folderCacheKeys = []
+    m.folderStack = []
     m.letterJump = invalid
     m.letterOverlay = invalid
     m.pendingResume = invalid
@@ -178,7 +201,6 @@ sub init()
     end if
     loadRecents()
     loadAppConfig()
-    m.buildGuideApiUrl = m.guideApiUrl
     loadCachedAccount()
     loadTop10()
     buildChrome()
@@ -189,13 +211,16 @@ sub init()
     m.guideTask = CreateObject("roSGNode", "EPGTask")
     m.guideTask.observeField("listingsJson", "onGuideData")
     m.guideTask.observeField("error", "onGuideError")
+    m.guideTask.observeField("refreshSkipped", "onGuideSkipped")
+    m.packagedGuideTask = CreateObject("roSGNode", "EPGTask")
+    m.packagedGuideTask.mode = "packaged"
+    m.packagedGuideTask.observeField("packagedLoads", "onPackagedGuide")
+    m.packagedGuideTask.control = "run"
+    ' Five-minute ticks advance now/next; a direct XMLTV download runs every sixth tick.
     m.guideTimer = CreateObject("roSGNode", "Timer")
-    m.guideTimer.duration = 1800
+    m.guideTimer.duration = 300
     m.guideTimer.repeat = true
     m.guideTimer.observeField("fire", "onGuideTimer")
-    if m.guideApiUrl <> "" then m.guideTask.url = m.guideApiUrl
-    if m.guideApiUrl <> "" then m.guideTimer.control = "start"
-    accountRequest("status", "", invalid)
     requestTmdbTrending()
 end sub
 
@@ -275,9 +300,11 @@ sub loadAppConfig()
     config = ParseJson(configText)
     if config = invalid then return
     if config.web_app_url <> invalid then m.webAppUrl = config.web_app_url
-    if config.guide_api_url <> invalid then m.guideApiUrl = config.guide_api_url
+    m.guideXmltvUrl = textOf(config.guide_xmltv_url)
     m.accountApiUrl = textOf(config.account_api_url)
     m.tmdbApiUrl = textOf(config.tmdb_api_url)
+    m.tmdbApiKey = textOf(config.tmdb_api_key)
+    m.tmdbAccessToken = textOf(config.tmdb_access_token)
     m.buildId = textOf(config.build_id)
     m.appVersion = textOf(config.app_version)
     if config.custom_logo = true then m.customLogoEnabled = true
@@ -307,6 +334,47 @@ sub loadAppConfig()
 end sub
 
 ' Roku Studio settings (web app: /media/roku/studio). Missing keys keep the built-in look.
+' The full schedule is only needed by the guide grid, so parse it on first use rather than at startup.
+sub loadPackagedSchedules()
+    if m.guideLive = true or (type(m.guideSchedules) = "roAssociativeArray" and m.guideSchedules.Count() > 0) then return
+    text = ReadAsciiFile("pkg:/data/guide.json")
+    if text = invalid or text = "" then return
+    data = ParseJson(text)
+    if type(data) <> "roAssociativeArray" or type(data.programmes) <> "roAssociativeArray" then return
+    m.guideSchedules = data.programmes
+end sub
+
+function guideNowSeconds() as Integer
+    clock = CreateObject("roDateTime")
+    return clock.AsSeconds()
+end function
+
+function guideListingsAt(schedules as Object, now as Integer) as Object
+    result = {}
+    if type(schedules) <> "roAssociativeArray" then return result
+    for each channelId in schedules
+        current = invalid
+        upcoming = invalid
+        items = schedules[channelId]
+        if type(items) = "roArray"
+            for each item in items
+                if type(item) = "roAssociativeArray" and item.start <> invalid and item.end <> invalid
+                    if item.start <= now and item.end > now
+                        current = {start: item.start, stop: item.end, title: item.title, description: item.description}
+                    else if item.start > now and (upcoming = invalid or item.start < upcoming.start)
+                        upcoming = {start: item.start, stop: item.end, title: item.title, description: item.description}
+                    end if
+                end if
+            end for
+        end if
+        listings = {}
+        if current <> invalid then listings.now = current
+        if upcoming <> invalid then listings.next = upcoming
+        if listings.Count() > 0 then result[channelId] = listings
+    end for
+    return result
+end function
+
 sub loadStudioConfig(config as Object)
     if isTextValue(config.title) and config.title <> "" then m.appTitle = config.title
     if isTextValue(config.tagline) then m.appTagline = config.tagline
@@ -517,7 +585,6 @@ function settingsMenuItems() as Object
         {id: "guide", label: "EPG / TV Guide"},
         {id: "playlists", label: "Playlists"},
         {id: "tmdb", label: "TMDB movie info: " + tmdbLabel},
-        {id: "subscription", label: "Subscription: " + accountShortLabel()},
         {id: "updates", label: updatesMenuLabel()},
         {id: "device", label: "Device info and MAC address"}
     ]
@@ -644,7 +711,7 @@ sub onSettingsInfoSelected(msg as Object)
             openSettingsPage(settingsPageOf(info.kind))
         end if
     else if choice = "Refresh guide now"
-        onGuideTimer()
+        refreshGuideNow()
         m.statusLbl.text = "Refreshing the TV guide..."
         m.statusLbl.color = m.cGreen
     else if choice = "Turn TMDB info off" or choice = "Turn TMDB info on"
@@ -742,19 +809,15 @@ end function
 
 sub openGuideSettings()
     nl = chr(10)
-    if m.guideApiUrl = ""
-        source = "No guide is set yet."
-    else if m.guideApiUrl = m.buildGuideApiUrl
-        source = "Using the guide packaged with this build."
-    else
-        source = "Using the guide set in the MasterChief web app."
-    end if
+    source = "Using the guide packaged with this build."
+    if m.guideXmltvUrl <> "" and m.guideDirectRefresh then source = source + nl + "Direct refresh is enabled for XMLTV files under 5 MiB."
+    if m.guideRefreshNote <> "" then source = source + nl + "Direct refresh is off: " + m.guideRefreshNote + " Rebuild the app to update listings."
     message = source
     if m.guideChannelCount >= 0 then message = message + nl + "Channels with listings: " + stri(m.guideChannelCount).Trim()
     if m.guideUpdatedText <> "" then message = message + nl + "Last refresh: " + m.guideUpdatedText
-    message = message + nl + "Change it in MasterChief: Roku Builder > Settings > EPG / TV Guide."
+    message = message + nl + "The TV downloads directly from the packaged XMLTV URL; rebuild to change the source."
     buttons = []
-    if m.guideApiUrl <> "" then buttons.push("Refresh guide now")
+    if m.guideXmltvUrl <> "" then buttons.push("Refresh guide now")
     buttons.append(["< Back", "Close"])
     showSettingsInfo("guide", "EPG / TV Guide", message, buttons)
 end sub
@@ -764,10 +827,8 @@ sub openTmdbSettings()
     message = "Movie and show details from The Movie Database (TMDB)."
     if m.tmdbApiUrl = ""
         message = message + nl + "This build has no TMDB link. Save a TMDB token in MasterChief, then rebuild."
-    else if m.account <> invalid and isFalse(m.account.tmdb_configured)
-        message = message + nl + "TMDB is not set up on the MasterChief server."
     else
-        message = message + nl + "Connected through MasterChief."
+        message = message + nl + "Roku requests TMDB directly using credentials included in this package."
     end if
     message = message + nl + "This product uses the TMDB API but is not endorsed or certified by TMDB."
     toggle = "Turn TMDB info off"
@@ -940,21 +1001,6 @@ sub applyAccountStatus(data as Object)
         m.settingsSection.Write("account_status", FormatJson(cache))
         m.settingsSection.Flush()
     end if
-    ' A guide URL saved in the web app overrides the one packaged with the build.
-    target = m.buildGuideApiUrl
-    if isTextValue(data.guide_api_url) and data.guide_api_url <> "" then target = data.guide_api_url
-    if target <> m.guideApiUrl
-        m.guideProgrammes = invalid
-        m.guideChannelCount = -1
-        m.guideApiUrl = target
-        if target = ""
-            m.guideTimer.control = "stop"
-        else
-            onGuideTimer()
-            m.guideTimer.control = "start"
-        end if
-        if m.guideGridVisible = true then queueGuideGridRequest()
-    end if
 end sub
 
 sub loadCachedAccount()
@@ -966,10 +1012,7 @@ sub loadCachedAccount()
 end sub
 
 function accountAllowsPlayback() as Boolean
-    info = accountInfo()
-    if info = invalid or not isFalse(info.can_play) then return true
-    showSettingsInfo("subscription", "Trial ended", "This Roku's free trial has ended." + chr(10) + "Enter a registration key from your MasterChief admin to keep watching.", ["Enter registration key", "Check again", "Close"])
-    return false
+    return true
 end function
 
 sub openThemeDialog()
@@ -1674,35 +1717,88 @@ sub updateClock()
 end sub
 
 sub onGuideTimer()
-    if m.guideApiUrl = "" then return
-    m.guideTask.url = ""
-    m.guideTask.url = m.guideApiUrl
+    m.guideTicks = m.guideTicks + 1
+    if m.guideXmltvUrl <> "" and m.guideDirectRefresh and (m.guideTicks = 1 or m.guideTicks mod 6 = 0)
+        m.guideTask.sourceUrl = m.guideXmltvUrl
+        m.guideTask.channelIdsJson = FormatJson(m.guideIds)
+        m.guideTask.refresh = not m.guideTask.refresh
+    else if not m.guideLive
+        m.packagedGuideTask.control = "run"
+    end if
 end sub
 
-sub onGuideData()
-    response = ParseJson(m.guideTask.listingsJson)
-    if response = invalid or type(response.programmes) <> "roAssociativeArray" then return
-    m.guideProgrammes = response.programmes
+sub refreshGuideNow()
+    if m.guideXmltvUrl <> "" and m.guideDirectRefresh
+        m.guideTask.sourceUrl = m.guideXmltvUrl
+        m.guideTask.channelIdsJson = FormatJson(m.guideIds)
+        m.guideTask.refresh = not m.guideTask.refresh
+    else
+        m.packagedGuideTask.control = "run"
+    end if
+end sub
+
+sub onPackagedGuide()
+    if m.guideLive then return
+    listings = m.packagedGuideTask.currentListings
+    if type(listings) <> "roAssociativeArray" then return
+    applyGuideProgrammes(listings)
+end sub
+
+sub onGuideSkipped()
+    if m.guideTask.refreshSkipped = "" then return
+    m.guideDirectRefresh = false
+    m.guideRefreshNote = m.guideTask.refreshSkipped
+end sub
+
+sub applyGuideProgrammes(programmes as Object)
+    m.guideProgrammes = programmes
     matched = 0
-    for each channel in m.allChannels
-        if applyGuideToChannel(channel, m.guideProgrammes) then matched = matched + 1
+    for each channel in m.guideChannelList
+        if applyGuideToChannel(channel, programmes) then matched = matched + 1
     end for
     m.guideChannelCount = matched
-    m.guideUpdatedText = localGuideTime()
+    if m.loaded <> true then return
     renderStreams()
     updateDetails()
     if m.guideGridVisible = true then queueGuideGridRequest()
 end sub
 
-function applyGuideToChannel(channel as Object, programmes as Object) as Boolean
-    if channel.DoesExist("program_now") then channel.Delete("program_now")
-    if channel.DoesExist("program_next") then channel.Delete("program_next")
+sub onGuideData()
+    response = ParseJson(m.guideTask.listingsJson)
+    if response = invalid or type(response.programmes) <> "roAssociativeArray" then return
+    m.guideLive = true
+    m.guideSchedules = response.programmes
+    m.guideUpdatedText = localGuideTime()
+    applyGuideProgrammes(guideListingsAt(m.guideSchedules, guideNowSeconds()))
+end sub
+
+sub collectGuideId(channel as Object)
+    channelId = textOf(channel.epg_id)
+    if channelId = "" then channelId = textOf(channel.tvg_id)
+    if channelId = "" or not isGuideChannel(channel) then return
+    m.guideChannelList.push(channel)
+    if m.guideIdSeen.DoesExist(channelId) then return
+    m.guideIdSeen[channelId] = true
+    m.guideIds.push(channelId)
+end sub
+
+function isGuideChannel(channel as Object) as Boolean
     url = LCase(textOf(channel.url))
     groupText = LCase(textOf(channel.group) + " " + textOf(channel.category))
-    if Instr(1, url, "/movie/") > 0 or Instr(1, url, "/series/") > 0 or Instr(1, groupText, "radio") > 0 then return false
+    return Instr(1, url, "/movie/") = 0 and Instr(1, url, "/series/") = 0 and Instr(1, groupText, "radio") = 0
+end function
+
+function applyGuideToChannel(channel as Object, programmes as Object) as Boolean
+    hadGuide = channel.DoesExist("program_now") or channel.DoesExist("program_next")
     listings = invalid
     if isTextValue(channel.epg_id) then listings = programmes[channel.epg_id]
     if type(listings) <> "roAssociativeArray" and isTextValue(channel.tvg_id) then listings = programmes[channel.tvg_id]
+    ' Check the cheap ID lookup before the URL/group tests so the 100k+ VOD entries stay fast.
+    if type(listings) = "roAssociativeArray" and not isGuideChannel(channel) then listings = invalid
+    if hadGuide
+        if channel.DoesExist("program_now") then channel.Delete("program_now")
+        if channel.DoesExist("program_next") then channel.Delete("program_next")
+    end if
     if type(listings) <> "roAssociativeArray" then return false
     if listings.now <> invalid then channel.program_now = listings.now
     if listings.next <> invalid then channel.program_next = listings.next
@@ -1740,11 +1836,17 @@ function filterGuideChannels(channels as Object, query as String, onlyMapped as 
     result = []
     query = LCase(query.Trim())
     for each channel in channels
-        mapped = textOf(channel.epg_id) <> "" or textOf(channel.tvg_id) <> ""
+        mapped = channelHasGuide(channel)
         searchable = LCase(textOf(channel.name) + " " + textOf(channel.group))
         if (not onlyMapped or mapped) and (query = "" or Instr(1, searchable, query) > 0) then result.push(channel)
     end for
     return result
+end function
+
+' A bare tvg-id is not enough: it needs a saved EPG match or live Now/Next listings.
+function channelHasGuide(channel as Object) as Boolean
+    if textOf(channel.epg_id) <> "" then return true
+    return channel.program_now <> invalid or channel.program_next <> invalid
 end function
 
 sub openGuideGrid()
@@ -1756,8 +1858,8 @@ sub openGuideGrid()
     m.top.previewChannel = invalid
     if m.guideGridAllChannels = invalid then m.guideGridAllChannels = guideChannelsForPlaylist(m.allChannels)
     m.guideGridSearch = ""
-    m.guideGridOnlyMapped = false
-    m.guideGridChannels = m.guideGridAllChannels
+    if m.guideGridOnlyMapped = invalid then m.guideGridOnlyMapped = true
+    selectGuideGridChannels()
     if m.guideGridOverlay = invalid
         m.guideGridOverlay = m.top.createChild("Group")
         pageBackdrop(m.guideGridOverlay, 24, 42, 1232, 636)
@@ -1785,7 +1887,7 @@ end sub
 sub openGuideGridOptions()
     dialog = CreateObject("roSGNode", "Dialog")
     dialog.title = "TV guide options"
-    filterLabel = "Show channels with guide IDs"
+    filterLabel = "Show only channels with EPG"
     if m.guideGridOnlyMapped then filterLabel = "Show all live channels"
     dialog.buttons = ["Find channel or group", filterLabel, "Clear search", "Close"]
     dialog.observeField("buttonSelected", "onGuideGridOption")
@@ -1822,8 +1924,18 @@ sub onGuideGridSearch(msg as Object)
     end if
 end sub
 
-sub applyGuideGridFilter()
+' Falls back to all live channels when nothing in the playlist has EPG yet.
+sub selectGuideGridChannels()
+    m.guideGridFallback = false
     m.guideGridChannels = filterGuideChannels(m.guideGridAllChannels, m.guideGridSearch, m.guideGridOnlyMapped)
+    if m.guideGridOnlyMapped and m.guideGridSearch = "" and m.guideGridChannels.count() = 0
+        m.guideGridChannels = m.guideGridAllChannels
+        m.guideGridFallback = true
+    end if
+end sub
+
+sub applyGuideGridFilter()
+    selectGuideGridChannels()
     m.guideGridIndex = 0
     m.guideGridOffset = 0
     queueGuideGridRequest()
@@ -1857,19 +1969,15 @@ end function
 
 sub queueGuideGridRequest()
     m.guideGridSequence = m.guideGridSequence + 1
-    m.guideGridData = {}
-    m.guideGridMessage = "Loading guide..."
-    if m.guideGridTask <> invalid
-        m.guideGridPending = true
-    else
-        startGuideGridRequest()
-    end if
+    startGuideGridRequest()
     renderGuideGrid()
 end sub
 
 sub startGuideGridRequest()
-    if m.guideApiUrl = ""
-        m.guideGridMessage = "Set an XMLTV URL in MasterChief and rebuild or refresh the Roku guide."
+    loadPackagedSchedules()
+    if type(m.guideSchedules) <> "roAssociativeArray" or m.guideSchedules.Count() = 0
+        m.guideGridData = {}
+        m.guideGridMessage = "No packaged guide schedule is available."
         return
     end if
     ids = guideGridIds()
@@ -1877,43 +1985,23 @@ sub startGuideGridRequest()
         m.guideGridMessage = "No guide IDs are available for these channels."
         return
     end if
-    task = CreateObject("roSGNode", "ApiTask")
-    task.observeField("response", "onGuideGridResponse")
-    m.guideGridTask = task
-    params = {ids: FormatJson(ids), start: m.guideGridStart}
-    params["end"] = m.guideGridStart + 7200
-    task.request = {
-        id: stri(m.guideGridSequence).Trim(),
-        base: m.guideApiUrl,
-        path: "schedule",
-        timeout_ms: 180000,
-        params: params
-    }
-end sub
-
-sub onGuideGridResponse(msg as Object)
-    response = msg.GetData()
-    m.guideGridTask = invalid
-    if m.guideGridVisible <> true then return
-    if type(response) <> "roAssociativeArray" then m.guideGridMessage = "Guide unavailable: the server sent an invalid response."
-    if type(response) = "roAssociativeArray" and textOf(response.id) = stri(m.guideGridSequence).Trim()
-        if response.ok = true and type(response.data) = "roAssociativeArray" and type(response.data.programmes) = "roAssociativeArray"
-            m.guideGridData = response.data.programmes
-            m.guideGridMessage = ""
-            if response.data.refreshing = true then m.guideGridMessage = "Showing cached listings while the guide refreshes."
-            if type(response.data.truncated) = "roArray" and response.data.truncated.count() > 0 then m.guideGridMessage = "Some channels have too many listings to show in this window."
-        else
-            problem = textOf(response.error)
-            if problem = "" then problem = "The server sent an invalid schedule response."
-            m.guideGridMessage = "Guide unavailable: " + problem
+    data = {}
+    startTime = m.guideGridStart
+    endTime = startTime + 7200
+    for each channelId in ids
+        matches = []
+        items = m.guideSchedules[channelId]
+        if type(items) = "roArray"
+            for each item in items
+                if type(item) = "roAssociativeArray" and item.start < endTime and item.end > startTime
+                    if matches.Count() < 256 then matches.push(item)
+                end if
+            end for
         end if
-    end if
-    if m.guideGridPending
-        m.guideGridPending = false
-        m.guideGridMessage = "Loading guide..."
-        startGuideGridRequest()
-    end if
-    renderGuideGrid()
+        data[channelId] = matches
+    end for
+    m.guideGridData = data
+    m.guideGridMessage = ""
 end sub
 
 function guideGridProgrammes(channel as Object, data as Object) as Object
@@ -1960,7 +2048,8 @@ sub renderGuideGrid()
     lastRow = m.guideGridOffset + 7
     if lastRow > total then lastRow = total
     filterText = "All live channels"
-    if m.guideGridOnlyMapped then filterText = "Guide IDs only"
+    if m.guideGridOnlyMapped then filterText = "EPG channels only"
+    if m.guideGridFallback = true then filterText = "No EPG matches - all live channels"
     if m.guideGridSearch <> "" then filterText = filterText + " / " + Left(m.guideGridSearch, 30)
     guideDay = guideGridDay(m.guideGridStart)
     m.guideGridSummary.text = "Channels " + stri(m.guideGridOffset + 1).Trim() + "-" + stri(lastRow).Trim() + " of " + stri(total).Trim() + "  |  " + guideDay + "  |  " + filterText + "  |  " + m.guideGridMessage
@@ -2086,6 +2175,12 @@ sub resetPlaylist()
     m.loadTimer = CreateObject("roTimespan")
     m.loadTimer.Mark()
     m.allChannels = []
+    m.trendIndex = invalid
+    m.trendIndexCursor = 0
+    if m.trendIndexTimer <> invalid then m.trendIndexTimer.control = "stop"
+    m.guideIds = []
+    m.guideIdSeen = {}
+    m.guideChannelList = []
     m.guideGridAllChannels = invalid
     m.guideGridChannels = invalid
     if type(m.guideProgrammes) = "roAssociativeArray" then m.guideChannelCount = 0
@@ -2098,6 +2193,9 @@ sub resetPlaylist()
     m.sortCache = {}
     m.sortCacheKeys = []
     m.showsSorted = {}
+    m.folderCache = {}
+    m.folderCacheKeys = []
+    m.folderStack = []
     m.searchActive = false
     m.tolkienChannels = []
     m.favoritesChannels = []
@@ -2105,6 +2203,8 @@ sub resetPlaylist()
     m.groups = []
     m.playlistLoadFailed = false
     m.lastBatchIndex = 0
+    m.loadPanelMs = 0
+    m.linkPrefixes = invalid
     m.loaded = false
     m.task.batchAck = 0
     m.task.batchIndex = 0
@@ -2163,8 +2263,16 @@ sub onData()
         m.statusLbl.color = m.cRed
         return
     end if
+    batchTimer = CreateObject("roTimespan")
+    packed = isTrue(m.task.prepared)
+    if packed and m.linkPrefixes = invalid
+        m.linkPrefixes = m.task.prefixes
+        if type(m.linkPrefixes) <> "roArray" then m.linkPrefixes = []
+    end if
     for each channel in channels
+        if packed then unpackChannel(channel)
         m.allChannels.push(channel)
+        collectGuideId(channel)
         if type(m.guideProgrammes) = "roAssociativeArray"
             if applyGuideToChannel(channel, m.guideProgrammes) then m.guideChannelCount = m.guideChannelCount + 1
         end if
@@ -2173,17 +2281,19 @@ sub onData()
         categoryName = channel.category
         if categoryName = invalid or categoryName = "" then categoryName = groupName
         if not m.providerGroups.DoesExist(groupName) then m.providerGroups[groupName] = true
-        prepared = false
-        if channel.browse <> invalid
+        prepared = packed
+        if not prepared and channel.browse <> invalid
             textType = type(channel.browse.search_text)
             prepared = (textType = "roString" or textType = "String") and type(channel.browse.collections) = "roArray"
+            if prepared then channel.search_text = channel.browse.search_text
         end if
         if prepared
-            channel.search_text = channel.browse.search_text
-            for each collectionName in channel.browse.collections
-                if m.smartCollections[collectionName] <> invalid then m.smartCollections[collectionName].push(channel)
-            end for
-            if channel.browse.tolkien = true then m.tolkienChannels.push(channel)
+            if type(channel.browse.collections) = "roArray"
+                for each collectionName in channel.browse.collections
+                    if m.smartCollections[collectionName] <> invalid then m.smartCollections[collectionName].push(channel)
+                end for
+            end if
+            if isTrue(channel.browse.tolkien) then m.tolkienChannels.push(channel)
         else
             channel.search_text = buildSearchText(channel)
             if isTolkienMovie(channel) then m.tolkienChannels.push(channel)
@@ -2218,6 +2328,7 @@ sub onData()
         linkTop10Channel(channel)
     end for
     m.lastBatchIndex = batchIndex
+    m.loadPanelMs = m.loadPanelMs + batchTimer.TotalMilliseconds()
     m.task.batchAck = batchIndex
     m.statusLbl.text = "Loading playlist... " + stri(m.allChannels.count()).trim() + " channels"
     m.statusLbl.color = m.cSub
@@ -2256,7 +2367,7 @@ sub onPlaylistComplete()
     if m.groupIdx >= m.maxRows then m.groupOffset = m.groupIdx - m.maxRows + 1
     m.loaded      = true
     total = m.allChannels.count()
-    print "Playlist loaded: "; total; " entries in "; m.loadTimer.TotalMilliseconds(); " ms"
+    print "Playlist loaded: "; total; " entries in "; m.loadTimer.TotalMilliseconds(); " ms ("; m.loadPanelMs; " ms indexing)"
     gc    = providerGroups.count()
     m.statusLbl.text  = stri(total).trim() + " channels | " + stri(gc).trim() + " categories | RIGHT then OK: Favorite title | PLAY: Favorite category"
     m.statusLbl.color = m.cGreen
@@ -2268,10 +2379,15 @@ sub onPlaylistComplete()
     renderGroups()
     renderStreams()
     renderTop10()
+    if m.guideXmltvUrl <> "" and m.guideTicks = 0 then onGuideTimer()
+    m.guideTimer.control = "start"
+    rebuildTop10Links()
+    refreshTrendingTop10()
 end sub
 
 sub filterGroup()
     m.favoriteActionFocused = false
+    m.folderStack = []
     m.filtered     = []
     m.streamOffset = 0
     m.streamCursor = 0
@@ -2336,8 +2452,158 @@ sub filterGroup()
         end for
         m.filtered = prioritized
     end if
+    if seriesGroupingApplies(g)
+        folderKey = ""
+        if not m.searchActive or m.searchQuery = "" then folderKey = m.sortMode + "|" + m.browseMode + "|" + g
+        m.filtered = groupedSeriesList(m.filtered, folderKey)
+    end if
     m.countLbl.text = stri(m.filtered.count()).trim() + " ch"
     updateDetails()
+end sub
+
+' Series lists show one tile per show instead of every episode. Personal lists, search and All Channels stay flat.
+function seriesGroupingApplies(groupName as String) as Boolean
+    if m.searchActive and m.searchQuery <> "" then return false
+    mode = m.browseMode
+    if mode = "shows" or mode = "live" or mode = "movies" then return false
+    if mode = "root"
+        for each name in ["Favorites", "Continue Watching", "Multi-View Slots", "Search", "Lord of the Rings", "All Channels", "Live TV", "Movies"]
+            if groupName = name then return false
+        end for
+    end if
+    return true
+end function
+
+function groupedSeriesList(list as Object, cacheKey as String) as Object
+    if cacheKey <> "" and m.folderCache.DoesExist(cacheKey) then return m.folderCache[cacheKey]
+    result = groupSeriesFolders(list)
+    if cacheKey <> ""
+        m.folderCache[cacheKey] = result
+        m.folderCacheKeys.push(cacheKey)
+        if m.folderCacheKeys.count() > 4
+            m.folderCache.Delete(m.folderCacheKeys[0])
+            m.folderCacheKeys.shift()
+        end if
+    end if
+    return result
+end function
+
+' Keeps the list order; each show appears where its first episode was. A show with one episode stays a plain title.
+function groupSeriesFolders(list as Object) as Object
+    result = []
+    folders = {}
+    found = false
+    for each ch in list
+        show = ""
+        if type(ch.browse) = "roAssociativeArray"
+            if textOf(ch.browse.content_type) = "series" then show = textOf(ch.browse.show)
+        end if
+        if show = ""
+            result.push(ch)
+        else
+            key = LCase(show)
+            folder = folders[key]
+            if folder = invalid
+                folder = seriesFolder(show, ch, "show:" + key)
+                folder.folder_index = result.count()
+                folders[key] = folder
+                result.push(folder)
+            end if
+            folder.episodes.push(ch)
+            found = true
+        end if
+    end for
+    if not found then return list
+    for each key in folders
+        folder = folders[key]
+        if folder.episodes.count() = 1 then result[folder.folder_index] = folder.episodes[0]
+    end for
+    return result
+end function
+
+function seriesFolder(name as String, first as Object, url as String) as Object
+    return {
+        name: name, url: url, is_show_folder: true, folder_kind: "show", show: textOf(first.browse.show),
+        logo: first.logo, group: first.group, category: first.category, episodes: [], children: invalid,
+        stream_format: "", http_headers: {},
+        browse: {content_type: "series", show: textOf(first.browse.show), year: first.browse.year, genres: first.browse.genres, imdb: first.browse.imdb}
+    }
+end function
+
+' A show with several seasons opens to season folders; otherwise straight to its episodes in S/E order.
+function folderChildren(folder as Object) as Object
+    if folder.children <> invalid then return folder.children
+    ' SortBy is not stable; buckets keep same-numbered alternates in playlist order.
+    buckets = {}
+    orders = []
+    for each ep in folder.episodes
+        if ep.sort_episode = invalid
+            ep.sort_episode = 0
+            if type(ep.browse) = "roAssociativeArray" and ep.browse.episode_order <> invalid then ep.sort_episode = ep.browse.episode_order
+        end if
+        key = textOf(ep.sort_episode)
+        if buckets[key] = invalid
+            buckets[key] = []
+            orders.push(ep.sort_episode)
+        end if
+        buckets[key].push(ep)
+    end for
+    orders.Sort()
+    episodes = []
+    for each order in orders
+        episodes.append(buckets[textOf(order)])
+    end for
+    children = episodes
+    if folder.folder_kind = "show"
+        seasons = []
+        current = invalid
+        for each ep in episodes
+            season = int(ep.sort_episode / 1000)
+            if current = invalid or current.season <> season
+                current = seriesFolder(folder.show + " - Season " + stri(season).trim(), ep, folder.url + "|s" + stri(season).trim())
+                current.folder_kind = "season"
+                current.season = season
+                current.children = current.episodes
+                seasons.push(current)
+            end if
+            current.episodes.push(ep)
+        end for
+        if seasons.count() > 1 then children = seasons
+    end if
+    folder.children = children
+    return children
+end function
+
+sub openShowFolder(folder as Object)
+    m.folderStack.push({filtered: m.filtered, offset: m.streamOffset, cursor: m.streamCursor, header: m.chHdr.text, count: m.countLbl.text})
+    m.filtered = folderChildren(folder)
+    m.streamOffset = 0
+    m.streamCursor = 0
+    m.favoriteActionFocused = false
+    m.tileAction = "fav"
+    m.focusSide = "stream"
+    m.chHdr.text = UCase(textOf(folder.name))
+    unit = " episodes"
+    if m.filtered.count() > 0 and isTrue(m.filtered[0].is_show_folder) then unit = " seasons"
+    m.countLbl.text = stri(m.filtered.count()).trim() + unit
+    m.statusLbl.text = textOf(folder.name) + " | BACK returns to the list"
+    m.statusLbl.color = m.cSub
+    renderGroups()
+    renderStreams()
+end sub
+
+sub closeShowFolder()
+    state = m.folderStack.pop()
+    m.filtered = state.filtered
+    m.streamOffset = state.offset
+    m.streamCursor = state.cursor
+    m.favoriteActionFocused = false
+    m.tileAction = "fav"
+    m.focusSide = "stream"
+    m.chHdr.text = state.header
+    m.countLbl.text = state.count
+    renderGroups()
+    renderStreams()
 end sub
 
 sub addBrowseEntry(groups as Object, name as String, channel as Object)
@@ -2605,8 +2871,29 @@ end function
 
 function matchesSearch(channel as Object) as Boolean
     if m.searchQuery = "" then return true
-    return Instr(1, channel.search_text, m.searchQuery) > 0
+    return Instr(1, searchTextOf(channel), m.searchQuery) > 0
 end function
+
+' Packed builds skip search text at startup; build it the first time a search needs it.
+function searchTextOf(channel as Object) as String
+    if channel.search_text = invalid then channel.search_text = buildSearchText(channel)
+    return channel.search_text
+end function
+
+' Restores what the builder left out of packed shards: shared URL/logo folders and default fields.
+sub unpackChannel(channel as Object)
+    channel.name = channel.title
+    if channel.name = invalid or channel.name = "" then channel.name = "Channel " + stri(m.allChannels.count() + 1).trim()
+    if channel.up <> invalid and channel.up < m.linkPrefixes.count() then channel.url = m.linkPrefixes[channel.up] + channel.url
+    if channel.logo = invalid
+        channel.logo = ""
+    else if channel.lp <> invalid and channel.lp < m.linkPrefixes.count()
+        channel.logo = m.linkPrefixes[channel.lp] + channel.logo
+    end if
+    if channel.group = invalid or channel.group = "" then channel.group = "Uncategorized"
+    if channel.category = invalid then channel.category = channel.group
+    if channel.browse = invalid then channel.browse = {content_type: ""}
+end sub
 
 sub updateDetails()
     index = m.streamOffset + m.streamCursor
@@ -2649,7 +2936,9 @@ sub updateDetails()
     m.featureMeta.text = channelKindLine(channel)
     m.featureInfo.text = channelInfoText(channel, groupName, genre)
     m.featureHint.text = channelActionHint(channel)
+    if isTrue(channel.is_show_folder) then m.featureMeta.text = "Series  |  " + stri(channel.episodes.count()).trim() + " episodes"
     showTmdbCard(channel)
+    if isTrue(channel.is_show_folder) then m.featureHint.text = "OK Open   BACK Return"
     m.detailText = textOf(channel.name) + chr(10) + "EXTINF: Group=" + groupName + " | TVG-ID=" + tvgId + " | Logo=" + logoState + " | Duration=" + duration + " | Format=" + format + genreText + metadata
     if channel.program_now <> invalid and channel.program_now.title <> invalid
         m.detailText = m.detailText + chr(10) + "NOW: " + channel.program_now.title
@@ -2706,6 +2995,10 @@ end function
 
 ' Compact tile caption: "IMDb 7.9 | 2008", guide NOW, or the group.
 function tileMetaText(channel as Object, groupName as String) as String
+    if isTrue(channel.is_show_folder)
+        if channel.folder_kind = "season" then return stri(channel.episodes.count()).trim() + " episodes"
+        return "Series | " + stri(channel.episodes.count()).trim() + " ep"
+    end if
     if channel.kind <> invalid and canResume(channel) then return "Resume " + formatClock(channel.position)
     if channel.program_now <> invalid and isTextValue(channel.program_now.title) then return "NOW: " + channel.program_now.title
     parts = []
@@ -2768,7 +3061,7 @@ function optionsMenuItems() as Object
     if m.useDefaultPlayback then defaultLabel = "Roku default playback: On"
     items = []
     if m.miniPlayerActive then items.append(["Full screen player", "Stop mini player"])
-    items.append(["Search channels", "All channels", "Favorites", "Add/remove favorite", "Multi-View Slots", "Pin/unpin slot", "Clear search", "Playlists", "Settings", "Help", "Stream details", defaultLabel, "Lord of the Rings", "About Me", "MasterChief dashboard", "TMDB details"])
+    items.append(["Search channels", "All channels", "Favorites", "Add/remove favorite", "Multi-View Slots", "Pin/unpin slot", "Clear search", "Playlists", "Settings", "Help", "Stream details", defaultLabel, "Lord of the Rings", "About Me", "TMDB details"])
     return items
 end function
 
@@ -2845,8 +3138,6 @@ sub onOptionsSelected(msg as Object)
         openHelp()
     else if choice = "About Me"
         openAboutMe()
-    else if choice = "MasterChief dashboard"
-        m.top.openCloudDashboard = true
     else if Left(choice, 21) = "Roku default playback"
         if m.playbackSection = invalid
             m.statusLbl.text = "Playback settings are unavailable on this device."
@@ -2907,14 +3198,14 @@ function helpPages() as Object
     return [
         "GETTING AROUND" + nl + nl + "UP from the top of either list reaches the quick tabs: Home, Top 10, Live TV, Movies, Series, Favorites, Slots, Search and Menu. LEFT / RIGHT choose a tab, OK opens it, DOWN returns." + nl + "Menu drops down a list (OK or DOWN on it): Voice command, Jump to letter (A-Z), Search, Sort, grid / list view, Continue Watching, TV Shows, Playlists, Settings, Help and All controls." + nl + "UP / DOWN moves through the category list on the left. RIGHT opens the titles in that category; LEFT from the first column goes back." + nl + "OK plays the highlighted title. OK on a category plays its first title." + nl + "REWIND / FAST FORWARD jump a whole page. The scrollbar and counters show where you are." + nl + "Live TV, Movies, Series, All Categories, Networks, Years and Genres open sub-menus. BACK leaves a sub-menu." + nl + "Settings (in Menu) picks the color theme and background.",
         "TOP 10 AND TMDB" + nl + nl + "The strip shows IMDb movies and series and, when available, trending movies and series from TMDB." + nl + "Open it with the Top 10 tab, or press DOWN at the end of a list. LEFT / RIGHT choose a title, OK plays it, PLAY adds a favorite, UP or BACK returns." + nl + "Highlight the label and press OK to change lists. Series start at their earliest episode." + nl + "For movie or series details, highlight a title and choose Menu > TMDB details. Scan the trailer code with a phone. Turn TMDB on or off in Settings.",
-        "FAVORITES" + nl + nl + "Every title has a + Fav / - Fav button beside its category. Highlight a title, press RIGHT to highlight that button, then OK to add or remove the favorite. LEFT returns to the title; RIGHT again moves to the next column. You stay on the same title and page." + nl + "The favorite button works even while a mini player is running. PLAY on a title also toggles Favorites when no mini player is active; with a mini player, PLAY maximizes the video instead." + nl + "PLAY on a category in the left list adds or removes the whole category. Saved categories get a filled letter badge and are collected under Favorite Categories." + nl + "Favorites are stored on this Roku and survive playlist reloads as long as the stream URL stays the same.",
+        "FAVORITES" + nl + nl + "Every title has a + Fav / - Fav button beside its category. Highlight a title, press RIGHT to highlight that button, then OK to add or remove the favorite. LEFT returns to the title; RIGHT again moves to the next column. You stay on the same title and page." + nl + "Movies and series also get a TMDB button beside + Fav when TMDB is on: from + Fav press RIGHT once more, then OK to open TMDB details (LEFT goes back to + Fav)." + nl + "The favorite button works even while a mini player is running. PLAY on a title also toggles Favorites when no mini player is active; with a mini player, PLAY maximizes the video instead." + nl + "PLAY on a category in the left list adds or removes the whole category. Saved categories get a filled letter badge and are collected under Favorite Categories." + nl + "Favorites are stored on this Roku and survive playlist reloads as long as the stream URL stays the same.",
         "PLAYLISTS" + nl + nl + "Open Playlists from the menu (or Controls > Playlists)." + nl + "Add playlist URL: type an M3U link, give it a name, then choose Add to current lineup (it loads alongside what you have) or Load as a new playlist (only that one is turned on)." + nl + "Select a saved playlist to turn it on or off, load only it, rename it, change its URL, or delete it if it stopped working." + nl + "Built-in playlist is the one packaged by the MasterChief builder. REPLAY on the category list reloads everything." + nl + "Lists bigger than 30 MB should be loaded through the MasterChief Roku Builder instead.",
         "WATCHING" + nl + nl + "BACK while watching shrinks the video into a mini player so you can keep browsing." + nl + "PLAY, or OK on the same title, returns to full screen. OK on another title switches to it." + nl + "BACK at the main menu stops the mini player; Controls also has Full screen and Stop." + nl + "If a stream errors, BACK closes the player. Roku default playback in Controls can help some extensionless streams.",
         "MULTI-VIEW AND OTHER SCREENS" + nl + nl + "Roku apps can only play one video at a time, so Multi-View gives you 8 instant-switch slots." + nl + "REPLAY on a title pins it to the next free slot (marked [S1] to [S8]); REPLAY again unpins it. The Slots tab lists them." + nl + "While watching full screen: UP / DOWN jump to the previous / next slot and * shows the slot bar." + nl + "To watch several streams at once, open Multiview in the MasterChief web app (Roku Builder > Multiview). Each tile can be maximized, made full screen, popped out, collapsed, or sent to this Roku with Send to TV." + nl + "Send to TV needs Settings > System > Advanced system settings > Control by mobile apps > Network access set to Default or Permissive." + nl + "To show the whole web grid here, turn on Settings > System > Screen mirroring, then press Windows + K on the PC and pick this Roku.",
         "QUICK MENU (*)" + nl + nl + "* (options) opens the quick menu from anywhere in the browser." + nl + "Jump to letter: a letter ribbon appears. LEFT / RIGHT jump to the previous / next letter instantly, REWIND / FAST FORWARD skip 5 letters, OK keeps the spot, BACK returns to where you were. On titles it switches the list to A-Z first; on the category list it jumps categories." + nl + "Sort by: Playlist order, A-Z, IMDb rating or Newest first. The choice is remembered. Favorites, slots and Continue Watching keep their own order." + nl + "Poster grid / list view: the grid shows 10 posters per page with IMDb scores; PLAY adds a favorite there." + nl + "Voice command: hold the remote's mic button while the box is open and say things like play cnn, search batman, go to movies, top 10 series, sort by rating, grid view, letter m, favorite this or next page.",
-        "CONTINUE WATCHING AND TV SHOWS" + nl + nl + "Continue Watching lists the last 15 titles you played, newest first. Movies and episodes remember where you stopped; OK offers Resume or Start over." + nl + "TV Shows groups every episode named like Show S01 E02 by show, sorted by season and episode. Episode tiles show S01E02." + nl + "The Now Selected panel shows the year, IMDb rating and votes, genres, NOW / NEXT guide data and the group for the highlighted title.",
-        "SEARCH AND GUIDE" + nl + nl + "Quick menu > Search searches the highlighted category. Choose Search channels to search everything." + nl + "Controls > Clear search shows the full list again." + nl + "Now / Next listings appear when the MasterChief builder was given an XMLTV guide URL whose channel IDs match the playlist tvg-id values. For Xtream providers the guide is usually http://host:port/xmltv.php?username=USER&password=PASS." + nl + "Live guide refresh needs a MasterChief web app URL the Roku can reach.",
-        "LOOK AND WEB APP" + nl + nl + "Menu > Settings > Color theme: Azure, Classic Gold, Midnight or High contrast." + nl + "Menu > Settings > Background: Starfield, Nebula, Aurora, Deep ocean, Sunset, Carbon mesh, Cinema curtain, Geometric or Plain. Both choices are saved on this Roku and override the Studio default." + nl + "Menu > Settings > Intro animation: On with sound, On (silent) or Off. Any button skips the intro." + nl + "More settings: EPG / TV Guide, Playlists, TMDB movie info, Subscription (enter a registration key), Updates and Device info (model, IP and MAC address). The guide URL, keys and trial are edited in MasterChief: Roku Builder > Settings." + nl + "Roku has no web browser, so About Me and Web Tools Links show QR codes instead. Point your phone camera at a code to open that MasterChief page; on Web Tools, UP / DOWN choose the page." + nl + "To see the whole web app on the TV, use screen mirroring (Windows + K on the PC)."
+        "CONTINUE WATCHING AND TV SHOWS" + nl + nl + "Continue Watching lists the last 15 titles you played, newest first. Movies and episodes remember where you stopped; OK offers Resume or Start over." + nl + "TV Shows groups every episode named like Show S01 E02 by show, sorted by season and episode. Episode tiles show S01E02." + nl + "Series lists and their categories show one tile per show. OK opens it (seasons first when there are several), BACK steps out. Search, Favorites and All Channels still list every episode." + nl + "The Now Selected panel shows the year, IMDb rating and votes, genres, NOW / NEXT guide data and the group for the highlighted title.",
+        "SEARCH AND GUIDE" + nl + nl + "Quick menu > Search searches the highlighted category. Choose Search channels to search everything." + nl + "Controls > Clear search shows the full list again." + nl + "Now / Next listings appear when the MasterChief builder was given an XMLTV guide URL whose channel IDs match the playlist tvg-id values. For Xtream providers the guide is usually http://host:port/xmltv.php?username=USER&password=PASS." + nl + "The TV refreshes directly from the packaged XMLTV source; MasterChief does not need to be running.",
+        "LOOK AND WEB APP" + nl + nl + "Menu > Settings > Color theme: Azure, Classic Gold, Midnight or High contrast." + nl + "Menu > Settings > Background: Starfield, Nebula, Aurora, Deep ocean, Sunset, Carbon mesh, Cinema curtain, Geometric or Plain. Both choices are saved on this Roku and override the Studio default." + nl + "Menu > Settings > Intro animation: On with sound, On (silent) or Off. Any button skips the intro." + nl + "More settings: EPG / TV Guide, Playlists, TMDB movie info, Updates and Device info (model, IP and MAC address). TMDB and XMLTV sources are configured in the MasterChief Roku Builder and included in each package." + nl + "Roku has no web browser, so About Me and Web Tools Links show QR codes instead. Point your phone camera at a code to open that MasterChief page; on Web Tools, UP / DOWN choose the page." + nl + "To see the whole web app on the TV, use screen mirroring (Windows + K on the PC)."
     ]
 end function
 
@@ -3321,6 +3612,11 @@ function toggleFavoriteChannel(channel as Object) as Boolean
         m.statusLbl.color = m.cRed
         return false
     end if
+    if isTrue(channel.is_show_folder)
+        m.statusLbl.text = "Open the series to favorite its episodes."
+        m.statusLbl.color = m.cSub
+        return false
+    end if
     url = channel.url
     if m.favorites.doesExist(url)
         keys = m.favoriteSection.GetKeyList()
@@ -3438,38 +3734,194 @@ end sub
 
 sub requestTmdbTrending()
     if m.tmdbApiUrl = "" or not tmdbEnabled() then return
-    if m.tmdbTrendingTask <> invalid then return
-    task = CreateObject("roSGNode", "ApiTask")
-    task.observeField("response", "onTmdbTrending")
-    m.tmdbTrendingTask = task
-    task.request = {id: "trending", base: m.tmdbApiUrl, path: "trending", params: {}}
+    for each kind in ["movie", "tv"]
+        mode = "trending_movies"
+        path = "trending/movie/week"
+        if kind = "tv"
+            mode = "trending_series"
+            path = "trending/tv/week"
+        end if
+        if not m.tmdbTrendingTasks.DoesExist(mode)
+            task = CreateObject("roSGNode", "ApiTask")
+            task.observeField("response", "onTmdbTrending")
+            m.tmdbTrendingTasks[mode] = task
+            params = tmdbAuthParams()
+            params["language"] = "en-US"
+            task.request = {id: mode, phase: "trending", base: m.tmdbApiUrl, path: path, params: params, headers: tmdbHeaders()}
+        end if
+    end for
 end sub
 
 sub onTmdbTrending(msg as Object)
     response = msg.GetData()
-    m.tmdbTrendingTask = invalid
+    mode = textOf(response.id)
+    if m.tmdbTrendingTasks.DoesExist(mode) then m.tmdbTrendingTasks.Delete(mode)
     if not tmdbEnabled() then return
     if type(response) <> "roAssociativeArray" then return
-    if not isTrue(response.ok) or type(response.data) <> "roAssociativeArray"
-        m.statusLbl.text = "TMDB trending unavailable: " + textOf(response.error)
+    if not isTrue(response.ok) or type(response.data) <> "roAssociativeArray" or type(response.data.results) <> "roArray"
+        m.statusLbl.text = "TMDB trending is unavailable; the packaged Top 10 remains available."
         m.statusLbl.color = m.cRed
         return
     end if
-    for each mode in ["trending_movies", "trending_series"]
-        incoming = response.data[mode]
-        if type(incoming) = "roArray"
-            items = []
-            for each item in incoming
-                if type(item) = "roAssociativeArray"
-                    if isTextValue(item.url) and item.url <> "" then items.push(item)
-                end if
-            end for
-            m.top10[mode] = items
+    if mode = "trending_movies" then m.tmdbTrendingMovies = response.data.results
+    if mode = "trending_series" then m.tmdbTrendingSeries = response.data.results
+    refreshTrendingTop10()
+end sub
+
+sub refreshTrendingTop10()
+    if type(m.tmdbTrendingMovies) <> "roArray" and type(m.tmdbTrendingSeries) <> "roArray" then return
+    if m.allChannels.count() = 0 then return
+    ' Index titles in small timer slices; one pass over 100k+ entries would freeze the screen.
+    if m.trendIndex = invalid or m.trendIndexCursor < m.allChannels.count()
+        if m.trendIndex = invalid
+            m.trendIndex = {Movie: {}, Series: {}}
+            m.trendIndexCursor = 0
         end if
-    end for
+        m.trendIndexTimer.control = "start"
+        return
+    end if
+    if type(m.tmdbTrendingMovies) = "roArray" then m.top10.trending_movies = matchTrendingChannels(m.tmdbTrendingMovies, "Movie")
+    if type(m.tmdbTrendingSeries) = "roArray" then m.top10.trending_series = matchTrendingChannels(m.tmdbTrendingSeries, "Series")
     rebuildTop10Links()
     renderTop10()
 end sub
+
+sub onTrendIndexTimer()
+    if m.trendIndex = invalid then return
+    last = m.trendIndexCursor + 250
+    if last > m.allChannels.count() then last = m.allChannels.count()
+    while m.trendIndexCursor < last
+        indexTrendCandidate(m.allChannels[m.trendIndexCursor])
+        m.trendIndexCursor = m.trendIndexCursor + 1
+    end while
+    if m.trendIndexCursor < m.allChannels.count()
+        m.trendIndexTimer.control = "start"
+    else
+        refreshTrendingTop10()
+    end if
+end sub
+
+sub indexTrendCandidate(candidate as Object)
+    kind = channelKind(candidate)
+    if kind <> "Movie" and kind <> "Series" then return
+    candidateTitle = textOf(candidate.name)
+    if kind = "Series" and type(candidate.browse) = "roAssociativeArray" and textOf(candidate.browse.show) <> ""
+        candidateTitle = textOf(candidate.browse.show)
+    end if
+    normalized = tmdbParseTitle(candidateTitle).key
+    if normalized = "" then return
+    byTitle = m.trendIndex[kind]
+    if type(byTitle[normalized]) <> "roArray" then byTitle[normalized] = []
+    byTitle[normalized].push(candidate)
+end sub
+
+function matchTrendingChannels(results as Object, expectedKind as String) as Object
+    items = []
+    seen = {}
+    channelsByTitle = {}
+    if m.trendIndex <> invalid and type(m.trendIndex[expectedKind]) = "roAssociativeArray" then channelsByTitle = m.trendIndex[expectedKind]
+    for each result in results
+        if type(result) = "roAssociativeArray"
+            title = textOf(result.title)
+            if expectedKind = "Series" then title = textOf(result.name)
+            normalized = normalizeTmdbTitle(title)
+            if normalized <> ""
+                channel = invalid
+                candidates = channelsByTitle[normalized]
+                if type(candidates) = "roArray"
+                    for each candidate in candidates
+                        if tmdbYearMatches(candidate, result)
+                            channel = candidate
+                            exit for
+                        end if
+                    end for
+                end if
+                if channel <> invalid and not seen.DoesExist(channel.url)
+                    seen[channel.url] = true
+                    itemYear = textOf(result.release_date)
+                    if expectedKind = "Series" then itemYear = textOf(result.first_air_date)
+                    if Len(itemYear) >= 4 then itemYear = Left(itemYear, 4) else itemYear = ""
+                    items.push({
+                        rank: items.Count() + 1,
+                        trend_rank: items.Count() + 1,
+                        url: channel.url,
+                        title: channel.name,
+                        tmdb_title: title,
+                        tmdb_id: result.id,
+                        year: itemYear,
+                        rating: result.vote_average,
+                        votes: result.vote_count
+                    })
+                    if items.Count() >= 10 then exit for
+                end if
+            end if
+        end if
+    end for
+    return items
+end function
+
+' Mirrors normalize_title in core/roku_imdb.py so the TV matches titles the way the builder does.
+function normalizeTmdbTitle(title as String) as String
+    re = tmdbTitleRegexes()
+    text = LCase(title).Replace("&", " and ").Replace("'", "")
+    text = re.nonWord.ReplaceAll(text, " ").Trim()
+    return re.article.Replace(text, "")
+end function
+
+' Mirrors parse_playlist_title: strips provider prefixes, episode markers, years and quality tags.
+function tmdbParseTitle(title as String) as Object
+    re = tmdbTitleRegexes()
+    text = title
+    found = re.release.Match(text)
+    if found.Count() > 2 then text = found[1].Replace(".", " ").Replace("_", " ") + " (" + found[2] + ")"
+    previous = ""
+    while previous <> text
+        previous = text
+        text = re.prefix.Replace(text, "")
+    end while
+    found = re.episode.Match(text)
+    if found.Count() > 1 then text = found[1]
+    year = ""
+    found = re.parenYear.Match(text)
+    if found.Count() > 3
+        year = found[2]
+        text = found[1] + " " + found[3]
+    else
+        found = re.trailingYear.Match(text)
+        if found.Count() > 2
+            year = found[2]
+            text = found[1]
+        end if
+    end if
+    text = re.quality.ReplaceAll(re.brackets.ReplaceAll(text, " "), " ")
+    return {key: normalizeTmdbTitle(text), year: year}
+end function
+
+function tmdbTitleRegexes() as Object
+    if m.tmdbTitleRe = invalid
+        m.tmdbTitleRe = {
+            release: CreateObject("roRegex", "^([^\s]+?)[._]((?:19|20)\d{2})(?:[._-].*)?$", ""),
+            prefix: CreateObject("roRegex", "^\s*[\[(|]?\s*(?:en|eng|us|usa|uk|gb|ca|au|multi|4k|uhd|fhd|hd|sd|vod)\s*(?:[\])|:]|-)\s*", "i"),
+            episode: CreateObject("roRegex", "^(.*?)(?:\b|_)(?:s\d{1,2}\s*[ ._-]?\s*e\d{1,3}|season\s*\d{1,2})\b", "i"),
+            parenYear: CreateObject("roRegex", "^(.*)[\[(]\s*((?:19|20)\d{2})\s*[\])](.*)$", ""),
+            trailingYear: CreateObject("roRegex", "^(.*?)(?:\s+-\s*|\s+)((?:19|20)\d{2})\s*$", ""),
+            brackets: CreateObject("roRegex", "\[[^\]]*\]|\([^)]*\)", ""),
+            quality: CreateObject("roRegex", "\b(?:4k|uhd|fhd|hd|sd|hdr|hdr10|dv|hevc|h\.?26[45]|x26[45]|1080p|720p|2160p|multi|dual|subbed|subs|dubbed)\b", "i"),
+            nonWord: CreateObject("roRegex", "[^a-z0-9]+", ""),
+            article: CreateObject("roRegex", "^(?:the|a|an)\s+", "")
+        }
+    end if
+    return m.tmdbTitleRe
+end function
+
+function tmdbYearMatches(channel as Object, result as Object) as Boolean
+    channelYear = 0
+    resultDate = textOf(result.release_date)
+    if resultDate = "" then resultDate = textOf(result.first_air_date)
+    if type(channel.browse) = "roAssociativeArray" then channelYear = val(textOf(channel.browse.year))
+    resultYear = val(Left(resultDate, 4))
+    return channelYear = 0 or resultYear = 0 or Abs(channelYear - resultYear) <= 1
+end function
 
 sub selectTmdbChannel(channel as Dynamic)
     oldUrl = ""
@@ -3499,12 +3951,30 @@ sub onTmdbTimer()
         if kind = "Series" and textOf(channel.browse.show) <> "" then title = textOf(channel.browse.show)
     end if
     if title = "" then return
+    parsed = tmdbParseTitle(title)
+    if year = "" then year = parsed.year
+    if parsed.key = "" then return
+    contentType = "movies"
+    if kind = "Series" then contentType = "series"
+    startTmdbSearch(url, contentType, parsed.key, year, true)
+end sub
+
+sub startTmdbSearch(url as String, contentType as String, query as String, year as String, withYear as Boolean)
+    path = "search/movie"
+    yearParam = "primary_release_year"
+    if contentType = "series"
+        path = "search/tv"
+        yearParam = "first_air_date_year"
+    end if
+    params = tmdbAuthParams()
+    params["query"] = query
+    params["language"] = "en-US"
+    params["include_adult"] = "false"
+    if withYear and val(year) > 0 then params[yearParam] = year
     task = CreateObject("roSGNode", "ApiTask")
     task.observeField("response", "onTmdbDetails")
     m.tmdbDetailTask = task
-    contentType = "movies"
-    if kind = "Series" then contentType = "series"
-    task.request = {id: url, base: m.tmdbApiUrl, path: "details", params: {title: title, type: contentType, year: year}}
+    task.request = {id: url, phase: "search", kind: contentType, title: query, year: year, with_year: withYear and val(year) > 0, base: m.tmdbApiUrl, path: path, params: params, headers: tmdbHeaders()}
 end sub
 
 sub onTmdbDetails(msg as Object)
@@ -3512,31 +3982,207 @@ sub onTmdbDetails(msg as Object)
     m.tmdbDetailTask = invalid
     if type(response) <> "roAssociativeArray" then return
     url = textOf(response.id)
-    if isTrue(response.ok) and type(response.data) = "roAssociativeArray"
-        if not m.tmdbCache.DoesExist(url)
-            if m.tmdbCacheKeys.count() >= 300
-                oldest = m.tmdbCacheKeys.Shift()
-                m.tmdbCache.Delete(oldest)
-            end if
-            m.tmdbCacheKeys.push(url)
+    if isTrue(response.ok) and response.phase = "search" and type(response.data) = "roAssociativeArray"
+        kind = "movie"
+        if response.kind = "series" then kind = "tv"
+        match = findTmdbSearchMatch(response.data.results, textOf(response.title), textOf(response.year))
+        if match = invalid and isTrue(response.with_year)
+            startTmdbSearch(url, textOf(response.kind), textOf(response.title), textOf(response.year), false)
+            return
         end if
-        m.tmdbCache[url] = response.data
-        if m.tmdbSelected <> invalid and tmdbEnabled()
-            if textOf(m.tmdbSelected.url) = url
-                if m.focusSide = "top10" then renderTop10() else updateDetails()
-                if m.tmdbPendingOpen = url then openTmdbDetails()
+        if match = invalid
+            cacheTmdbResponse(url, {found: false})
+            if m.tmdbPendingOpen = url
+                m.tmdbPendingOpen = ""
+                m.statusLbl.text = "No TMDB match for this title."
+                m.statusLbl.color = m.cSub
             end if
+            if m.tmdbSelected <> invalid and textOf(m.tmdbSelected.url) <> url
+                if not m.tmdbCache.DoesExist(textOf(m.tmdbSelected.url)) then m.tmdbTimer.control = "start"
+            end if
+            return
         end if
+        params = tmdbAuthParams()
+        params["append_to_response"] = "credits,videos,release_dates"
+        params["language"] = "en-US"
+        if kind = "tv" then params["append_to_response"] = "credits,videos,content_ratings,external_ids"
+        task = CreateObject("roSGNode", "ApiTask")
+        task.observeField("response", "onTmdbDetails")
+        m.tmdbDetailTask = task
+        task.request = {
+            id: url, phase: "details", kind: response.kind, base: m.tmdbApiUrl,
+            path: kind + "/" + textOf(match.id), params: params, headers: tmdbHeaders()
+        }
+        return
+    end if
+    if isTrue(response.ok) and response.phase = "details" and type(response.data) = "roAssociativeArray"
+        info = normalizeTmdbDetails(response.data, textOf(response.kind))
+        cacheTmdbResponse(url, {found: true, details: info})
     else
-        m.statusLbl.text = "TMDB details unavailable: " + textOf(response.error)
+        cacheTmdbResponse(url, {found: false})
+        m.statusLbl.text = "TMDB details are unavailable right now."
         m.statusLbl.color = m.cRed
         if m.tmdbPendingOpen = url then m.tmdbPendingOpen = ""
     end if
     if m.tmdbSelected <> invalid
         selectedUrl = textOf(m.tmdbSelected.url)
-        if selectedUrl <> url and not m.tmdbCache.DoesExist(selectedUrl) then m.tmdbTimer.control = "start"
+        if selectedUrl = url and m.tmdbCache.DoesExist(url)
+            if m.focusSide = "top10" then renderTop10() else updateDetails()
+            if m.tmdbPendingOpen = url then openTmdbDetails()
+        else if selectedUrl <> url and not m.tmdbCache.DoesExist(selectedUrl)
+            m.tmdbTimer.control = "start"
+        end if
     end if
 end sub
+
+function findTmdbSearchMatch(results as Dynamic, title as String, year as String) as Dynamic
+    if type(results) <> "roArray" then return invalid
+    wanted = normalizeTmdbTitle(title)
+    if wanted = "" then return invalid
+    fallback = invalid
+    for each result in results
+        if type(result) = "roAssociativeArray" and result.id <> invalid
+            matched = false
+            for each candidate in [textOf(result.title), textOf(result.name), textOf(result.original_title), textOf(result.original_name)]
+                if candidate <> "" and normalizeTmdbTitle(candidate) = wanted
+                    matched = true
+                    exit for
+                end if
+            end for
+            if matched
+                foundDate = textOf(result.release_date)
+                if foundDate = "" then foundDate = textOf(result.first_air_date)
+                foundYear = val(Left(foundDate, 4))
+                if year = "" or foundYear = 0 or Abs(val(year) - foundYear) <= 1 then return result
+                if fallback = invalid then fallback = result
+            end if
+        end if
+    end for
+    return fallback
+end function
+
+sub cacheTmdbResponse(url as String, value as Object)
+    if not m.tmdbCache.DoesExist(url)
+        if m.tmdbCacheKeys.count() >= 300
+            oldest = m.tmdbCacheKeys.Shift()
+            m.tmdbCache.Delete(oldest)
+        end if
+        m.tmdbCacheKeys.push(url)
+    end if
+    m.tmdbCache[url] = value
+end sub
+
+function tmdbAuthParams() as Object
+    params = {}
+    if m.tmdbApiKey <> "" then params["api_key"] = m.tmdbApiKey
+    return params
+end function
+
+function tmdbHeaders() as Object
+    headers = {}
+    if m.tmdbAccessToken <> "" then headers["Authorization"] = "Bearer " + m.tmdbAccessToken
+    return headers
+end function
+
+function normalizeTmdbDetails(data as Object, kind as String) as Object
+    isMovie = kind = "movies"
+    tmdbKind = "movie"
+    if not isMovie then tmdbKind = "tv"
+    title = textOf(data.title)
+    dateText = textOf(data.release_date)
+    if not isMovie
+        title = textOf(data.name)
+        dateText = textOf(data.first_air_date)
+    end if
+    genres = []
+    if type(data.genres) = "roArray"
+        for each genre in data.genres
+            if type(genre) = "roAssociativeArray" and textOf(genre.name) <> "" and genres.Count() < 4 then genres.push(genre.name)
+        end for
+    end if
+    cast = []
+    people = []
+    if type(data.credits) = "roAssociativeArray"
+        if type(data.credits.cast) = "roArray"
+            for each person in data.credits.cast
+                if type(person) = "roAssociativeArray" and textOf(person.name) <> "" and cast.Count() < 5 then cast.push(person.name)
+            end for
+        end if
+        if isMovie and type(data.credits.crew) = "roArray"
+            for each person in data.credits.crew
+                if type(person) = "roAssociativeArray" and person.job = "Director" and textOf(person.name) <> "" then people.push(person.name)
+            end for
+        end if
+    end if
+    if not isMovie and type(data.created_by) = "roArray"
+        for each person in data.created_by
+            if type(person) = "roAssociativeArray" and textOf(person.name) <> "" then people.push(person.name)
+        end for
+    end if
+    certification = ""
+    if isMovie and type(data.release_dates) = "roAssociativeArray" and type(data.release_dates.results) = "roArray"
+        for each country in data.release_dates.results
+            if country.iso_3166_1 = "US" and type(country.release_dates) = "roArray"
+                for each release in country.release_dates
+                    if textOf(release.certification) <> ""
+                        certification = release.certification
+                        exit for
+                    end if
+                end for
+                if certification <> "" then exit for
+            end if
+        end for
+    else if not isMovie and type(data.content_ratings) = "roAssociativeArray" and type(data.content_ratings.results) = "roArray"
+        for each rating in data.content_ratings.results
+            if rating.iso_3166_1 = "US" and textOf(rating.rating) <> ""
+                certification = rating.rating
+                exit for
+            end if
+        end for
+    end if
+    trailer = invalid
+    if type(data.videos) = "roAssociativeArray" and type(data.videos.results) = "roArray"
+        for each video in data.videos.results
+            if video.site = "YouTube" and (video.type = "Trailer" or video.type = "Teaser") and textOf(video.key) <> ""
+                trailer = {key: video.key, name: textOf(video.name), url: "https://www.youtube.com/watch?v=" + video.key}
+                if video.type = "Trailer" then exit for
+            end if
+        end for
+    end if
+    runtime = data.runtime
+    seasons = invalid
+    episodes = invalid
+    status = ""
+    networks = []
+    imdbId = textOf(data.imdb_id)
+    poster = ""
+    backdrop = ""
+    if textOf(data.poster_path) <> "" then poster = "https://image.tmdb.org/t/p/w342" + textOf(data.poster_path)
+    if textOf(data.backdrop_path) <> "" then backdrop = "https://image.tmdb.org/t/p/w780" + textOf(data.backdrop_path)
+    if not isMovie
+        runtime = invalid
+        if type(data.episode_run_time) = "roArray" and data.episode_run_time.Count() > 0 then runtime = data.episode_run_time[0]
+        seasons = data.number_of_seasons
+        episodes = data.number_of_episodes
+        status = textOf(data.status)
+        if type(data.networks) = "roArray"
+            for each network in data.networks
+                if textOf(network.name) <> "" and networks.Count() < 3 then networks.push(network.name)
+            end for
+        end if
+        imdbId = ""
+        if type(data.external_ids) = "roAssociativeArray" then imdbId = textOf(data.external_ids.imdb_id)
+    end if
+    return {
+        tmdb_id: data.id, kind: kind, title: title, year: Left(dateText, 4),
+        tagline: textOf(data.tagline), overview: Left(textOf(data.overview), 600),
+        genres: genres, runtime: runtime, rating: data.vote_average, votes: data.vote_count,
+        certification: certification, cast: cast, people: people,
+        poster: poster, backdrop: backdrop,
+        trailer: trailer, imdb_id: imdbId, tmdb_url: "https://www.themoviedb.org/" + tmdbKind + "/" + textOf(data.id),
+        seasons: seasons, episodes: episodes, status: status, networks: networks
+    }
+end function
 
 sub showTmdbCard(channel as Object)
     if not tmdbEnabled() then return
@@ -3558,7 +4204,15 @@ sub showTmdbCard(channel as Object)
     if textOf(info.overview) <> "" then lines.push(textOf(info.overview))
     if lines.count() > 0 then m.featureInfo.text = lines.join(chr(10))
     m.featureHint.text = "OK Play   Menu > TMDB details"
+    if textOf(m.viewMode) = "list" and textOf(m.focusSide) = "stream" then m.featureHint.text = "OK Play   RIGHT x2 > TMDB details"
 end sub
+
+' Movies and series get a TMDB button beside + Fav when TMDB is on and linked.
+function tileHasTmdbAction(channel as Dynamic) as Boolean
+    if type(channel) <> "roAssociativeArray" or textOf(m.tmdbApiUrl) = "" or not tmdbEnabled() then return false
+    kind = channelKind(channel)
+    return kind = "Movie" or kind = "Series"
+end function
 
 sub openTmdbDetails()
     channel = m.tmdbSelected
@@ -3629,8 +4283,10 @@ sub renderTmdbDetails(channel as Object, info as Object)
     pageLabel(m.tmdbOverlay, 350, 412, 700, 80, people, "font:SmallSystemFont", m.cText)
     if type(info.trailer) = "roAssociativeArray"
         trailerKey = textOf(info.trailer.key)
-        if trailerKey <> ""
-            drawQrCode(m.tmdbOverlay, 105, 470, 120, m.tmdbApiUrl + "/qr/" + trailerKey + ".png")
+        ' roUrlTransfer cannot be created on the render thread, so use a pre-encoded link for YouTube's URL-safe keys.
+        if trailerKey <> "" and CreateObject("roRegex", "^[A-Za-z0-9_-]+$", "").IsMatch(trailerKey)
+            qrUrl = "https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=https%3A%2F%2Fwww.youtube.com%2Fwatch%3Fv%3D" + trailerKey
+            drawQrCode(m.tmdbOverlay, 105, 470, 120, qrUrl)
             pageLabel(m.tmdbOverlay, 240, 492, 250, 80, "Scan to watch the trailer on your phone", "font:SmallestSystemFont", m.cSub)
         end if
     end if
@@ -4235,7 +4891,7 @@ sub renderStreams()
     while m.streamList.getChildCount() > 0
         m.streamList.removeChildIndex(0)
     end while
-    if m.focusSide = "stream" and m.letterJump = invalid and m.streamOffset + m.streamCursor < m.filtered.count()
+    if m.focusSide = "stream" and m.letterJump = invalid and m.streamOffset + m.streamCursor < m.filtered.count() and not isTrue(m.filtered[m.streamOffset + m.streamCursor].is_show_folder)
         selected = m.filtered[m.streamOffset + m.streamCursor]
         m.top.previewChannel = {
             name: selected.name,
@@ -4310,22 +4966,34 @@ sub renderStreams()
             metaLbl.text = tileMetaText(s, groupName)
             metaLbl.font = "font:SmallSystemFont"
             if isSel then metaLbl.color = m.cSelText else metaLbl.color = m.cSub
+            showTmdbAction = tileHasTmdbAction(s)
+            favoriteX = x + 187
+            favoriteW = 65
+            actionFont = "font:SmallSystemFont"
             metaLbl.width = 110
+            if showTmdbAction
+                ' Two buttons share the row, so use the smallest font to keep "TMDB" from clipping.
+                favoriteX = x + 134
+                favoriteW = 54
+                metaLbl.width = 58
+                actionFont = "font:SmallestSystemFont"
+            end if
             metaLbl.truncateOnDelimiter = "..."
-            favoriteFocused = isSel and m.favoriteActionFocused = true
+            actionFocused = isSel and m.favoriteActionFocused = true
+            favoriteFocused = actionFocused and m.tileAction <> "tmdb"
             favoriteBg = roundBox(m.streamList, 0, 0, 0, 0, m.cCard)
-            favoriteBg.translation = [x + 187, y + 58]
-            favoriteBg.width = 65
+            favoriteBg.translation = [favoriteX, y + 58]
+            favoriteBg.width = favoriteW
             favoriteBg.height = 26
             favoriteBg.blendColor = m.cCard
             if favoriteFocused then favoriteBg.blendColor = m.cBlue
             favoriteLbl = m.streamList.createChild("Label")
-            favoriteLbl.translation = [x + 187, y + 58]
-            favoriteLbl.width = 65
+            favoriteLbl.translation = [favoriteX, y + 58]
+            favoriteLbl.width = favoriteW
             favoriteLbl.height = 26
             favoriteLbl.horizAlign = "center"
             favoriteLbl.vertAlign = "center"
-            favoriteLbl.font = "font:SmallSystemFont"
+            favoriteLbl.font = actionFont
             favoriteLbl.text = "+ Fav"
             favoriteLbl.color = m.cText
             if m.favorites.doesExist(s.url)
@@ -4333,6 +5001,25 @@ sub renderStreams()
                 favoriteLbl.color = m.cGreen
             end if
             if favoriteFocused then favoriteLbl.color = m.cSelText
+            if showTmdbAction
+                tmdbFocused = actionFocused and m.tileAction = "tmdb"
+                tmdbBg = roundBox(m.streamList, 0, 0, 0, 0, m.cCard)
+                tmdbBg.translation = [x + 192, y + 58]
+                tmdbBg.width = 60
+                tmdbBg.height = 26
+                tmdbBg.blendColor = m.cCard
+                if tmdbFocused then tmdbBg.blendColor = m.cBlue
+                tmdbLbl = m.streamList.createChild("Label")
+                tmdbLbl.translation = [x + 192, y + 58]
+                tmdbLbl.width = 60
+                tmdbLbl.height = 26
+                tmdbLbl.horizAlign = "center"
+                tmdbLbl.vertAlign = "center"
+                tmdbLbl.font = actionFont
+                tmdbLbl.text = "TMDB"
+                tmdbLbl.color = m.cText
+                if tmdbFocused then tmdbLbl.color = m.cSelText
+            end if
         end if
     end for
     renderScrollbar(m.streamList, 532, 376, m.streamOffset, m.filtered.count(), m.streamPageSize)
@@ -4465,21 +5152,47 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
         return true
     end if
     if m.focusSide = "stream" and m.favoriteActionFocused = true
+        onTmdb = m.tileAction = "tmdb"
+        if onTmdb and not tileHasTmdbAction(m.filtered[m.streamOffset + m.streamCursor])
+            m.tileAction = "fav"
+            onTmdb = false
+        end if
         if key = "OK"
-            toggleFavorite()
+            if onTmdb
+                selectTmdbChannel(m.filtered[m.streamOffset + m.streamCursor])
+                openTmdbDetails()
+            else
+                toggleFavorite()
+            end if
+            return true
+        else if key = "left" and onTmdb
+            m.tileAction = "fav"
+            renderStreams()
             return true
         else if key = "left" or key = "back"
             m.favoriteActionFocused = false
+            m.tileAction = "fav"
+            renderStreams()
+            return true
+        else if key = "right" and not onTmdb and tileHasTmdbAction(m.filtered[m.streamOffset + m.streamCursor])
+            m.tileAction = "tmdb"
             renderStreams()
             return true
         else if key = "right"
             m.favoriteActionFocused = false
+            m.tileAction = "fav"
             index = m.streamOffset + m.streamCursor
             if index mod m.streamCols < m.streamCols - 1 and index + 1 < m.filtered.count()
                 moveStreamSelection(index + 1)
             else
                 renderStreams()
             end if
+            return true
+        end if
+    end if
+    if type(m.folderStack) = "roArray" and key = "back"
+        if m.folderStack.count() > 0
+            closeShowFolder()
             return true
         end if
     end if
@@ -4548,6 +5261,7 @@ function onKeyEvent(key as String, press as Boolean) as Boolean
                 if index mod cols < cols - 1 and index + 1 < m.filtered.count() then moveStreamSelection(index + 1)
             else if index < m.filtered.count()
                 m.favoriteActionFocused = true
+                m.tileAction = "fav"
                 renderStreams()
             end if
             return true
@@ -4592,6 +5306,10 @@ sub playChannel(index as Integer)
 end sub
 
 sub playStream(stream as Object)
+    if isTrue(stream.is_show_folder)
+        openShowFolder(stream)
+        return
+    end if
     if stream.url = invalid or stream.url = "" then return
     recent = findRecent(stream.url)
     if recent <> invalid and not m.miniPlayerActive and canResume(recent)
@@ -4606,10 +5324,37 @@ sub startPlayback(stream as Object, position as Integer)
     channel = channelForPlayback(stream)
     if position > 0 then channel.resume_position = position
     recordRecent(stream, position)
+    m.nowPlayingStream = stream
     m.statusLbl.text = "> NOW PLAYING: " + stream.name
     m.statusLbl.color = m.cGreen
     m.top.selectedChannel = channel
 end sub
+
+' Up Next: returns the episode after the one that just finished (same show, episode order), or {}.
+function upNextEpisode(params as Object) as Object
+    m.upNextStream = invalid
+    current = m.nowPlayingStream
+    if type(params) <> "roAssociativeArray" or current = invalid or current.url <> params.url then return {}
+    if type(current.browse) <> "roAssociativeArray" then return {}
+    show = textOf(current.browse.show)
+    if show = "" then return {}
+    episodes = sortedEpisodes(show)
+    for i = 0 to episodes.count() - 2
+        if episodes[i].url = current.url
+            m.upNextStream = episodes[i + 1]
+            return {name: m.upNextStream.name}
+        end if
+    end for
+    return {}
+end function
+
+function playUpNext(params as Dynamic) as Boolean
+    stream = m.upNextStream
+    m.upNextStream = invalid
+    if stream = invalid then return false
+    startPlayback(stream, 0)
+    return true
+end function
 
 function channelForPlayback(stream as Object) as Object
     return {
@@ -5260,7 +6005,7 @@ function bestChannelMatch(query as String) as Dynamic
     best = invalid
     bestScore = 0
     for each ch in m.allChannels
-        if Instr(1, ch.search_text, query) > 0
+        if Instr(1, searchTextOf(ch), query) > 0
             name = LCase(ch.name)
             score = 1
             if Left(name, Len(query)) = query then score = 2
@@ -5451,6 +6196,11 @@ sub toggleSlot()
         return
     end if
     stream = m.filtered[index]
+    if isTrue(stream.is_show_folder)
+        m.statusLbl.text = "Open the series first, then pin an episode."
+        m.statusLbl.color = m.cSub
+        return
+    end if
     if stream.url = invalid or stream.url = "" then return
     existing = findSlot(stream.url)
     if existing >= 0

@@ -721,6 +721,7 @@
       .guide-heading, .guide-row { grid-template-columns: 160px minmax(0, 1fr); }
     }
   </style>
+<script src="/static/js/mc_splash.js" data-target="roku_web" defer></script>
 </head>
 <body>
   <div class="tv-shell">
@@ -848,7 +849,7 @@
 
         <div class="settings-info roku-admin" id="rokuAdmin">
           <h2>Roku app settings</h2>
-          <p>Edit what the Roku app uses. Installed apps check in with this server when they start and from their own Settings menu, so most changes reach the TV without rebuilding.</p>
+          <p>Configure what gets packaged into the standalone Roku app. TMDB and XMLTV requests run directly from the TV; changing sources here applies to newly built packages.</p>
           <div class="admin-tabs" role="tablist" aria-label="Roku app settings sections">
             <button type="button" class="channel-chip active" role="tab" data-admin-tab="epg">EPG / TV Guide</button>
             <button type="button" class="channel-chip" role="tab" data-admin-tab="playlists">Playlists</button>
@@ -869,7 +870,7 @@
               <button type="button" class="btn" id="guideTestBtn">Test guide</button>
               <button type="button" class="btn warning" id="guideClearBtn">Use each build's own guide</button>
             </div>
-            <p class="wizard-help">This guide replaces the one chosen when an app was built. The TV picks it up the next time the app starts, or from Settings &gt; EPG / TV Guide &gt; Refresh guide now. Large XMLTV URLs are streamed and cached; the Roku guide refreshes about every 30 minutes and the server refreshes its source cache every 6 hours.</p>
+            <p class="wizard-help">This setting is retained for server-side guide features. Standalone Roku packages use the XMLTV URL entered in Build, Step 2; that URL and its schedule are included in each package. Rebuild to change a package's source.</p>
           </section>
 
           <section class="admin-pane" data-admin-pane="playlists" hidden>
@@ -884,7 +885,7 @@
           </section>
 
           <section class="admin-pane" data-admin-pane="tmdb" hidden>
-            <p>Posters, plots, cast, trailers, and the weekly Trending Top 10 come from TMDB. The credential is stored on this server only; the Roku app never receives it. Get yours at <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org → Settings → API</a>.</p>
+            <p>Posters, plots, cast, trailers, and the weekly Trending Top 10 come directly from TMDB v3 (<code>https://api.themoviedb.org/3</code>). The API credential is included in each Roku package so the TV can work without MasterChief; anyone with the package can extract it. Get a credential at <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org → Settings → API</a>.</p>
             <div class="settings-row"><span>Status</span><strong id="tmdbStatus">Checking…</strong></div>
             <div class="settings-row"><span>Saved token</span><strong id="tmdbTokenHint">—</strong></div>
             <div class="settings-row"><span>Cached lookups</span><strong id="tmdbCacheCount">—</strong></div>
@@ -907,7 +908,7 @@
             <div class="admin-actions">
               <button type="button" class="btn" id="subscriptionToggle" aria-pressed="false">Checking…</button>
             </div>
-            <p class="wizard-help">While subscription mode is off, every Roku has open access. When it is on, unregistered Rokus get a trial that starts on their first check-in; after it ends they need a registration key.</p>
+            <p class="wizard-help">Subscription controls are placeholders for a future release. Roku development builds currently skip subscription checks and never block playback.</p>
             <label class="settings-control">Trial length (days)
               <input id="trialDaysInput" type="number" min="1" max="999999" step="1">
             </label>
@@ -1116,7 +1117,7 @@ Series</textarea>
               <div style="grid-column:1/-1">
                 <label>XMLTV guide URL (optional)</label>
                 <input name="epg_url" id="epg_url" type="url" placeholder="https://your-authorized-provider.example/guide.xml" autocomplete="off" />
-                <small>Used for current/next listings. Channels match by tvg-id first, then network/call letters and normalized names; radio groups are excluded. Use a URL for large guides and scheduled refresh. A Roku-reachable MasterChief web app URL is required.</small>
+                <small>Used for current/next listings. Channels match by tvg-id first, then network/call letters and normalized names; radio groups are excluded. The URL is included in the package for direct Roku refresh, so MasterChief does not need to be running. Direct refresh supports XMLTV files under 5 MiB.</small>
               </div>
               <div style="grid-column:1/-1">
                 <label>Upload XMLTV guide (optional)</label>

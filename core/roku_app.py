@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from datetime import datetime, timezone
 from io import BytesIO
 from pathlib import Path
 import re
@@ -16,6 +17,9 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 ROKU_ROOT = PROJECT_ROOT / "roku"
 ROKU_PLAYLIST_SHARD_SIZE = 500
 ROKU_APP_VERSION = "1.1"
+# The Roku reads guide.json into memory at startup, so keep the earliest listings within a fixed budget.
+ROKU_GUIDE_MAX_BYTES = 4 * 1024 * 1024
+ROKU_GUIDE_DESCRIPTION_CHARS = 160
 ROKU_COLLECTIONS = (
     "XXX",
     "Sports",
@@ -197,6 +201,7 @@ def load_latest_saved_playlist(build_root: Path) -> list[dict]:
     if not root.is_dir():
         raise FileNotFoundError("No saved Roku playlist is available. Load a playlist in the Builder first.")
 
+
     candidates = []
     for project_dir in root.iterdir():
         if project_dir.is_symlink() or not project_dir.is_dir():
@@ -222,6 +227,9 @@ def load_latest_saved_playlist(build_root: Path) -> list[dict]:
                 shard_names = playlist_data.get("shards") if isinstance(playlist_data, dict) else None
                 if not isinstance(shard_names, list) or not shard_names:
                     continue
+                prefixes = playlist_data.get("prefixes")
+                if not isinstance(prefixes, list):
+                    prefixes = []
                 playlist_data = []
                 for shard_name in shard_names:
                     if not isinstance(shard_name, str) or not re.fullmatch(r"channels_[0-9]{4,}\.json", shard_name):
@@ -235,7 +243,7 @@ def load_latest_saved_playlist(build_root: Path) -> list[dict]:
                     if not isinstance(shard_items, list):
                         playlist_data = []
                         break
-                    playlist_data.extend(shard_items)
+                    playlist_data.extend(_expand_shard_entry(item, prefixes) for item in shard_items)
         except (OSError, UnicodeError, json.JSONDecodeError):
             continue
         if not isinstance(playlist_data, list):
@@ -250,7 +258,152 @@ def load_latest_saved_playlist(build_root: Path) -> list[dict]:
     )
 
 
-def build_roku_project(project_dir: Path, config: dict, entries: list[dict], imdb_index: dict | None = None) -> Path:
+def load_latest_build_guide(build_root: Path) -> tuple[str, dict[str, list[list]]]:
+    """Return the latest build's direct XMLTV URL and packaged guide schedules."""
+    root = Path(build_root).resolve()
+    candidates = []
+    if root.is_dir():
+        for project_dir in root.iterdir():
+            if project_dir.is_symlink() or not project_dir.is_dir():
+                continue
+            config_path = project_dir / "data" / "app_config.json"
+            guide_path = project_dir / "data" / "guide.json"
+            if config_path.is_file():
+                candidates.append((config_path.stat().st_mtime_ns, config_path, guide_path))
+    for _, config_path, guide_path in sorted(candidates, reverse=True):
+        try:
+            config = json.loads(config_path.read_text(encoding="utf-8"))
+            guide = json.loads(guide_path.read_text(encoding="utf-8")) if guide_path.is_file() else {}
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            continue
+        raw_programmes = guide.get("programmes") if isinstance(guide, dict) else None
+        if not isinstance(raw_programmes, dict):
+            raw_programmes = {}
+        programmes = {}
+        for channel_id, items in raw_programmes.items():
+            if not isinstance(channel_id, str) or not isinstance(items, list):
+                continue
+            programmes[channel_id] = [
+                [item["start"], item["end"], item["title"], item.get("description", "")]
+                for item in items
+                if isinstance(item, dict)
+                and isinstance(item.get("start"), int)
+                and isinstance(item.get("end"), int)
+                and isinstance(item.get("title"), str)
+            ]
+        xmltv_url = str(config.get("guide_xmltv_url") or "")
+        # Skip builds made without a guide so one guide-less build does not erase the source for later rebuilds.
+        if xmltv_url or programmes:
+            return xmltv_url, programmes
+    return "", {}
+
+
+def _budget_guide_programmes(guide_programmes: dict | None, max_bytes: int = ROKU_GUIDE_MAX_BYTES) -> dict:
+    """Keep the soonest listings across all channels until the packaged guide reaches its byte budget."""
+    candidates = []
+    for channel_id, items in (guide_programmes or {}).items():
+        if not isinstance(channel_id, str) or not isinstance(items, list):
+            continue
+        for item in items:
+            if isinstance(item, list) and len(item) == 4:
+                candidates.append((item[0], channel_id, {
+                    "start": item[0],
+                    "end": item[1],
+                    "title": item[2],
+                    "description": str(item[3] or "")[:ROKU_GUIDE_DESCRIPTION_CHARS],
+                }))
+    candidates.sort(key=lambda candidate: (candidate[0], candidate[1]))
+    programmes: dict[str, list[dict]] = {}
+    used = 64
+    for _, channel_id, listing in candidates:
+        cost = len(json.dumps(listing, ensure_ascii=False, separators=(",", ":")).encode("utf-8")) + 1
+        if channel_id not in programmes:
+            cost += len(json.dumps(channel_id, ensure_ascii=False).encode("utf-8")) + 4
+        if used + cost > max_bytes:
+            break
+        used += cost
+        programmes.setdefault(channel_id, []).append(listing)
+    return programmes
+
+
+_DUPLICATE_METADATA_FIELDS = {"tvg_id": "tvg_id", "tvg_name": "title", "tvg_logo": "logo", "group_title": "group"}
+ROKU_SHARED_PREFIX_MIN_USES = 20
+
+
+def _link_prefix(value) -> str:
+    text = value if isinstance(value, str) else ""
+    slash = text.rfind("/")
+    return text[:slash + 1] if slash > 0 else ""
+
+
+def _shared_link_prefixes(entries: list[dict]) -> dict[str, int]:
+    """Index URL and logo folders that many entries share, so each shard stores only the file part."""
+    counts: dict[str, int] = {}
+    for entry in entries:
+        if isinstance(entry, dict):
+            for key in ("url", "logo"):
+                prefix = _link_prefix(entry.get(key))
+                if prefix:
+                    counts[prefix] = counts.get(prefix, 0) + 1
+    shared = [prefix for prefix, uses in counts.items() if uses >= ROKU_SHARED_PREFIX_MIN_USES]
+    return {prefix: index for index, prefix in enumerate(shared)}
+
+
+def _expand_shard_entry(item: dict, prefixes: list) -> dict:
+    """Undo the link-prefix packing written by _compact_shard_entry."""
+    if not isinstance(item, dict):
+        return item
+    item = dict(item)
+    for key, prefix_key in (("url", "up"), ("logo", "lp")):
+        index = item.pop(prefix_key, None)
+        if isinstance(index, int) and 0 <= index < len(prefixes) and isinstance(item.get(key), str):
+            item[key] = prefixes[index] + item[key]
+    return item
+
+
+def _compact_shard_entry(entry: dict, browse: dict, prefixes: dict[str, int] | None = None) -> dict:
+    """Drop empty defaults and repeated text so the TV parses far less JSON at startup.
+
+    Every dropped value is one that parse_json_playlist restores (or the TV derives) on its own,
+    so Rebuild from the saved playlist still reproduces the same entries.
+    """
+    from core.roku_playlist import _is_placeholder_group, normalize_group_key
+
+    group = str(entry.get("group") or "")
+    compact = {}
+    for key, value in entry.items():
+        if key == "metadata" and isinstance(value, dict):
+            value = {
+                name: item for name, item in value.items()
+                if not (name in _DUPLICATE_METADATA_FIELDS and item == entry.get(_DUPLICATE_METADATA_FIELDS[name]))
+            }
+        if key not in {"title", "url", "group", "stream_format"} and value in ("", {}, [], None):
+            continue
+        if key == "duration" and value == "-1":
+            continue
+        if key == "category" and not _is_placeholder_group(group) and value == normalize_group_key(group):
+            continue
+        if key in {"url", "logo"} and prefixes:
+            prefix = _link_prefix(value)
+            if prefix in prefixes:
+                compact["up" if key == "url" else "lp"] = prefixes[prefix]
+                value = value[len(prefix):]
+        compact[key] = value
+    compact["browse"] = {
+        key: value for key, value in browse.items()
+        if key == "content_type" or (key != "search_text" and value not in ("", [], {}, None, False))
+    }
+    return compact
+
+
+def build_roku_project(
+    project_dir: Path,
+    config: dict,
+    entries: list[dict],
+    imdb_index: dict | None = None,
+    guide_programmes: dict | None = None,
+    guide_xmltv_url: str = "",
+) -> Path:
     name = _safe_manifest_text(config.get("channel_name"), "Channel name")
     logo_text = str(config.get("logo_text") or "JBTV").strip().upper()
     if not re.fullmatch(r"[A-Z0-9-]{1,8}", logo_text):
@@ -272,16 +425,27 @@ def build_roku_project(project_dir: Path, config: dict, entries: list[dict], imd
     web_app_url = _validate_web_app_url(config.get("web_app_url", ""))
     # Only used for the QR codes on the About Me and Web Tools pages; it never enables the live guide.
     link_base_url = _validate_web_app_url(config.get("link_base_url", ""))
-    guide_api_url = str(config.get("guide_api_url") or "").strip()
-    if guide_api_url and not guide_api_url.startswith(("http://", "https://")):
-        raise ValueError("Live guide API URL must start with HTTP or HTTPS.")
-    tmdb_api_url = str(config.get("tmdb_api_url") or "").strip().rstrip("/")
-    if tmdb_api_url and not tmdb_api_url.startswith(("http://", "https://")):
-        raise ValueError("TMDB API URL must start with HTTP or HTTPS.")
+    guide_api_url = ""
+    tmdb_api_url = "https://api.themoviedb.org/3" if (
+        config.get("tmdb_api_key") or config.get("tmdb_access_token")
+    ) else ""
+    tmdb_api_key = str(config.get("tmdb_api_key") or "").strip()
+    tmdb_access_token = str(config.get("tmdb_access_token") or "").strip()
+    from core.roku_tmdb import validate_credentials
+    validate_credentials(tmdb_access_token, tmdb_api_key)
+    guide_xmltv_url = str(guide_xmltv_url or config.get("guide_xmltv_url") or "").strip()
+    if guide_xmltv_url:
+        from urllib.parse import urlsplit
+
+        guide_url_parts = urlsplit(guide_xmltv_url)
+        if (
+            guide_url_parts.scheme not in {"http", "https"}
+            or not guide_url_parts.hostname
+            or guide_url_parts.username
+            or guide_url_parts.password
+        ):
+            raise ValueError("XMLTV URL must use HTTP or HTTPS and must not contain embedded credentials.")
     tmdb_trending = config.get("tmdb_trending") if isinstance(config.get("tmdb_trending"), dict) else None
-    account_api_url = str(config.get("account_api_url") or "").strip().rstrip("/")
-    if account_api_url and not account_api_url.startswith(("http://", "https://")):
-        raise ValueError("Account API URL must start with HTTP or HTTPS.")
     from core.roku_account import new_build_id
 
     build_id = str(config.get("build_id") or "") or new_build_id()
@@ -326,12 +490,18 @@ def build_roku_project(project_dir: Path, config: dict, entries: list[dict], imd
     shard_names = []
     from core.roku_imdb import build_top10, match_imdb
     from core.roku_playlist import roku_browse_metadata, roku_search_metadata
-    from core.roku_studio import category_matches, device_config, normalize_studio, prepare_categories
+    from core.roku_studio import category_matches, device_config, intro_video_file, normalize_studio, prepare_categories
 
     studio = normalize_studio(config["studio"]) if config.get("studio") else None
+    # The intro video is packaged so the TV never needs the MasterChief server to start.
+    intro_video = intro_video_file(studio, config.get("intro_video_dir"))
+    if intro_video:
+        (project_dir / "intro").mkdir()
+        shutil.copyfile(intro_video, project_dir / "intro" / "intro.mp4")
     custom_categories = prepare_categories(studio)
     imdb_matches = []
     typed_entries = []
+    prefixes = _shared_link_prefixes(entries)
     for shard_index, offset in enumerate(range(0, len(entries), ROKU_PLAYLIST_SHARD_SIZE)):
         shard_name = f"channels_{shard_index:04d}.json"
         shard_entries = []
@@ -348,7 +518,7 @@ def build_roku_project(project_dir: Path, config: dict, entries: list[dict], imd
                 extra = [c["name"] for c in custom_categories if category_matches(entry, browse["content_type"], c)]
                 if extra:
                     browse["collections"] = list(browse.get("collections") or []) + extra
-            shard_entries.append({**entry, "browse": browse})
+            shard_entries.append(_compact_shard_entry(entry, browse, prefixes))
         (data_dir / shard_name).write_text(
             json.dumps(shard_entries, ensure_ascii=False, separators=(",", ":")) + "\n",
             encoding="utf-8",
@@ -364,9 +534,22 @@ def build_roku_project(project_dir: Path, config: dict, entries: list[dict], imd
         encoding="utf-8",
     )
     (data_dir / "channels_index.json").write_text(
-        json.dumps({"shards": shard_names, "count": len(entries)}, separators=(",", ":")) + "\n",
+        json.dumps(
+            {"shards": shard_names, "count": len(entries), "format": 2, "prefixes": list(prefixes)},
+            ensure_ascii=False,
+            separators=(",", ":"),
+        ) + "\n",
         encoding="utf-8",
     )
+    guide_payload = {
+        "updated_at": datetime.now(timezone.utc).isoformat(),
+        "programmes": _budget_guide_programmes(guide_programmes),
+    }
+    if guide_payload["programmes"]:
+        (data_dir / "guide.json").write_text(
+            json.dumps(guide_payload, ensure_ascii=False, separators=(",", ":")) + "\n",
+            encoding="utf-8",
+        )
     (data_dir / "app_config.json").write_text(
         json.dumps({
             "channel_name": name,
@@ -376,14 +559,18 @@ def build_roku_project(project_dir: Path, config: dict, entries: list[dict], imd
             "web_app_url": web_app_url,
             "web_links": web_links,
             "guide_api_url": guide_api_url,
+            "guide_xmltv_url": guide_xmltv_url,
             "tmdb_api_url": tmdb_api_url,
-            "account_api_url": account_api_url,
+            "tmdb_api_key": tmdb_api_key,
+            "tmdb_access_token": tmdb_access_token,
+            "account_api_url": "",
             "build_id": build_id,
             "app_version": ROKU_APP_VERSION,
             "custom_logo": bool(custom_logo),
             "logo_text": logo_text,
             "logo_color": logo_color_name,
             "collection_order": collection_order,
+            "intro_video": "pkg:/intro/intro.mp4" if intro_video else "",
             **device_config(studio),
         }, indent=2) + "\n",
         encoding="utf-8",

@@ -28,14 +28,32 @@ In the Builder, open **Settings > Live TV view** and save the Roku IP address. *
 
 ### XMLTV guide
 
-The Builder accepts an XMLTV URL or a smaller uploaded guide. URL guides are parsed as streams (including gzip), so a large source does not need to be held in memory as one XML string. Roku guide builds match live channels by exact or case-insensitive `tvg-id`, network and call letters, then normalized names; radio groups and movie/series URLs are excluded. The build stores only the matched channel IDs and their current/upcoming programme records. Roku displays Now/Next in the selected-title details and refreshes URL guides from MasterChief about every 30 minutes; the server refreshes its filtered guide cache every six hours. An uploaded guide provides build-time listings only and does not refresh automatically. In Builder validation, the EPG match count appears in the summary, and selecting a channel shows its Now/Next titles when available.
+The Builder accepts an XMLTV URL or an uploaded guide. URL guides are parsed as streams (including gzip), so a large source does not need to be held in memory as one XML string. Roku guide builds match live channels by exact or case-insensitive `tvg-id`, network and call letters, then normalized names; radio groups and movie/series URLs are excluded. The build packages matched programme records and the XMLTV source URL. The TV displays Now/Next and refreshes directly from the packaged URL about every 30 minutes, without contacting MasterChief. Direct refresh requires an uncompressed XMLTV response under 5 MiB with a Content-Length; otherwise the packaged schedule remains available. Uploaded guides provide build-time listings only. In Builder validation, the EPG match count appears in the summary, and selecting a channel shows its Now/Next titles when available.
 
-When a saved-playlist rebuild reuses the existing guide without scanning XMLTV again, the Builder reports the saved match count rather than a source-channel total. The guide is retained when the MasterChief web-app address is unchanged.
+When a saved-playlist rebuild reuses the existing guide without scanning XMLTV again, the Builder reports the saved match count rather than a source-channel total. The previous package's guide URL and schedule are retained when no new guide is supplied.
 
-For the full grid, open the **Guide** tab on Roku. Up/Down moves between channels, Left/Right moves through the schedule, Rewind/Fast Forward pages through channels, and OK plays the selected channel. Press `*` to search by channel or group or show only channels with guide IDs. The Builder's **Live TV > TV Guide** button opens a searchable, paged schedule preview for the latest saved playlist. Duplicate titles remain separate numbered rows; selecting one on Roku plays that exact stream.
+For the full grid, open the **Guide** tab on Roku. Up/Down moves between channels, Left/Right moves through the schedule, Rewind/Fast Forward pages through channels, and OK plays the selected channel. Press `*` to search by channel or group. The grid opens showing only channels with EPG data (a saved XMLTV match or live Now/Next listings); choose **Show all live channels** in the `*` menu to include the rest. If nothing in the playlist has EPG yet, the grid falls back to all live channels. The Builder's **Live TV > TV Guide** button opens a searchable, paged schedule preview for the latest saved playlist. Duplicate titles remain separate numbered rows; selecting one on Roku plays that exact stream.
 
-Both grids display two-hour windows in the device's local time zone and use the approximately 24 hours retained by the last XMLTV scan. Listings can end sooner if the source is stale or has gaps. A Roku account guide URL overrides the build's guide; its channel IDs must match the playlist's saved EPG or TVG IDs. Channels without a match show **No listings**. The grid needs a reachable MasterChief server and a refreshable XMLTV URL; an uploaded-only guide supplies Now/Next but not the grid schedule. Restart the server and rebuild/reinstall the Roku package after updating the grid code.
+Both grids display two-hour windows in the device's local time zone and use up to three days of packaged programme data. Listings can end sooner if the source is stale or has gaps. The XMLTV channel IDs must match the playlist's saved EPG or TVG IDs. Channels without a match show **No listings**. The app builds its guide locally; no MasterChief server is needed. An uploaded guide supplies the packaged schedule but cannot be refreshed by the TV. Rebuild and reinstall the Roku package after updating the grid code.
 
+### Series grouping and title buttons
+
+Series lists (the **Series** row, its categories, provider categories, years and genres) show one tile per show, built from the `Show S01E02` names in the playlist. OK opens the show: season tiles when it has several seasons, otherwise its episodes in season/episode order. BACK steps out. Same-named episodes with different URLs stay as separate entries. Search, Favorites, Continue Watching, Multi-View Slots and All Channels stay flat, and a show with only one episode appears as a normal title.
+
+In list view each title has a **+ Fav** button (RIGHT from the title). Movies and series also get a **TMDB** button beside it when TMDB is on: press RIGHT once more and OK to open TMDB details.
+
+TMDB details and trending requests go directly from Roku to the TMDB v3 API at `https://api.themoviedb.org/3`. The credential is included in the package so the TV does not need the MasterChief server; anyone with the package can extract it.
+
+### Intro animation
+
+The **Intro animation** card in Roku Studio controls two separate intros:
+
+- **Web splash:** a 4–5 second canvas intro that uses the Studio title, tagline, accent color, and the MC logo. **Cinema Glitch** recreates the TV intro, including its sound when the browser allows audio. **Hyperspace** is a warp jump, shockwave, and logo slam. **Digital Rain** shows falling code that decodes the title. **Neon Sign** flickers the logo and letters on with sparks and a floor reflection. **Particle Assembly** swirls particles into the logo and title, then bursts them apart. **Lightning Strike** sends storm bolts into the logo and arcs them across the title. **Shattered Glass** flies shards into a glass pane that heals and gleams. **Black Hole** pulls an accretion disk into an event horizon before the logo erupts out. **Fire Forge** pours molten metal into the logo and cools the title after hammer blows. **Synthwave Grid** is an 80s sunset with a neon grid and a chrome title. **Hologram** projects the logo with rings, data readouts, and a typed title. **Random** picks a different scene each time. Older saved style names map to the closest scene. The logo and sound are copies of the TV assets in `static/splash/`.
+  - **Creator controls:** a splash-only title and tagline, accent and backdrop colors (blank uses Branding), speed (0.5x–2x), sound on/off, and effects layered over any scene (cinema bars, vignette, film grain, scanlines).
+  - Tick **Roku web pages** (Builder, Studio, Multiview) and/or **MasterChief web app** to choose where it plays. **Plays** sets once per browser session, once a day, or every page load. Click or press any key to skip it. It doesn't play when the system asks for reduced motion. **▶ Preview** plays it immediately with the current settings.
+- **TV intro:** **Upload MP4…** (20 MiB maximum, H.264/AAC recommended) packages the video into the app as `pkg:/intro/intro.mp4`. The Roku plays it from the package, so it works without the MasterChief server. If the video errors, doesn't start within 8 seconds, or runs longer than 2 minutes, the app continues normally. Any key skips it. Choosing **Use built-in** goes back to the glitch intro. The TV's own intro on/off/silent setting still applies.
+
+Save, then **Rebuild** and **Install** the package. Uploaded videos are stored in `data/roku_intro/`, which git ignores.
 ### How custom category rules match
 
 - A hand-picked title is always included.
@@ -95,6 +113,7 @@ Each build writes these into the package's `data/` folder:
 | `sortedChannels` / `sortedEpisodes` | Sort copies of a list (A-Z, IMDb rating, newest) with a small cache; TV Shows episodes sort by `browse.episode_order` |
 | `openLetterJump` / `handleLetterJumpKey` | The A?Z letter strip |
 | `recordRecent` / `playStream` / `openResumeDialog` | Continue Watching (registry section `MasterChiefRecents`, max 15) and resume prompts; `MainScene.brs` reports positions through `playbackProgress` |
+| `upNextEpisode` / `playUpNext` | Up Next: when a series episode finishes full screen, `MainScene.brs` (`showUpNext`) shows a 10 s countdown for the show's next episode (OK plays now, Back cancels) |
 | `openVoiceDialog` / `runVoiceCommand` | Voice-enabled keyboard and the spoken command parser |
 | `renderTop10` / `handleTop10Key` | The bottom IMDb Top 10 strip |
 | `roundBox` | Rounded, tinted panel helper |
@@ -135,4 +154,4 @@ Each build writes these into the package's `data/` folder:
 
 ## `app_config.json` keys read by the TV
 
-`web_app_url`, `guide_api_url`, `custom_logo`, `collection_order`, `title`, `tagline`, `accent` (`0xRRGGBBFF`), `background` (`starfield` or `plain`), `custom_categories`, `explore_rows`, `hidden_rows`.
+`web_app_url`, `guide_api_url`, `custom_logo`, `collection_order`, `title`, `tagline`, `accent` (`0xRRGGBBFF`), `background` (`starfield` or `plain`), `custom_categories`, `explore_rows`, `hidden_rows`, `intro_video` (`pkg:/intro/intro.mp4` or empty).

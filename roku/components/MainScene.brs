@@ -16,6 +16,12 @@ sub init()
     m.slotBarTimer = m.top.findNode("slotBarTimer")
     m.slotBarPinned = false
     if m.slotBarTimer <> invalid then m.slotBarTimer.observeField("fire", "onSlotBarTimer")
+    m.upNextBackground = m.top.findNode("upNextBackground")
+    m.upNextTitle = m.top.findNode("upNextTitle")
+    m.upNextHint = m.top.findNode("upNextHint")
+    m.upNextTimer = m.top.findNode("upNextTimer")
+    m.upNextSeconds = 0
+    if m.upNextTimer <> invalid then m.upNextTimer.observeField("fire", "onUpNextTick")
 
     if m.iptvPanel <> invalid
         m.iptvPanel.observeField("selectedChannel", "onChannelSelected")
@@ -143,7 +149,8 @@ sub startChannel(channel as Dynamic)
         return
     end if
 
-    if m.player.visible then reportProgress(false)
+    if m.player.visible and m.player.state <> "finished" then reportProgress(false)
+    hideUpNext()
     m.currentChannel = channel
     m.progressClock.Mark()
     m.currentStreamFormat = streamFormat
@@ -196,7 +203,8 @@ end sub
 
 sub closePlayer()
     hideSlotBar()
-    reportProgress(false)
+    hideUpNext()
+    if m.player.state <> "finished" then reportProgress(false)
     m.player.control = "stop"
     m.player.visible = false
     m.playerStatusBackground.visible = false
@@ -258,6 +266,10 @@ sub onPlayerStateChanged()
     if state = "finished" then reportProgress(true)
     if state = "finished" and m.playerMini
         closePlayer()
+        return
+    end if
+    if state = "finished"
+        showUpNext()
         return
     end if
     if state <> "error" then return
@@ -468,8 +480,60 @@ sub toggleSlotBar()
     showSlotBar(slotIndexFor(currentUrl, currentSlots()))
 end sub
 
+' ---- Up Next: when a series episode ends, count down and play the show's next episode ----
+
+sub showUpNext()
+    if m.upNextBackground = invalid or m.currentChannel = invalid then return
+    upNext = m.iptvPanel.callFunc("upNextEpisode", {url: m.currentChannel.url})
+    if type(upNext) <> "roAssociativeArray" or upNext.name = invalid then return
+    m.upNextName = upNext.name
+    m.upNextSeconds = 10
+    renderUpNext()
+    m.upNextBackground.visible = true
+    m.upNextTimer.control = "start"
+    m.player.setFocus(true)
+end sub
+
+sub renderUpNext()
+    m.upNextTitle.text = "UP NEXT: " + m.upNextName
+    m.upNextHint.text = "Starting in " + stri(m.upNextSeconds).trim() + "s    OK: play now    BACK: cancel"
+end sub
+
+sub onUpNextTick()
+    if m.upNextBackground = invalid or not m.upNextBackground.visible then return
+    m.upNextSeconds = m.upNextSeconds - 1
+    if m.upNextSeconds <= 0
+        playUpNext()
+        return
+    end if
+    renderUpNext()
+end sub
+
+sub playUpNext()
+    hideUpNext()
+    m.iptvPanel.callFunc("playUpNext", invalid)
+end sub
+
+sub hideUpNext()
+    if m.upNextTimer <> invalid then m.upNextTimer.control = "stop"
+    if m.upNextBackground <> invalid then m.upNextBackground.visible = false
+end sub
+
+function upNextVisible() as Boolean
+    return m.upNextBackground <> invalid and m.upNextBackground.visible
+end function
+
 function onKeyEvent(key as String, press as Boolean) as Boolean
     if not press then return false
+    if upNextVisible()
+        if key = "OK" or key = "play"
+            playUpNext()
+            return true
+        else if key = "back"
+            closePlayer()
+            return true
+        end if
+    end if
     if m.player.visible and not m.playerMini
         if key = "up"
             switchSlot(-1)

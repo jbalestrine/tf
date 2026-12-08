@@ -23,6 +23,8 @@ sub init()
     m.started = false
     m.finished = false
     m.audio = invalid
+    m.video = invalid
+    m.videoUri = ""
     readIntroConfig()
     buildIntro()
     buildIntroAnimation()
@@ -46,6 +48,9 @@ sub readIntroConfig()
     if introIsText(config.accent) and config.accent <> "" then m.accent = config.accent
     if introIsText(config.title) and config.title.trim() <> "" then m.title = spacedText(UCase(config.title.trim()))
     if introIsText(config.tagline) then m.tagline = spacedText(UCase(config.tagline.trim()))
+    if introIsText(config.intro_video) and config.intro_video <> ""
+        if CreateObject("roFileSystem").Exists(config.intro_video) then m.videoUri = config.intro_video
+    end if
 end sub
 
 function introIsText(value as Dynamic) as Boolean
@@ -284,6 +289,10 @@ end sub
 
 ' Sound and picture start together: the animation waits for the audio to start (or 0.8 s at most).
 function start(params as Dynamic) as Dynamic
+    if m.videoUri <> ""
+        startVideo()
+        return true
+    end if
     if m.top.muted
         beginIntro()
         return true
@@ -297,6 +306,48 @@ function start(params as Dynamic) as Dynamic
     m.syncTimer.control = "start"
     return true
 end function
+
+' Studio intro video, packaged in the app. Any error or stall opens the app instead of blocking startup.
+sub startVideo()
+    m.started = true
+    m.root.visible = false
+    m.video = m.top.createChild("Video")
+    m.video.id = "introVideo"
+    m.video.translation = [0, 0]
+    m.video.width = 1280
+    m.video.height = 720
+    m.video.enableUI = false
+    m.video.mute = m.top.muted
+    content = CreateObject("roSGNode", "ContentNode")
+    content.url = m.videoUri
+    content.streamFormat = "mp4"
+    m.video.content = content
+    m.video.observeField("state", "onVideoState")
+    m.videoGuard = m.top.createChild("Timer")
+    m.videoGuard.duration = 8
+    m.videoGuard.repeat = false
+    m.videoGuard.observeField("fire", "onVideoGuard")
+    m.videoGuard.control = "start"
+    m.video.control = "play"
+end sub
+
+sub onVideoState()
+    if m.video = invalid then return
+    state = m.video.state
+    print "Intro video: "; state
+    if state = "playing" and m.videoGuard <> invalid
+        ' Playback started; allow up to two minutes before giving up.
+        m.videoGuard.control = "stop"
+        m.videoGuard.duration = 120
+        m.videoGuard.control = "start"
+    else if state = "finished" or state = "error"
+        completeIntro()
+    end if
+end sub
+
+sub onVideoGuard()
+    completeIntro()
+end sub
 
 sub onAudioState()
     if m.audio = invalid then return
@@ -344,7 +395,7 @@ end sub
 function finish(params as Dynamic) as Dynamic
     if m.finished then return true
     instant = type(params) = "roAssociativeArray" and params.instant = true
-    if instant or not m.started
+    if instant or not m.started or m.video <> invalid
         completeIntro()
         return true
     end if
@@ -377,6 +428,11 @@ sub completeIntro()
         m.audio.unobserveField("state")
         m.audio.control = "stop"
     end if
+    if m.video <> invalid
+        m.video.unobserveField("state")
+        m.video.control = "stop"
+    end if
+    if m.videoGuard <> invalid then m.videoGuard.control = "stop"
     m.top.done = true
 end sub
 

@@ -1,0 +1,61 @@
+{
+  "title": "MASTERCHIEF Devops Suite",
+  "tagline": "ECHO STARLITE EDITION",
+  "accent": "",
+  "background": "starfield",
+  "explore_rows": [
+    "About Me",
+    "Help",
+    "Web Tools Links",
+    "Search",
+    "Continue Watching",
+    "All Channels",
+    "Favorites",
+    "TBN",
+    "Multi-View Slots",
+    "Favorite Categories",
+    "Playlists",
+    "Controls",
+    "Live TV",
+    "Movies",
+    "Series",
+    "TV Shows",
+    "All Categories",
+    "Other / Unclassified",
+    "Networks",
+    "Years",
+    "Genres"
+  ],
+  "hidden_rows": [],
+  "categories": [
+    {
+      "name": "TBN",
+      "groups": [
+        "USA"
+      ],
+      "keywords": [
+        "tbn"
+      ],
+      "types": [
+        "live"
+      ],
+      "urls": []
+    }
+  ],
+  "intro": {
+    "web_style": "random",
+    "web_targets": [
+      "roku_web",
+      "masterchief"
+    ],
+    "roku_video": "",
+    "web_title": "",
+    "web_tagline": "",
+    "web_accent": "#D3F750",
+    "web_background": "",
+    "web_speed": 1.0,
+    "web_sound": true,
+    "web_effects": [],
+    "web_frequency": "always"
+  }
+}

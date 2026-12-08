@@ -138,10 +138,8 @@ roku/
 │   └── panelUtils.brs        — Shared helpers (colour, formatting)
 └── components/
     ├── ApiTask.xml            — Background HTTP task node
-    ├── MainScene.xml          — Root scene, tabs, timer, key handling
-    ├── PipelinesPanel.xml     — CI/CD pipelines list
-    ├── CloudPanel.xml         — Cloud account health
-    ├── NotifsPanel.xml        — Notifications / alerts
-    ├── EchoPanel.xml          — Echo AI status + capabilities
-    └── DiagPanel.xml          — System diagnostics + issue list
+    ├── EPGTask.xml            — Direct, size-limited XMLTV refresh
+    ├── IntroSplash.xml        — Local TV intro animation
+    ├── IPTVPanel.xml          — Packaged playlist, guide, and browsing UI
+    └── MainScene.xml          — Root scene and native video player
 ```

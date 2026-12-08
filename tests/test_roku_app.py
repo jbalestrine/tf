@@ -1,5 +1,5 @@
 from io import BytesIO
-from datetime import datetime
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 import re
@@ -15,7 +15,9 @@ import pytest
 from core.roku_app import (
     ROKU_APP_VERSION,
     ROKU_PLAYLIST_SHARD_SIZE,
+    _budget_guide_programmes,
     build_roku_project,
+    load_latest_build_guide,
     load_latest_saved_playlist,
 )
 
@@ -59,7 +61,10 @@ def test_build_roku_project_packages_all_playlist_entries(tmp_path):
     for shard_name in playlist_index["shards"]:
         packaged.extend(json.loads((project / "data" / shard_name).read_text(encoding="utf-8")))
     assert playlist_index["count"] == len(entries)
-    assert [{key: value for key, value in item.items() if key != "browse"} for item in packaged] == entries
+    # Shards drop empty defaults and duplicated metadata; Rebuild still reads back the same entries.
+    assert all("duration" not in item and "logo" not in item and "metadata" not in item for item in packaged)
+    assert all("search_text" not in item["browse"] for item in packaged)
+    assert load_latest_saved_playlist(tmp_path) == [{**entry, "metadata": {}, "http_headers": {}} for entry in entries]
     with zipfile.ZipFile(archive) as package:
         zip_index = json.loads(package.read("data/channels_index.json"))
         packaged_entries = []
@@ -175,7 +180,7 @@ def test_build_roku_project_packages_all_playlist_entries(tmp_path):
         assert 'genreText = " | Genre=" + genre' in panel
         assert "channel.search_text = buildSearchText(channel)" in panel
         assert "channels = m.channelsByGroup[groupName]" in panel
-        assert "return Instr(1, channel.search_text, m.searchQuery) > 0" in panel
+        assert "return Instr(1, searchTextOf(channel), m.searchQuery) > 0" in panel
         assert "m.favoriteCount = m.favoritesChannels.count()" in panel
         assert "m.searchQuery = LCase(dialog.text.trim())" in panel
         assert "candidates = channelsForGroup(g)" in panel
@@ -205,6 +210,69 @@ def test_build_roku_project_packages_all_playlist_entries(tmp_path):
             assert not re.search(r"\b(?:or|and)[ \t]*$", script, re.IGNORECASE | re.MULTILINE), name
 
 
+def test_build_packages_direct_tmdb_and_three_day_guide_without_server_urls(tmp_path):
+    guide = {"news.us": [[100, 200, "News", "Description"]]}
+    archive = build_roku_project(
+        tmp_path / "builds" / "direct-build",
+        {
+            "channel_name": "MasterChief TV",
+            "bundle_id": "com.masterchief.tv",
+            "web_app_url": "http://192.168.1.50:8080",
+            "guide_api_url": "http://192.168.1.50:8080/api/roku/guide/old",
+            "guide_xmltv_url": "https://guide.example/guide.xml",
+            "tmdb_api_key": "a" * 32,
+        },
+        [{"title": "News", "url": "https://stream.example/live/1.m3u8", "epg_id": "news.us"}],
+        guide_programmes=guide,
+    )
+    project = tmp_path / "builds" / "direct-build"
+    config = json.loads((project / "data" / "app_config.json").read_text(encoding="utf-8"))
+    packaged_guide = json.loads((project / "data" / "guide.json").read_text(encoding="utf-8"))
+    assert config["guide_api_url"] == ""
+    assert config["guide_xmltv_url"] == "https://guide.example/guide.xml"
+    assert config["tmdb_api_url"] == "https://api.themoviedb.org/3"
+    assert config["tmdb_api_key"] == "a" * 32
+    assert packaged_guide["programmes"]["news.us"][0] == {
+        "start": 100, "end": 200, "title": "News", "description": "Description",
+    }
+    assert load_latest_build_guide(tmp_path / "builds") == (
+        "https://guide.example/guide.xml", guide,
+    )
+    with zipfile.ZipFile(archive) as package:
+        names = set(package.namelist())
+        assert "data/guide.json" in names
+        assert not {"components/CloudPanel.xml", "components/DiagPanel.xml", "components/EchoPanel.xml",
+                    "components/NotifsPanel.xml", "components/PipelinesPanel.xml"} & names
+        assert all(b"10.0.0.159" not in package.read(name) for name in names if name.endswith((".xml", ".brs")))
+
+
+def test_latest_build_guide_skips_newer_builds_without_a_guide(tmp_path):
+    import os
+    entries = [{"title": "News", "url": "https://stream.example/live/1.m3u8", "epg_id": "news.us"}]
+    base = {"channel_name": "MasterChief TV", "bundle_id": "com.masterchief.tv"}
+    guide = {"news.us": [[100, 200, "News", ""]]}
+    build_roku_project(tmp_path / "with-guide", {**base, "guide_xmltv_url": "https://guide.example/a.xml"},
+                       entries, guide_programmes=guide)
+    build_roku_project(tmp_path / "no-guide", base, entries)
+    os.utime(tmp_path / "with-guide" / "data" / "app_config.json", (1, 1))
+    assert load_latest_build_guide(tmp_path) == ("https://guide.example/a.xml", guide)
+
+
+def test_render_thread_never_creates_url_transfer():
+    panel = (Path(__file__).resolve().parents[1] / "roku" / "components" / "IPTVPanel.xml").read_text(encoding="utf-8")
+    assert 'CreateObject("roUrlTransfer")' not in panel
+
+
+def test_packaged_guide_keeps_soonest_listings_within_budget():
+    guide = {
+        "late.us": [[300, 400, "Late", "x" * 500]],
+        "early.us": [[100, 200, "Early", "y" * 500], [200, 300, "Second", "z"]],
+    }
+    kept = _budget_guide_programmes(guide, max_bytes=360)
+    assert kept == {"early.us": [{"start": 100, "end": 200, "title": "Early", "description": "y" * 160},
+                                 {"start": 200, "end": 300, "title": "Second", "description": "z"}]}
+
+
 @pytest.mark.parametrize("entry_count", [ROKU_PLAYLIST_SHARD_SIZE + 1, 100_001])
 def test_build_roku_project_splits_large_playlists_into_small_shards(tmp_path, entry_count):
     entries = [
@@ -231,6 +299,9 @@ def test_build_roku_project_splits_large_playlists_into_small_shards(tmp_path, e
     ]
     assert sum(shard_sizes) == entry_count
     assert max(shard_sizes) <= ROKU_PLAYLIST_SHARD_SIZE
+    assert index["prefixes"] == ["https://streams.example/"]
+    first_shard = json.loads((tmp_path / "sharded-build" / "data" / index["shards"][0]).read_text())
+    assert first_shard[0]["url"] == "0.m3u8" and first_shard[0]["up"] == 0
     with zipfile.ZipFile(archive) as package:
         assert json.loads(package.read("data/channels_index.json"))["shards"] == index["shards"]
         assert sum(
@@ -263,6 +334,13 @@ def brs_runner(tmp_path_factory):
             )
             assert match, f"Missing BrightScript function: {name}"
             sections.append(match.group())
+        # Pure helpers are added automatically when an extracted function needs them.
+        for helper in ("isTrue",):
+            body = "\n".join(sections)
+            if helper not in names and f"{helper}(" in body and f"function {helper}(" not in harness:
+                sections.append(re.search(
+                    rf"(?ms)^function {helper}\(.*?^end function\b", script,
+                ).group())
         path = directory / "harness.brs"
         path.write_text("\n\n".join(sections) + "\n\n" + harness, encoding="utf-8")
         result = subprocess.run(
@@ -271,7 +349,8 @@ def brs_runner(tmp_path_factory):
         )
         assert result.returncode == 0, result.stdout + result.stderr
         assert not result.stderr, result.stderr
-        return json.loads(result.stdout)
+        # Component scripts may print debug lines; the harness result is the last line.
+        return json.loads(result.stdout.strip().splitlines()[-1])
 
     return run
 
@@ -294,6 +373,66 @@ sub main()
 end sub
 """)
     assert result == {"parsed": True}
+
+
+def test_roku_epg_task_parses_and_converts_xmltv_timestamps(brs_runner):
+    task_path = Path(__file__).resolve().parents[1] / "roku" / "components" / "EPGTask.xml"
+    script = textwrap.dedent(ElementTree.parse(task_path).getroot().find("script").text)
+    names = re.findall(r"(?m)^\s*(?:sub|function)\s+(\w+)\(", script)
+    parsed = brs_runner(script, names, """
+sub main()
+    print FormatJson({parsed: true})
+end sub
+""")
+    assert parsed == {"parsed": True}
+
+    timestamps = brs_runner(script, ["xmltvSeconds"], """
+sub main()
+    print FormatJson({
+        utc: xmltvSeconds("20260101120000 +0000"),
+        offset: xmltvSeconds("20260101070000 -0500")
+    })
+end sub
+""")
+    expected = int(datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc).timestamp())
+    assert timestamps == {"utc": expected, "offset": expected}
+
+    listings = brs_runner(script, ["listingsAt"], """
+sub main()
+    first = {start: 100, title: "Now", description: ""}
+    first["end"] = 200
+    second = {start: 200, title: "Next", description: ""}
+    second["end"] = 300
+    print FormatJson(listingsAt({"news.us": [second, first], "old.us": []}, 150))
+end sub
+""")
+    assert listings == {"news.us": {
+        "now": {"start": 100, "stop": 200, "title": "Now", "description": ""},
+        "next": {"start": 200, "stop": 300, "title": "Next", "description": ""},
+    }}
+
+
+@pytest.mark.parametrize("state,done", [("error", True), ("finished", True), ("buffering", False)])
+def test_roku_intro_video_never_blocks_startup(brs_runner, state, done):
+    intro_path = Path(__file__).resolve().parents[1] / "roku" / "components" / "IntroSplash.xml"
+    script = ElementTree.parse(intro_path).getroot().find("script").text
+    names = re.findall(r"(?m)^(?:sub|function)\s+(\w+)\(", script)
+    result = brs_runner(script, [n for n in names if n != "init"], f"""
+sub main()
+    m.top = {{done: false, muted: false}}
+    m.finished = false
+    m.ticker = {{control: ""}}
+    m.syncTimer = {{control: ""}}
+    m.videoGuard = {{control: "", duration: 8}}
+    m.video = {{state: "{state}", control: "play", unobserveField: noop}}
+    onVideoState()
+    print FormatJson({{done: m.top.done, control: m.video.control}})
+end sub
+
+sub noop(field as String)
+end sub
+""")
+    assert result == {"done": done, "control": "stop" if done else "play"}
 
 
 @pytest.mark.parametrize(
@@ -554,6 +693,10 @@ end sub
 
 sub renderStreams()
 end sub
+
+function tileHasTmdbAction(channel as Dynamic) as Boolean
+    return false
+end function
 ''')
     assert result == {
         "index": index, "offset": 20, "focused": focused,
@@ -561,18 +704,93 @@ end sub
     }
 
 
-@pytest.mark.parametrize("saved,label", [(False, "+ Fav"), (True, "- Fav")])
-def test_roku_title_renders_inline_favorite_action(brs_runner, saved, label):
+@pytest.mark.parametrize(
+    "kind,keys,expected",
+    [
+        ("movies", ["right", "right", "OK"], (20, True, "tmdb", 0, ["https://tv/20"])),
+        ("movies", ["right", "right", "left", "OK"], (20, True, "fav", 1, [])),
+        ("movies", ["right", "right", "back"], (20, False, "fav", 0, [])),
+        ("movies", ["right", "right", "right"], (21, False, "fav", 0, [])),
+        ("live", ["right", "right"], (21, False, "fav", 0, [])),
+    ],
+)
+def test_roku_tmdb_button_sits_beside_favorite(brs_runner, kind, keys, expected):
     panel_path = Path(__file__).resolve().parents[1] / "roku" / "components" / "IPTVPanel.xml"
     script = ElementTree.parse(panel_path).getroot().find("script").text
-    result = brs_runner(script, ("renderStreams", "roundBox"), f'''
+    names = (
+        "onKeyEvent", "pageSelection", "moveGroupSelection", "moveStreamSelection", "renderScrollbar",
+        "tileHasTmdbAction", "channelKind", "tmdbEnabled", "textOf", "isTextValue",
+    )
+    key_json = json.dumps(keys).replace('"', '""')
+    result = brs_runner(script, names, f'''
+sub main()
+    m.top = {{playerCommand: ""}}
+    m.favoriteToggles = 0
+    m.opened = []
+    m.aboutVisible = false
+    m.webToolsVisible = false
+    m.browseMode = "movies"
+    m.focusSide = "stream"
+    m.favoriteActionFocused = false
+    m.tileAction = "fav"
+    m.tmdbApiUrl = "https://mc/api/roku/tmdb/token"
+    m.streamOffset = 20
+    m.streamCursor = 0
+    m.streamPageSize = 8
+    m.streamCols = 2
+    m.viewMode = "list"
+    m.filtered = []
+    for i = 0 to 39
+        m.filtered.push({{url: "https://tv/" + stri(i).trim(), browse: {{content_type: "{kind}"}}}})
+    end for
+    m.miniPlayerActive = false
+    for each key in ParseJson("{key_json}")
+        onKeyEvent(key, true)
+    end for
+    print FormatJson({{index: m.streamOffset + m.streamCursor, focused: m.favoriteActionFocused, action: m.tileAction, toggles: m.favoriteToggles, opened: m.opened}})
+end sub
+
+sub toggleFavorite()
+    m.favoriteToggles = m.favoriteToggles + 1
+end sub
+
+sub selectTmdbChannel(channel as Dynamic)
+    m.tmdbSelected = channel
+end sub
+
+sub openTmdbDetails()
+    m.opened.push(m.tmdbSelected.url)
+end sub
+
+sub renderStreams()
+end sub
+''')
+    index, focused, action, toggles, opened = expected
+    assert result == {"index": index, "focused": focused, "action": action, "toggles": toggles, "opened": opened}
+
+
+@pytest.mark.parametrize(
+    "saved,tmdb,expected",
+    [
+        (False, False, [("+ Fav", "selected", 187, 65, "font:SmallSystemFont")]),
+        (True, False, [("- Fav", "selected", 187, 65, "font:SmallSystemFont")]),
+        (False, True, [("+ Fav", "selected", 134, 54, "font:SmallestSystemFont"), ("TMDB", "text", 192, 60, "font:SmallestSystemFont")]),
+    ],
+)
+def test_roku_title_renders_inline_favorite_action(brs_runner, saved, tmdb, expected):
+    panel_path = Path(__file__).resolve().parents[1] / "roku" / "components" / "IPTVPanel.xml"
+    script = ElementTree.parse(panel_path).getroot().find("script").text
+    names = ("renderStreams", "roundBox", "tileHasTmdbAction", "channelKind", "tmdbEnabled", "textOf", "isTextValue")
+    result = brs_runner(script, names, f'''
 sub main()
     m.top = {{}}
     m.streamList = {{children: [], getChildCount: childCount, removeChildIndex: removeChild, createChild: addChild}}
     m.streamPosition = {{}}
-    m.filtered = [{{name: "Movie", group: "Movies", url: "https://tv.example/movie.mp4", logo: "", stream_format: "mp4", http_headers: {{}}}}]
+    m.filtered = [{{name: "Movie", group: "Movies", url: "https://tv.example/movie.mp4", logo: "", stream_format: "mp4", http_headers: {{}}, browse: {{content_type: "movies"}}}}]
     m.favorites = {{}}
     if {"true" if saved else "false"} then m.favorites["https://tv.example/movie.mp4"] = true
+    m.tmdbApiUrl = "{"https://mc/api/roku/tmdb/token" if tmdb else ""}"
+    m.tileAction = "fav"
     m.streamOffset = 0
     m.streamCursor = 0
     m.streamPageSize = 8
@@ -582,12 +800,13 @@ sub main()
     m.favoriteActionFocused = true
     m.cBlue = "blue"
     m.cCard = "card"
+    m.cText = "text"
     m.cSelText = "selected"
     renderStreams()
     actions = []
     for each child in m.streamList.children
-        if child.kind = "Label" and (child.text = "+ Fav" or child.text = "- Fav")
-            actions.push({{text: child.text, color: child.color, x: child.translation[0], width: child.width}})
+        if child.kind = "Label" and (child.text = "+ Fav" or child.text = "- Fav" or child.text = "TMDB")
+            actions.push({{text: child.text, color: child.color, x: child.translation[0], width: child.width, font: child.font}})
         end if
     end for
     print FormatJson(actions)
@@ -625,7 +844,7 @@ function tileMetaText(channel as Object, extra as Dynamic) as String
     return channel.group
 end function
 ''')
-    assert result == [{"text": label, "color": "selected", "x": 187, "width": 65}]
+    assert result == [{"text": t, "color": c, "x": x, "width": w, "font": f} for t, c, x, w, f in expected]
 
 
 @pytest.mark.parametrize(
@@ -647,6 +866,7 @@ def test_roku_mini_player_minimizes_maximizes_and_stops(brs_runner, mini, state,
     names = (
         "onKeyEvent", "setPlayerLayout", "minimizePlayer", "maximizePlayer",
         "closePlayer", "onPlayerCommand", "onChannelSelected", "startChannel", "hideSlotBar",
+        "upNextVisible", "hideUpNext",
     )
     result = brs_runner(script, names, f'''
 sub main()
@@ -968,9 +1188,83 @@ end function
     assert result == {"scheduled": "start", "same": "", "live": "", "pending": ""}
 
 
+def test_roku_tmdb_uses_packaged_credentials_and_direct_metadata(brs_runner):
+    script = _panel_script()
+    result = brs_runner(script, (
+        "tmdbAuthParams", "tmdbHeaders", "normalizeTmdbTitle", "tmdbParseTitle", "tmdbTitleRegexes", "findTmdbSearchMatch",
+        "normalizeTmdbDetails", "textOf", "isTextValue",
+    ), """
+sub main()
+    m.tmdbApiKey = "public-package-key"
+    m.tmdbAccessToken = ""
+    keyParams = tmdbAuthParams()
+    m.tmdbApiKey = ""
+    m.tmdbAccessToken = "private-read-token"
+    bearerHeaders = tmdbHeaders()
+    match = findTmdbSearchMatch([
+        {id: 603, title: "The Matrix", release_date: "1999-03-30"},
+        {id: 604, title: "The Matrix Reloaded", release_date: "2003-05-15"}
+    ], "The Matrix", "1999")
+    details = normalizeTmdbDetails({
+        id: 603, title: "The Matrix", release_date: "1999-03-30",
+        overview: "A computer hacker learns the truth.", runtime: 136,
+        poster_path: "/poster.jpg", backdrop_path: "/backdrop.jpg",
+        genres: [{name: "Science Fiction"}], vote_average: 8.2, vote_count: 100,
+        credits: {cast: [{name: "Keanu Reeves"}], crew: [{name: "Lana Wachowski", job: "Director"}]},
+        videos: {results: [{site: "YouTube", type: "Trailer", key: "Abcdef123"}]}
+    }, "movies")
+    print FormatJson({
+        key: keyParams.api_key, bearer: bearerHeaders.Authorization,
+        match: match.id, poster: details.poster, trailer: details.trailer.key,
+        director: details.people[0], tmdb_url: details.tmdb_url
+    })
+end sub
+""")
+    assert result == {
+        "key": "public-package-key",
+        "bearer": "Bearer private-read-token",
+        "match": 603,
+        "poster": "https://image.tmdb.org/t/p/w342/poster.jpg",
+        "trailer": "Abcdef123",
+        "director": "Lana Wachowski",
+        "tmdb_url": "https://www.themoviedb.org/movie/603",
+    }
+
+
+def test_roku_tmdb_matches_provider_titles_with_years_and_tags(brs_runner):
+    result = brs_runner(_panel_script(), (
+        "normalizeTmdbTitle", "tmdbParseTitle", "tmdbTitleRegexes", "findTmdbSearchMatch", "textOf", "isTextValue",
+    ), """
+sub main()
+    parsed = []
+    for each title in ["The Photographer of Mauthausen (2018)", "EN - Dune: Part Two 4K 2024", "Invasion S02 E01", "Inception.2010.1080p"]
+        parsed.push(tmdbParseTitle(title))
+    end for
+    movie = findTmdbSearchMatch([
+        {id: 1, title: "Mauthausen", release_date: "2018-01-01"},
+        {id: 2, title: "The Photographer of Mauthausen", release_date: "2018-10-26"}
+    ], parsed[0].key, parsed[0].year)
+    offYear = findTmdbSearchMatch([{id: 3, name: "Invasion", first_air_date: "2021-10-22"}], parsed[2].key, "2023")
+    print FormatJson({parsed: parsed, movie: movie.id, off_year: offYear.id})
+end sub
+""")
+    assert result == {
+        "parsed": [
+            {"key": "photographer of mauthausen", "year": "2018"},
+            {"key": "dune part two", "year": "2024"},
+            {"key": "invasion", "year": ""},
+            {"key": "inception", "year": "2010"},
+        ],
+        "movie": 2,
+        "off_year": 3,
+    }
+
+
 def test_roku_tmdb_response_for_previous_selection_does_not_replace_current_card(brs_runner):
     script = _panel_script()
-    result = brs_runner(script, ("onTmdbDetails", "textOf", "isTextValue", "isTrue"), """
+    result = brs_runner(script, (
+        "onTmdbDetails", "cacheTmdbResponse", "normalizeTmdbDetails", "textOf", "isTextValue", "isTrue",
+    ), """
 sub main()
     m.tmdbDetailTask = {}
     m.tmdbCache = {}
@@ -979,6 +1273,7 @@ sub main()
     m.tmdbSelected = {url: "http://tv/current"}
     m.tmdbPendingOpen = ""
     m.focusSide = "stream"
+    m.statusLbl = {text: "", color: ""}
     m.updates = 0
     msg = {GetData: getResponse}
     onTmdbDetails(msg)
@@ -986,7 +1281,10 @@ sub main()
 end sub
 
 function getResponse() as Object
-    return {id: "http://tv/previous", ok: true, data: {found: true, details: {title: "Previous"}}}
+    return {id: "http://tv/previous", phase: "details", ok: true, kind: "movies", data: {
+        id: 603, title: "Previous", release_date: "1999-03-30", overview: "Details",
+        credits: {cast: [], crew: []}, videos: {results: []}
+    }}
 end function
 
 function tmdbEnabled() as Boolean
@@ -1035,7 +1333,7 @@ end function
     }
 
 
-def test_roku_settings_menu_pages_account_items_and_gates_expired_trials(brs_runner):
+def test_roku_settings_menu_and_playback_ignore_expired_subscription_status(brs_runner):
     panel_path = Path(__file__).resolve().parents[1] / "roku" / "components" / "IPTVPanel.xml"
     script = ElementTree.parse(panel_path).getroot().find("script").text
     names = (
@@ -1074,12 +1372,12 @@ sub showSettingsInfo(kind as String, title as String, message as String, buttons
 end sub
 """)
     assert result == {
-        "blocked": True,
+        "blocked": False,
         "allowed": True,
-        "shown": "Trial ended|",
+        "shown": "|",
         "labels": [
             "Color theme: Azure", "Background: Starfield", "Intro animation: On with sound", "EPG / TV Guide", "Playlists",
-            "TMDB movie info: On", "Subscription: Trial ended", "Updates: new build ready", "Device info and MAC address",
+            "TMDB movie info: On", "Updates: new build ready", "Device info and MAC address",
         ],
         "trial": "Trial, 12 days left",
         "devicePage": 1,
@@ -1309,7 +1607,12 @@ end sub
 def test_roku_guide_received_before_playlist_batches_updates_loaded_channels(brs_runner):
     panel_path = Path(__file__).resolve().parents[1] / "roku" / "components" / "IPTVPanel.xml"
     script = ElementTree.parse(panel_path).getroot().find("script").text
-    result = brs_runner(script, ("onGuideData", "onData", "applyGuideToChannel", "isTextValue", "textOf"), r"""
+    result = brs_runner(script, ("onGuideData", "onData", "applyGuideToChannel", "applyGuideProgrammes", "isGuideChannel",
+                                 "collectGuideId", "guideListingsAt", "isTextValue", "textOf", "isTrue"), r"""
+function guideNowSeconds() as Integer
+    return 150
+end function
+
 function localGuideTime() as String
     return "12:34"
 end function
@@ -1330,8 +1633,11 @@ sub linkTop10Channel(channel as Object)
 end sub
 
 sub main()
-    m.guideTask = {listingsJson: "{""ok"":true,""programmes"":{""FOXWNYW.us"":{""now"":{""title"":""News""}}}}"}
+    m.guideTask = {listingsJson: "{""ok"":true,""programmes"":{""FOXWNYW.us"":[{""start"":100,""end"":200,""title"":""News"",""description"":""Description""}]}}"}
     m.allChannels = []
+    m.guideIds = []
+    m.guideIdSeen = {}
+    m.guideChannelList = []
     m.providerGroups = {}
     m.smartCollections = {}
     m.tolkienChannels = []
@@ -1340,6 +1646,7 @@ sub main()
     m.favorites = {}
     m.favoritesChannels = []
     m.lastBatchIndex = 0
+    m.loadPanelMs = 0
     m.statusLbl = {}
     m.cSub = 0
     m.task = {
@@ -1348,17 +1655,91 @@ sub main()
     }
     onGuideData()
     onData()
-    print FormatJson({count: m.guideChannelCount, channel: m.allChannels[0]})
+    print FormatJson({count: m.guideChannelCount, channel: m.allChannels[0], ids: m.guideIds})
 end sub
 """)
     assert result["count"] == 1
     assert result["channel"]["program_now"]["title"] == "News"
+    assert result["ids"] == ["FOXWNYW.us"]
+
+
+def test_roku_packed_shard_batch_restores_links_and_defers_search_text(brs_runner):
+    panel_path = Path(__file__).resolve().parents[1] / "roku" / "components" / "IPTVPanel.xml"
+    script = ElementTree.parse(panel_path).getroot().find("script").text
+    result = brs_runner(script, ("onData", "unpackChannel", "searchTextOf", "buildSearchText", "collectGuideId",
+                                 "applyGuideToChannel", "isGuideChannel", "isTextValue", "textOf", "isTrue"), r"""
+sub addChannelToIndex(groupName as String, channel as Object)
+    m.indexed.push(groupName)
+end sub
+
+sub addBrowseEntry(groups as Object, groupName as String, channel as Object)
+end sub
+
+sub linkTop10Channel(channel as Object)
+end sub
+
+sub main()
+    m.allChannels = []
+    m.guideIds = []
+    m.guideIdSeen = {}
+    m.guideChannelList = []
+    m.providerGroups = {}
+    m.smartCollections = {"Batman": []}
+    m.tolkienChannels = []
+    m.browseItems = {live: [], movies: [], series: [], unclassified: []}
+    m.browseGroups = {live: {}, movies: {}, series: {}, years: {}, genres: {}, shows: {}, unclassified: {}}
+    m.favorites = {}
+    m.favoritesChannels = []
+    m.indexed = []
+    m.lastBatchIndex = 0
+    m.loadPanelMs = 0
+    m.linkPrefixes = invalid
+    m.statusLbl = {}
+    m.cSub = 0
+    m.task = {
+        batchIndex: 1,
+        prepared: true,
+        prefixes: ["http://tv.example/movie/u/p/", "https://img.example/"],
+        channelsJson: "[{""title"":""Batman Begins (2005)"",""url"":""7.mkv"",""up"":0,""logo"":""b.jpg"",""lp"":1,""group"":""Action"",""stream_format"":""mkv"",""browse"":{""content_type"":""movies"",""collections"":[""Batman""],""tolkien"":true}},{""title"":""Plain"",""url"":""https://other.example/a.m3u8"",""group"":""News"",""stream_format"":""hls"",""browse"":{""content_type"":""live""}}]"
+    }
+    onData()
+    first = m.allChannels[0]
+    second = m.allChannels[1]
+    deferred = first.search_text = invalid
+    print FormatJson({
+        url: first.url, logo: first.logo, name: first.name, category: first.category,
+        plain_url: second.url, plain_logo: second.logo, indexed: m.indexed,
+        batman: m.smartCollections["Batman"].count(), tolkien: m.tolkienChannels.count(),
+        movies: m.browseItems.movies.count(), deferred: deferred, search: searchTextOf(first), ack: m.task.batchAck
+    })
+end sub
+""")
+    assert result == {
+        "url": "http://tv.example/movie/u/p/7.mkv",
+        "logo": "https://img.example/b.jpg",
+        "name": "Batman Begins (2005)",
+        "category": "Action",
+        "plain_url": "https://other.example/a.m3u8",
+        "plain_logo": "",
+        "indexed": ["Action", "News"],
+        "batman": 1,
+        "tolkien": 1,
+        "movies": 1,
+        "deferred": True,
+        "search": "batman begins (2005) action action",
+        "ack": 1,
+    }
 
 
 def test_roku_guide_refresh_uses_epg_id_and_clears_stale_now_next(brs_runner):
     panel_path = Path(__file__).resolve().parents[1] / "roku" / "components" / "IPTVPanel.xml"
     script = ElementTree.parse(panel_path).getroot().find("script").text
-    result = brs_runner(script, ("onGuideData", "applyGuideToChannel", "isTextValue", "textOf"), r"""
+    result = brs_runner(script, ("onGuideData", "applyGuideToChannel", "applyGuideProgrammes", "isGuideChannel",
+                                 "guideListingsAt", "isTextValue", "textOf"), r"""
+function guideNowSeconds() as Integer
+    return 150
+end function
+
 function localGuideTime() as String
     return "12:34"
 end function
@@ -1370,7 +1751,7 @@ sub updateDetails()
 end sub
 
 sub main()
-    m.guideTask = {listingsJson: "{""ok"":true,""programmes"":{""FOXWNYW.us"":{""now"":{""title"":""News""},""next"":{""title"":""Weather""}}}}"}
+    m.guideTask = {listingsJson: "{""ok"":true,""programmes"":{""FOXWNYW.us"":[{""start"":100,""end"":200,""title"":""News"",""description"":""Description""},{""start"":200,""end"":300,""title"":""Weather"",""description"":""Description""}]}}"}
     m.allChannels = [
         {name: "FOX 5", epg_id: "FOXWNYW.us", tvg_id: "foxwnyw.us"},
         {name: "Unmatched", tvg_id: "missing.us", program_now: {title: "Old"}, program_next: {title: "Stale"}},
@@ -1378,6 +1759,7 @@ sub main()
         {name: "Radio", category: "Radio", tvg_id: "FOXWNYW.us"},
         {name: "Fallback", epg_id: "missing.us", tvg_id: "FOXWNYW.us"}
     ]
+    m.guideChannelList = m.allChannels
     onGuideData()
     print FormatJson({
         matched: m.guideChannelCount,
@@ -1409,7 +1791,7 @@ def test_roku_guide_grid_keeps_duplicate_channels_and_pages_without_changing_pla
     panel_path = Path(__file__).resolve().parents[1] / "roku" / "components" / "IPTVPanel.xml"
     script = ElementTree.parse(panel_path).getroot().find("script").text
     names = (
-        "isTextValue", "textOf", "guideChannelsForPlaylist", "filterGuideChannels",
+        "isTextValue", "textOf", "guideChannelsForPlaylist", "filterGuideChannels", "channelHasGuide",
         "openGuideGrid", "openGuideGridOptions", "onGuideGridOption", "onGuideGridSearch",
         "applyGuideGridFilter", "startGuideGridRequest", "guideGridIds", "guideGridProgrammes",
         "handleGuideGridKey", "renderGuideGrid", "guideGridTime", "guideGridDay",
@@ -1483,40 +1865,140 @@ end function
     }
 
 
-def test_roku_guide_grid_ignores_outdated_responses_and_coalesces_requests(brs_runner):
+def test_roku_guide_grid_defaults_to_epg_channels_with_fallback(brs_runner):
     panel_path = Path(__file__).resolve().parents[1] / "roku" / "components" / "IPTVPanel.xml"
     script = ElementTree.parse(panel_path).getroot().find("script").text
-    names = ("isTextValue", "textOf", "queueGuideGridRequest", "onGuideGridResponse")
+    names = ("isTextValue", "textOf", "filterGuideChannels", "channelHasGuide", "selectGuideGridChannels")
     result = brs_runner(script, names, """
 sub main()
-    m.guideGridVisible = true
-    m.guideGridSequence = 1
-    m.guideGridTask = {}
-    m.guideGridPending = false
-    m.launched = 0
-    queueGuideGridRequest()
-    queueGuideGridRequest()
-    m.response = {id: "1", ok: true, data: {programmes: {stale: [{title: "Old"}]}}}
-    onGuideGridResponse({GetData: responseData})
-    stale = m.guideGridData.DoesExist("stale")
-    m.response = {id: "3", ok: false, data: invalid, error: "Connection failed"}
-    onGuideGridResponse({GetData: responseData})
-    print FormatJson({sequence: m.guideGridSequence, pending: m.guideGridPending,
-        launched: m.launched, stale: stale, error: m.guideGridMessage})
+    m.guideGridAllChannels = [
+        {name: "Matched", group: "TV", epg_id: "a.us"},
+        {name: "Matched", group: "TV", epg_id: "a.us"},
+        {name: "Live listings", group: "TV", tvg_id: "b.us", program_now: {title: "Now"}},
+        {name: "Tvg only", group: "TV", tvg_id: "c.us"},
+        {name: "Nothing", group: "TV"}
+    ]
+    m.guideGridSearch = ""
+    m.guideGridOnlyMapped = true
+    selectGuideGridChannels()
+    epg = [m.guideGridChannels.count(), m.guideGridFallback]
+    m.guideGridOnlyMapped = false
+    selectGuideGridChannels()
+    all = m.guideGridChannels.count()
+    m.guideGridOnlyMapped = true
+    m.guideGridAllChannels = [{name: "Tvg only", group: "TV", tvg_id: "c.us"}]
+    selectGuideGridChannels()
+    fallback = [m.guideGridChannels.count(), m.guideGridFallback]
+    m.guideGridSearch = "zzz"
+    selectGuideGridChannels()
+    searched = [m.guideGridChannels.count(), m.guideGridFallback]
+    print FormatJson({epg: epg, all: all, fallback: fallback, searched: searched})
+end sub
+""")
+    assert result == {"epg": [3, False], "all": 5, "fallback": [1, True], "searched": [0, False]}
+
+
+def test_roku_series_lists_group_episodes_by_show_and_season(brs_runner):
+    panel_path = Path(__file__).resolve().parents[1] / "roku" / "components" / "IPTVPanel.xml"
+    script = ElementTree.parse(panel_path).getroot().find("script").text
+    names = ("groupSeriesFolders", "seriesFolder", "folderChildren", "openShowFolder", "closeShowFolder", "textOf", "isTextValue", "isTrue")
+    result = brs_runner(script, names, """
+sub main()
+    list = [
+        ep("Ted Lasso S02E01", "Ted Lasso", 2001, "u1"),
+        {name: "A Movie", url: "m1", browse: {content_type: "movies"}},
+        ep("Ted Lasso S01E02", "Ted Lasso", 1002, "u2"),
+        ep("Ted Lasso S01E01", "Ted Lasso", 1001, "u3"),
+        ep("Ted Lasso S01E01", "Ted Lasso", 1001, "u4"),
+        ep("Solo S01E01", "Solo", 1001, "u5"),
+        ep("Lost S01E01", "Lost", 1001, "u6"),
+        ep("lost S01E02", "lost", 1002, "u7")
+    ]
+    grouped = groupSeriesFolders(list)
+    top = []
+    for each item in grouped
+        top.push(item.name)
+    end for
+    m.folderStack = []
+    m.filtered = grouped
+    m.streamOffset = 0
+    m.streamCursor = 3
+    m.chHdr = {text: "SERIES"}
+    m.countLbl = {text: "4 ch"}
+    m.statusLbl = {}
+    openShowFolder(grouped[0])
+    seasons = []
+    for each item in m.filtered
+        seasons.push(item.name)
+    end for
+    openShowFolder(m.filtered[0])
+    episodes = []
+    for each item in m.filtered
+        episodes.push(item.url)
+    end for
+    closeShowFolder()
+    closeShowFolder()
+    lost = []
+    for each item in folderChildren(grouped[3])
+        lost.push(item.url)
+    end for
+    print FormatJson({top: top, seasons: seasons, episodes: episodes, lost: lost, cursor: m.streamCursor, depth: m.folderStack.count(), back: m.filtered.count(), header: m.chHdr.text})
 end sub
 
-function responseData() as Object
-    return GetGlobalAA().response
+function ep(name as String, show as String, order as Integer, url as String) as Object
+    return {name: name, url: url, browse: {content_type: "series", show: show, episode_order: order}}
 end function
 
-sub startGuideGridRequest()
-    m.launched = m.launched + 1
+sub renderGroups()
+end sub
+
+sub renderStreams()
+end sub
+""")
+    assert result == {
+        "top": ["Ted Lasso", "A Movie", "Solo S01E01", "Lost"],
+        "seasons": ["Ted Lasso - Season 1", "Ted Lasso - Season 2"],
+        "episodes": ["u3", "u4", "u2"],
+        "lost": ["u6", "u7"],
+        "cursor": 3,
+        "depth": 0,
+        "back": 4,
+        "header": "SERIES",
+    }
+
+
+def test_roku_guide_grid_reads_packaged_schedules_without_server_requests(brs_runner):
+    panel_path = Path(__file__).resolve().parents[1] / "roku" / "components" / "IPTVPanel.xml"
+    script = ElementTree.parse(panel_path).getroot().find("script").text
+    names = ("textOf", "isTextValue", "queueGuideGridRequest", "startGuideGridRequest", "guideGridIds", "loadPackagedSchedules")
+    result = brs_runner(script, names, """
+sub main()
+    m.guideGridSequence = 0
+    m.guideGridPending = false
+    m.guideGridOffset = 0
+    m.guideGridStart = 100
+    m.guideGridChannels = [{epg_id: "news.us", tvg_id: ""}]
+    m.guideSchedules = {}
+    current = {start: 90, title: "Current", description: ""}
+    current["end"] = 200
+    upcoming = {start: 200, title: "Next", description: ""}
+    upcoming["end"] = 300
+    outside = {start: 8000, title: "Outside window", description: ""}
+    outside["end"] = 9000
+    m.guideSchedules["news.us"] = [current, upcoming, outside]
+    m.guideGridData = {}
+    m.guideGridMessage = ""
+    queueGuideGridRequest()
+    rows = m.guideGridData["news.us"]
+    first = rows[0]
+    second = rows[1]
+    print FormatJson({sequence: m.guideGridSequence, first: first.title, second: second.title, message: m.guideGridMessage})
 end sub
 
 sub renderGuideGrid()
 end sub
 """)
-    assert result == {"sequence": 3, "pending": False, "launched": 1, "stale": False, "error": "Guide unavailable: Connection failed"}
+    assert result == {"sequence": 1, "first": "Current", "second": "Next", "message": ""}
 
 
 def test_roku_guide_grid_renders_clipped_programmes_and_unmatched_channels(brs_runner):
@@ -1975,7 +2457,7 @@ end sub
 )
 def test_roku_player_up_down_cycles_multiview_slots(brs_runner, slot_count, current, keys, expected_starts, expected_bar):
     script = (Path(__file__).resolve().parents[1] / "roku" / "components" / "MainScene.brs").read_text(encoding="utf-8")
-    names = ("onKeyEvent", "slotIndexFor", "stepSlot", "currentSlots", "switchSlot")
+    names = ("onKeyEvent", "upNextVisible", "slotIndexFor", "stepSlot", "currentSlots", "switchSlot")
     result = brs_runner(script, names, f"""
 sub main()
     slots = []
@@ -2009,6 +2491,92 @@ sub showPlayerStatus(message as String)
 end sub
 """)
     assert result == {"starts": expected_starts, "bars": expected_bar, "status": slot_count == 0}
+
+
+def test_roku_up_next_picks_following_episode_of_the_same_show(brs_runner):
+    panel_path = Path(__file__).resolve().parents[1] / "roku" / "components" / "IPTVPanel.xml"
+    script = ElementTree.parse(panel_path).getroot().find("script").text
+    names = ("upNextEpisode", "playUpNext", "sortedEpisodes", "textOf", "isTextValue")
+    result = brs_runner(script, names, """
+sub main()
+    e1 = {name: "Show S01E01", url: "http://tv.example/1", browse: {show: "Show", episode_order: 101}}
+    e2 = {name: "Show S01E02", url: "http://tv.example/2", browse: {show: "Show", episode_order: 102}}
+    e3 = {name: "Show S02E01", url: "http://tv.example/3", browse: {show: "Show", episode_order: 201}}
+    m.showsSorted = {}
+    m.browseGroups = {shows: {Show: [e3, e1, e2]}}
+    m.started = []
+    m.nowPlayingStream = e2
+    nextUp = upNextEpisode({url: "http://tv.example/2"})
+    played = playUpNext(invalid)
+    m.nowPlayingStream = e3
+    last = upNextEpisode({url: "http://tv.example/3"})
+    m.nowPlayingStream = e1
+    otherUrl = upNextEpisode({url: "http://tv.example/remote"})
+    m.nowPlayingStream = {name: "Movie", url: "http://tv.example/m", browse: {}}
+    movie = upNextEpisode({url: "http://tv.example/m"})
+    print FormatJson({next: nextUp.name, played: played, started: m.started, last: last.count(), other: otherUrl.count(), movie: movie.count(), again: playUpNext(invalid)})
+end sub
+
+sub startPlayback(stream as Object, position as Integer)
+    m.started.push(stream.url)
+end sub
+""")
+    assert result == {"next": "Show S02E01", "played": True, "started": ["http://tv.example/3"],
+                      "last": 0, "other": 0, "movie": 0, "again": False}
+
+
+@pytest.mark.parametrize(
+    "has_next,ticks,key,expected",
+    [
+        (True, 3, "", {"visible": True, "hint": "Starting in 7s", "played": 0, "closed": 0}),
+        (True, 10, "", {"visible": False, "hint": "Starting in 1s", "played": 1, "closed": 0}),
+        (True, 0, "OK", {"visible": False, "hint": "Starting in 10s", "played": 1, "closed": 0}),
+        (True, 0, "back", {"visible": False, "hint": "Starting in 10s", "played": 0, "closed": 1}),
+        (False, 0, "", {"visible": False, "hint": "", "played": 0, "closed": 0}),
+    ],
+)
+def test_roku_finished_episode_counts_down_to_up_next(brs_runner, has_next, ticks, key, expected):
+    script = (Path(__file__).resolve().parents[1] / "roku" / "components" / "MainScene.brs").read_text(encoding="utf-8")
+    names = ("onKeyEvent", "upNextVisible", "showUpNext", "renderUpNext", "onUpNextTick", "playUpNext", "hideUpNext")
+    result = brs_runner(script, names, f"""
+sub main()
+    m.iptvPanel = {{callFunc: panelCall, hasNext: {"true" if has_next else "false"}, played: 0}}
+    m.closed = 0
+    m.player = {{visible: true, state: "finished", setFocus: noop}}
+    m.playerMini = false
+    m.currentChannel = {{name: "Show S01E01", url: "http://tv.example/1"}}
+    m.upNextBackground = {{visible: false}}
+    m.upNextTitle = {{text: ""}}
+    m.upNextHint = {{text: ""}}
+    m.upNextTimer = {{control: ""}}
+    showUpNext()
+    for i = 1 to {ticks}
+        onUpNextTick()
+    end for
+    if "{key}" <> "" then onKeyEvent("{key}", true)
+    print FormatJson({{visible: m.upNextBackground.visible, hint: Left(m.upNextHint.text, 14), played: m.iptvPanel.played, closed: m.closed}})
+end sub
+
+function panelCall(name as String, params as Dynamic) as Dynamic
+    if name = "upNextEpisode"
+        if m.hasNext then return {{name: "Show S01E02"}}
+        return {{}}
+    end if
+    if name = "playUpNext" then m.played = m.played + 1
+    return invalid
+end function
+
+function noop(value as Dynamic) as Dynamic
+    return invalid
+end function
+
+sub closePlayer()
+    hideUpNext()
+    m.closed = m.closed + 1
+end sub
+""")
+    expected_hint = expected["hint"][:14]
+    assert result == {**expected, "hint": expected_hint}
 
 
 def test_roku_send_to_tv_deep_link_accepts_only_web_stream_urls(brs_runner):
@@ -2277,17 +2845,17 @@ def test_build_roku_project_adds_qr_codes_for_web_tool_links(tmp_path, web_app_u
                 assert f"images/qr_{index}.png" not in names
 
 
-def test_build_roku_project_records_build_id_version_and_account_link(tmp_path):
+def test_build_roku_project_records_build_id_without_subscription_link(tmp_path):
     base = {"channel_name": "MasterChief TV", "bundle_id": "com.masterchief.tv", "theme": "dark"}
     entries = [{"title": "News", "url": "https://streams.example/news.m3u8"}]
     build_roku_project(tmp_path / "a", {**base, "account_api_url": "http://10.0.0.160:8080/api/roku/account/tok/", "build_id": "20260102.030405"}, entries)
     build_roku_project(tmp_path / "b", base, entries)
 
     config = json.loads((tmp_path / "a" / "data" / "app_config.json").read_text(encoding="utf-8"))
-    assert config["account_api_url"] == "http://10.0.0.160:8080/api/roku/account/tok"
+    assert config["account_api_url"] == ""
     assert config["build_id"] == "20260102.030405" and config["app_version"] == ROKU_APP_VERSION
     assert re.fullmatch(r"\d{8}\.\d{6}", json.loads((tmp_path / "b" / "data" / "app_config.json").read_text(encoding="utf-8"))["build_id"])
-    for bad in ({"build_id": "latest"}, {"account_api_url": "ftp://x"}):
+    for bad in ({"build_id": "latest"},):
         with pytest.raises(ValueError):
             build_roku_project(tmp_path / "c", {**base, **bad}, entries)
 

@@ -135,7 +135,6 @@ def test_builder_distinguishes_reused_and_scanned_guides():
 def test_guide_build_and_saved_playlist_rebuild_keep_the_live_guide(tmp_path, monkeypatch):
     import blueprints.roku_routes as roku_routes
     import core.roku_imdb as roku_imdb
-    from core.roku_epg import load_guide_cache, load_guide_config
 
     source_path = Path(__file__).resolve().parents[1] / "main.py"
     tree = ast.parse(source_path.read_text(encoding="utf-8"))
@@ -227,28 +226,20 @@ def test_guide_build_and_saved_playlist_rebuild_keep_the_live_guide(tmp_path, mo
     assert result["live_guide"] is True
     first_project = tmp_path / "data" / "roku_builds" / result["slug"]
     config = json.loads((first_project / "data" / "app_config.json").read_text(encoding="utf-8"))
-    guide_url = config["guide_api_url"]
-    token = guide_url.rsplit("/", 1)[-1]
-    guide_dir = tmp_path / "data" / "roku_guides"
-    assert load_guide_config(guide_dir, token)["channel_ids"] == ["news.us"]
-    assert load_guide_cache(guide_dir, token)["programmes"]["news.us"][0][2] == "Current News"
+    guide_url = config["guide_xmltv_url"]
+    assert config["guide_api_url"] == ""
+    packaged_guide = json.loads((first_project / "data" / "guide.json").read_text(encoding="utf-8"))
+    assert packaged_guide["programmes"]["news.us"][0]["title"] == "Current News"
     with ZipFile(first_project / f'{result["slug"]}.zip') as package:
         shard = json.loads(package.read("data/channels_0000.json"))
         panel = package.read("components/IPTVPanel.xml").decode("utf-8")
         api_task = package.read("components/ApiTask.xml").decode("utf-8")
     assert "sub openGuideGrid()" in panel
+    assert "guideXmltvUrl" in panel
     assert "timeout_ms" in api_task
     assert {item["url"] for item in shard} == {item["url"] for item in entries}
     assert all(item["title"] == "News" and item["epg_id"] == "news.us" for item in shard)
     assert all(item["program_now"]["title"] == "Current News" for item in shard)
-    guide_response = client.get(f"/api/roku/guide/{token}")
-    assert guide_response.status_code == 200
-    assert guide_response.get_json()["programmes"]["news.us"]["now"]["title"] == "Current News"
-    schedule_response = client.get(f"/api/roku/guide/{token}/schedule", query_string={
-        "ids": '["news.us"]', "start": int(now.timestamp()), "end": int(now.timestamp()) + 7200,
-    })
-    assert schedule_response.status_code == 200
-    assert schedule_response.get_json()["programmes"]["news.us"][0]["title"] == "Current News"
     assert len(downloads) == 1
 
     rebuilt = client.post("/build", data={"use_saved_playlist": "true", "web_app_url": web_app_url})
@@ -257,15 +248,18 @@ def test_guide_build_and_saved_playlist_rebuild_keep_the_live_guide(tmp_path, mo
     assert rebuild_result["live_guide"] is True
     assert rebuild_result["playlist_count"] == 2
     assert rebuild_result["epg_matches"] == 2
-    assert rebuild_result["epg_guide_channels"] is None
+    assert rebuild_result["epg_guide_channels"] == 1
     rebuilt_config = json.loads((
         tmp_path / "data" / "roku_builds" / rebuild_result["slug"] / "data" / "app_config.json"
     ).read_text(encoding="utf-8"))
-    assert rebuilt_config["guide_api_url"] == guide_url
+    assert rebuilt_config["guide_api_url"] == ""
+    assert rebuilt_config["guide_xmltv_url"] == guide_url
     rebuilt_project = tmp_path / "data" / "roku_builds" / rebuild_result["slug"]
     with ZipFile(rebuilt_project / f'{rebuild_result["slug"]}.zip') as package:
         rebuilt_shard = json.loads(package.read("data/channels_0000.json"))
+        rebuilt_guide = json.loads(package.read("data/guide.json"))
     assert {item["url"] for item in rebuilt_shard} == {item["url"] for item in entries}
+    assert rebuilt_guide["programmes"]["news.us"][0]["title"] == "Current News"
     assert len(downloads) == 1
 
     empty_guide = client.post("/build", data={

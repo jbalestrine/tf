@@ -10,6 +10,8 @@
         <field id="complete"     type="boolean" value="false" />
         <field id="sourcesJson"  type="string"  value="" />
         <field id="warnings"     type="string"  value="" />
+        <field id="prepared"     type="boolean" value="false" />
+        <field id="prefixes"     type="array" />
     </interface>
     <script type="text/brightscript"><![CDATA[
 
@@ -90,18 +92,27 @@
             if playlistIndex = invalid then return failSource("The packaged playlist index is invalid. Rebuild the Roku package in MasterChief.")
             if type(playlistIndex.shards) <> "roArray" then return failSource("The packaged playlist index is invalid. Rebuild the Roku package in MasterChief.")
             shardNamePattern = CreateObject("roRegex", "^channels_[0-9]+\.json$", "i")
+            formatVersion = playlistIndex.format
+            prepared = formatVersion <> invalid and formatVersion = 2
+            if prepared and type(playlistIndex.prefixes) = "roArray" then m.top.prefixes = playlistIndex.prefixes
             totalChannels = 0
             for each shardName in playlistIndex.shards
                 if type(shardName) <> "roString" and type(shardName) <> "String" then return failSource("The packaged playlist index contains an invalid shard name.")
                 if not shardNamePattern.IsMatch(shardName) then return failSource("The packaged playlist index contains an unsafe shard name.")
                 shardText = ReadAsciiFile("pkg:/data/" + shardName)
                 if shardText = "" then return failSource("A playlist data shard is empty or missing (" + shardName + "). Rebuild the Roku package in MasterChief.")
-                parsed = ParseJson(shardText)
-                if parsed = invalid or type(parsed) <> "roArray" then return failSource("A playlist data shard is not valid JSON (" + shardName + "). Rebuild the Roku package in MasterChief.")
-                channels = normalizeChannels(parsed)
-                if channels.count() > 0
-                    if not sendChannelsBatch(channels) then return -1
-                    totalChannels = totalChannels + channels.count()
+                if prepared
+                    ' The builder already normalized these entries; the panel parses them once.
+                    if not sendBatchText(shardText, true) then return -1
+                    totalChannels = totalChannels + 1
+                else
+                    parsed = ParseJson(shardText)
+                    if parsed = invalid or type(parsed) <> "roArray" then return failSource("A playlist data shard is not valid JSON (" + shardName + "). Rebuild the Roku package in MasterChief.")
+                    channels = normalizeChannels(parsed)
+                    if channels.count() > 0
+                        if not sendChannelsBatch(channels) then return -1
+                        totalChannels = totalChannels + channels.count()
+                    end if
                 end if
             end for
             if totalChannels = 0 then return failSource("No playable channels were found in the packaged playlist.")
@@ -339,13 +350,25 @@
         end function
 
         function sendChannelsBatch(channels as Object) as Boolean
+            return sendBatchText(FormatJson(channels), false)
+        end function
+
+        function sendBatchText(text as String, prepared as Boolean) as Boolean
             nextBatch = m.top.batchIndex + 1
-            m.top.channelsJson = FormatJson(channels)
+            if m.ackPort = invalid
+                m.ackPort = CreateObject("roMessagePort")
+                m.top.observeField("batchAck", m.ackPort)
+            end if
+            m.top.prepared = prepared
+            m.top.channelsJson = text
             m.top.batchIndex = nextBatch
-            for attempt = 1 to 3000
+            ' Wake as soon as the panel acknowledges instead of polling, so 200+ shards do not add idle waits.
+            deadline = CreateObject("roTimespan")
+            while deadline.TotalMilliseconds() < 30000
                 if m.top.batchAck >= nextBatch then return true
-                sleep(10)
-            end for
+                wait(250, m.ackPort)
+            end while
+            if m.top.batchAck >= nextBatch then return true
             m.batchFailed = true
             m.top.error = "Roku did not finish indexing playlist data. Try rebuilding with fewer entries."
             return false

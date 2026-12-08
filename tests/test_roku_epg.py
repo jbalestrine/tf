@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import gzip
 from io import BytesIO
 
@@ -87,6 +87,23 @@ def test_streaming_xmltv_supports_gzip_and_filters_to_selected_channels():
     assert scanned["channels"]["news.us"] == ["News"]
     assert set(scanned["programmes"]) == {"news.us"}
     assert scanned["programmes"]["news.us"][0][2] == "Current"
+
+
+def test_packaged_guide_lookahead_covers_three_days():
+    now = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+    in_range = now + timedelta(hours=48)
+    out_of_range = now + timedelta(hours=73)
+    xml = (
+        '<tv><channel id="news.us"><display-name>News</display-name></channel>'
+        f'<programme channel="news.us" start="{in_range.strftime("%Y%m%d%H%M%S")} +0000" '
+        f'stop="{(in_range + timedelta(hours=1)).strftime("%Y%m%d%H%M%S")} +0000"><title>Day 2</title></programme>'
+        f'<programme channel="news.us" start="{out_of_range.strftime("%Y%m%d%H%M%S")} +0000" '
+        f'stop="{(out_of_range + timedelta(hours=1)).strftime("%Y%m%d%H%M%S")} +0000"><title>Day 4</title></programme></tv>'
+    )
+
+    scanned = scan_xmltv(BytesIO(xml.encode()), now=now)
+
+    assert [item[2] for item in scanned["programmes"]["news.us"]] == ["Day 2"]
 
 
 def test_streaming_xmltv_matches_case_insensitive_ids_and_skips_radio_and_vod():

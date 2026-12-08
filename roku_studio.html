@@ -31,6 +31,7 @@
     input[type=text], textarea, select { width: 100%; }
     .row { display: flex; gap: 8px; align-items: center; }
     .row > * { flex: 1; }
+    .row > div { min-width: 0; }
     .rows { max-height: 330px; overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
     .xrow { display: flex; align-items: center; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--line); }
     .xrow:last-child { border-bottom: 0; }
@@ -64,7 +65,7 @@
     .tv.curtain { background: repeating-linear-gradient(90deg, #5a0b10 0 40px, #a3181f 40px 70px, #5a0b10 70px 110px); }
     .tv.geometric { background: linear-gradient(135deg, #1d3a5f 25%, #234670 25% 50%, #1a3354 50% 75%, #20416a 75%); background-size: 160px 160px; }
     .tv .hit { cursor: pointer; } .tv .hit:hover { outline: 2px dashed var(--tvacc); outline-offset: 3px; }
-    .tv .logo { position: absolute; left: 32px; top: 20px; width: 52px; height: 52px; border-radius: 10px; background: var(--tvacc); }
+    .tv .logo { position: absolute; left: 32px; top: 20px; width: 52px; height: 52px; border-radius: 10px; background: url('/api/roku/studio/logo') center / contain no-repeat; }
     .tv .title { position: absolute; left: 94px; top: 22px; font-size: 24px; font-weight: 700; }
     .tv .tagline { position: absolute; left: 94px; top: 56px; font-size: 16px; color: var(--tvacc); }
     .tv .clock { position: absolute; left: 948px; top: 18px; width: 300px; text-align: right; font-size: 18px; color: #839bc0; }
@@ -102,6 +103,7 @@
     .pager { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
     @media (max-width: 1100px) { main { grid-template-columns: 1fr; } }
   </style>
+<script src="/static/js/mc_splash.js" data-target="roku_web" defer></script>
 </head>
 <body>
   <header>
@@ -136,6 +138,81 @@
           </div>
         </div>
         <p class="muted">The app logo and channel name are set in the <a href="/media/roku">Builder</a>. Without a custom accent, the TV uses the theme chosen in the app's Settings tab.</p>
+      </div>
+
+      <div class="card" id="introCard">
+        <h2>Intro animation <span class="hint">web splash and TV intro</span></h2>
+        <label for="introStyle">Web splash style</label>
+        <div class="row">
+          <select id="introStyle">
+            <option value="none">None</option>
+            <option value="random">🎲 Random (a different scene each time)</option>
+            <option value="cinema">Cinema Glitch (the TV intro)</option>
+            <option value="hyperspace">Hyperspace</option>
+            <option value="matrix">Digital Rain</option>
+            <option value="neon">Neon Sign</option>
+            <option value="particles">Particle Assembly</option>
+            <option value="lightning">Lightning Strike</option>
+            <option value="shatter">Shattered Glass</option>
+            <option value="vortex">Black Hole</option>
+            <option value="forge">Fire Forge</option>
+            <option value="synthwave">Synthwave Grid</option>
+            <option value="hologram">Hologram</option>
+          </select>
+          <button class="small" id="introPreview" style="flex:none">▶ Preview</button>
+        </div>
+        <div class="row">
+          <div><label for="introTitle">Splash title</label><input type="text" id="introTitle" maxlength="40" placeholder="Uses the Branding title" /></div>
+          <div><label for="introTagline">Splash tagline</label><input type="text" id="introTagline" maxlength="60" placeholder="Uses the Branding tagline" /></div>
+        </div>
+        <div class="row">
+          <div>
+            <label>Splash accent</label>
+            <div class="row">
+              <label style="margin:0;display:flex;gap:4px;align-items:center;flex:none"><input type="checkbox" id="introAccentOn" /> custom</label>
+              <input type="color" id="introAccent" value="#4fc3f7" style="height:34px;padding:2px" />
+            </div>
+          </div>
+          <div>
+            <label>Backdrop color</label>
+            <div class="row">
+              <label style="margin:0;display:flex;gap:4px;align-items:center;flex:none"><input type="checkbox" id="introBackgroundOn" /> custom</label>
+              <input type="color" id="introBackground" value="#05060a" style="height:34px;padding:2px" />
+            </div>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label for="introSpeed">Speed <span id="introSpeedLabel" class="hint">1x</span></label>
+            <input type="range" id="introSpeed" min="0.5" max="2" step="0.25" value="1" style="width:100%" />
+          </div>
+          <div>
+            <label for="introFrequency">Plays</label>
+            <select id="introFrequency"><option value="session">Once per browser session</option><option value="daily">Once a day</option><option value="always">Every page load</option></select>
+          </div>
+        </div>
+        <label>Effects</label>
+        <div class="types" style="flex-wrap:wrap">
+          <label><input type="checkbox" data-effect="letterbox" /> Cinema bars</label>
+          <label><input type="checkbox" data-effect="vignette" /> Vignette</label>
+          <label><input type="checkbox" data-effect="grain" /> Film grain</label>
+          <label><input type="checkbox" data-effect="scanlines" /> Scanlines</label>
+          <label><input type="checkbox" id="introSound" /> Sound (Cinema Glitch)</label>
+        </div>
+        <label>Show on</label>
+        <div class="types">
+          <label><input type="checkbox" id="introRokuWeb" /> Roku web pages</label>
+          <label><input type="checkbox" id="introMasterchief" /> MasterChief web app</label>
+        </div>
+        <p class="muted" style="margin:6px 0 0">Blank title, tagline or colors use the Branding settings above. Click or any key skips it.</p>
+        <label>Roku TV intro</label>
+        <div class="row">
+          <span id="introVideoState" class="muted" style="flex:1">Built-in glitch intro</span>
+          <input type="file" id="introVideoFile" accept="video/mp4,.mp4" hidden />
+          <button class="small" id="introVideoUpload" style="flex:none">Upload MP4…</button>
+          <button class="small" id="introVideoRemove" style="flex:none">Use built-in</button>
+        </div>
+        <p class="muted" style="margin-bottom:0">The video is packed into the Roku app (up to 20 MiB; H.264 + AAC plays on every Roku), so the TV never needs this server. If it can't play, the app opens normally. Save &amp; Rebuild to send it to the TV.</p>
       </div>
 
       <div class="card" id="exploreCard">
@@ -407,7 +484,7 @@
     const custom = new Set(studio.categories.map((c) => c.name));
     const now = new Date();
     const clock = now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }) + '   ' + now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-    const tabs = ['Home', 'Top 10', 'Live TV', 'Movies', 'Series', 'Favs', 'Slots', 'Search', 'Lists', 'Setup', 'Help'];
+    const tabs = ['Home', 'Top 10', 'Live TV', 'Guide', 'Movies', 'Series', 'Favs', 'Slots', 'Search', 'Menu'];
     const top = [...previewItems].filter((it) => it.rating != null).sort((a, b) => b.rating - a.rating).slice(0, 4);
     tv.innerHTML = `
       <div class="logo hit" data-go="brandCard"></div>
@@ -444,6 +521,68 @@
   }
   ['title', 'tagline', 'accent', 'accentOn', 'background'].forEach((id) => $(id).addEventListener('input', () => { readBranding(); markDirty(); }));
   $('background').addEventListener('change', () => { readBranding(); markDirty(); });
+
+  // ── Intro animation ──
+  const INTRO_DEFAULTS = { web_style: 'none', web_targets: [], roku_video: '', web_title: '', web_tagline: '', web_accent: '',
+    web_background: '', web_speed: 1, web_sound: true, web_effects: [], web_frequency: 'session' };
+  const effectBoxes = () => [...document.querySelectorAll('#introCard [data-effect]')];
+  function renderIntro() {
+    const intro = studio.intro = { ...INTRO_DEFAULTS, ...(studio.intro || {}) };
+    $('introStyle').value = intro.web_style;
+    $('introTitle').value = intro.web_title;
+    $('introTagline').value = intro.web_tagline;
+    $('introAccentOn').checked = !!intro.web_accent; if (intro.web_accent) $('introAccent').value = intro.web_accent.toLowerCase();
+    $('introBackgroundOn').checked = !!intro.web_background; if (intro.web_background) $('introBackground').value = intro.web_background.toLowerCase();
+    $('introSpeed').value = intro.web_speed; $('introSpeedLabel').textContent = `${intro.web_speed}x`;
+    $('introFrequency').value = intro.web_frequency;
+    $('introSound').checked = intro.web_sound;
+    effectBoxes().forEach((box) => { box.checked = intro.web_effects.includes(box.dataset.effect); });
+    $('introRokuWeb').checked = intro.web_targets.includes('roku_web');
+    $('introMasterchief').checked = intro.web_targets.includes('masterchief');
+    $('introVideoState').textContent = intro.roku_video ? 'Your uploaded MP4 video' : 'Built-in glitch intro';
+    $('introVideoRemove').disabled = !intro.roku_video;
+  }
+  function readIntro() {
+    const intro = studio.intro;
+    intro.web_style = $('introStyle').value;
+    intro.web_title = $('introTitle').value.trim();
+    intro.web_tagline = $('introTagline').value.trim();
+    intro.web_accent = $('introAccentOn').checked ? $('introAccent').value : '';
+    intro.web_background = $('introBackgroundOn').checked ? $('introBackground').value : '';
+    intro.web_speed = Number($('introSpeed').value);
+    $('introSpeedLabel').textContent = `${intro.web_speed}x`;
+    intro.web_frequency = $('introFrequency').value;
+    intro.web_sound = $('introSound').checked;
+    intro.web_effects = effectBoxes().filter((box) => box.checked).map((box) => box.dataset.effect);
+    intro.web_targets = [['introRokuWeb', 'roku_web'], ['introMasterchief', 'masterchief']]
+      .filter(([id]) => $(id).checked).map(([, target]) => target);
+  }
+  $('introCard').addEventListener('input', (e) => { if (e.target.closest('#introVideoFile')) return; readIntro(); markDirty(); });
+  $('introCard').addEventListener('change', (e) => { if (e.target.closest('#introVideoFile')) return; readIntro(); markDirty(); });
+  $('introPreview').addEventListener('click', () => {
+    readBranding(); readIntro();
+    const intro = studio.intro;
+    if (intro.web_style === 'none') { setStatus('Pick a web splash style to preview.'); return; }
+    window.MCSplash.play({
+      style: intro.web_style, title: intro.web_title || studio.title, tagline: intro.web_tagline || studio.tagline,
+      accent: intro.web_accent || studio.accent || '#4FC3F7', background: intro.web_background,
+      speed: intro.web_speed, sound: intro.web_sound, effects: intro.web_effects,
+    });
+  });
+  $('introVideoUpload').addEventListener('click', () => $('introVideoFile').click());
+  $('introVideoFile').addEventListener('change', async () => {
+    const file = $('introVideoFile').files[0];
+    $('introVideoFile').value = '';
+    if (!file) return;
+    setStatus(`Uploading ${file.name}…`);
+    try {
+      const form = new FormData(); form.append('file', file);
+      const data = await api('/api/roku/studio/intro-video', { method: 'POST', body: form });
+      studio.intro.roku_video = data.name; renderIntro(); markDirty();
+      setStatus('Video uploaded. Save & Rebuild to put it on the TV.', 'ok');
+    } catch (err) { setStatus(err.message, 'err'); }
+  });
+  $('introVideoRemove').addEventListener('click', () => { studio.intro.roku_video = ''; renderIntro(); markDirty(); });
 
   // ── Save / rebuild ──
   async function save() {
@@ -493,7 +632,7 @@
       $('title').value = studio.title; $('tagline').value = studio.tagline;
       $('accentOn').checked = !!studio.accent; if (studio.accent) $('accent').value = studio.accent.toLowerCase();
       $('background').value = studio.background;
-      renderExploreRows(); renderCats(); renderPreview();
+      renderExploreRows(); renderCats(); renderIntro(); renderPreview();
       setStatus('Ready');
       loadLibrary(true);
     } catch (err) { setStatus(err.message, 'err'); }

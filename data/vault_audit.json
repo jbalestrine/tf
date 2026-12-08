@@ -239,6 +239,14 @@
       "action": "accessed",
       "secret_name": "TWINE_PASSWORD",
       "details": ""
+    },
+    {
+      "id": "503c11a9-8f48-4975-9180-377bbb90551a",
+      "timestamp": "2026-11-19T18:33:31.453404",
+      "user": "package-deploy",
+      "action": "accessed",
+      "secret_name": "TWINE_PASSWORD",
+      "details": ""
     }
   ]
 }

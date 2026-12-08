@@ -36,6 +36,13 @@ echo_memories.jsonl
 echo_conversations.db
 echo_memories.jsonl
 
+.venv-pypi/
+models/
+app.zip
+roku/masterchief-tv-*.zip
+data/echo_images/
+roku/*.zip
+
 gui/backups/
 *.egg-info/
 *.log
@@ -45,6 +52,7 @@ data/tmdb/
 data/roku_account/
 data/roku_mirror/
 data/roku_guides/
+data/roku_intro/
 data/chatserv.sqlite3
 data/chaos_monkey_ideas.sqlite3
 data/echo_change_approvals.sqlite3

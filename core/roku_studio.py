@@ -23,6 +23,110 @@ MAX_CATEGORIES = 40
 MAX_RULE_ITEMS = 200
 MAX_PICKED_URLS = 2000
 _HEX = re.compile(r"#?([0-9A-Fa-f]{6})")
+# Intro animation: canvas scenes for the web splash (static/js/mc_splash.js); the TV keeps its glitch intro unless an MP4 is uploaded.
+WEB_SPLASH_STYLES = ("none", "random", "cinema", "hyperspace", "matrix", "neon", "particles",
+                     "lightning", "shatter", "vortex", "forge", "synthwave", "hologram")
+_LEGACY_SPLASH_STYLES = {"glitch": "cinema", "fade": "neon", "zoom": "hyperspace", "slide": "hyperspace", "typewriter": "matrix"}
+WEB_SPLASH_TARGETS = ("roku_web", "masterchief")
+WEB_SPLASH_EFFECTS = ("letterbox", "vignette", "grain", "scanlines")
+WEB_SPLASH_FREQUENCIES = ("session", "daily", "always")
+WEB_SPLASH_SPEEDS = (0.5, 2.0)
+INTRO_VIDEO_DIR = Path(__file__).resolve().parents[1] / "data" / "roku_intro"
+INTRO_VIDEO_MAX_BYTES = 20 * 1024 * 1024
+_INTRO_VIDEO_NAME = re.compile(r"[0-9a-f]{16}\.mp4")
+
+
+def default_intro() -> dict:
+    return {
+        "web_style": "none", "web_targets": [], "roku_video": "",
+        # Blank text/colours fall back to the Studio title, tagline, accent and the scene's own background.
+        "web_title": "", "web_tagline": "", "web_accent": "", "web_background": "",
+        "web_speed": 1.0, "web_sound": True, "web_effects": [], "web_frequency": "session",
+    }
+
+
+def _optional_hex(value, label: str) -> str:
+    value = str(value or "").strip()
+    if not value:
+        return ""
+    match = _HEX.fullmatch(value)
+    if not match:
+        raise ValueError(f"{label} must be a hex color such as #4FC3F7.")
+    return "#" + match.group(1).upper()
+
+
+def normalize_intro(raw) -> dict:
+    if raw is None:
+        return default_intro()
+    if not isinstance(raw, dict):
+        raise ValueError("Intro animation settings must be an object.")
+    try:
+        speed = round(float(raw.get("web_speed", 1.0)), 2)
+    except (TypeError, ValueError):
+        raise ValueError("Splash speed must be a number.") from None
+    if not WEB_SPLASH_SPEEDS[0] <= speed <= WEB_SPLASH_SPEEDS[1]:
+        raise ValueError(f"Splash speed must be between {WEB_SPLASH_SPEEDS[0]}x and {WEB_SPLASH_SPEEDS[1]}x.")
+    effects = raw.get("web_effects") or []
+    if not isinstance(effects, list):
+        raise ValueError("Splash effects must be a list.")
+    frequency = str(raw.get("web_frequency") or "session").strip().lower()
+    if frequency not in WEB_SPLASH_FREQUENCIES:
+        raise ValueError(f"Splash frequency must be one of: {', '.join(WEB_SPLASH_FREQUENCIES)}.")
+    options = {
+        "web_title": _text(raw.get("web_title", ""), 40, "Splash title"),
+        "web_tagline": _text(raw.get("web_tagline", ""), 60, "Splash tagline"),
+        "web_accent": _optional_hex(raw.get("web_accent"), "Splash accent"),
+        "web_background": _optional_hex(raw.get("web_background"), "Splash background"),
+        "web_speed": speed,
+        "web_sound": raw.get("web_sound", True) is not False,
+        "web_effects": [e for e in WEB_SPLASH_EFFECTS if e in effects],
+        "web_frequency": frequency,
+    }
+    style = str(raw.get("web_style") or "none").strip().lower()
+    style = _LEGACY_SPLASH_STYLES.get(style, style)
+    if style not in WEB_SPLASH_STYLES:
+        raise ValueError(f"Web splash style must be one of: {', '.join(WEB_SPLASH_STYLES)}.")
+    targets = raw.get("web_targets") or []
+    if not isinstance(targets, list):
+        raise ValueError("Web splash targets must be a list.")
+    targets = [t for t in WEB_SPLASH_TARGETS if t in targets]
+    video = str(raw.get("roku_video") or "").strip()
+    if video and not _INTRO_VIDEO_NAME.fullmatch(video):
+        raise ValueError("Unknown Roku intro video.")
+    return {"web_style": style, "web_targets": targets, "roku_video": video, **options}
+
+
+def is_mp4(head: bytes) -> bool:
+    return len(head) >= 12 and head[4:8] == b"ftyp"
+
+
+def intro_video_file(studio: dict | None, video_dir: Path | None = None) -> Path | None:
+    """The uploaded TV intro video, or None when the built-in intro should play."""
+    name = ((studio or {}).get("intro") or {}).get("roku_video") or ""
+    if not _INTRO_VIDEO_NAME.fullmatch(name):
+        return None
+    path = Path(video_dir or INTRO_VIDEO_DIR) / name
+    return path if path.is_file() else None
+
+
+def save_intro_video(data: bytes, video_dir: Path | None = None, keep: str = "") -> str:
+    """Store an uploaded MP4 and delete older uploads other than ``keep`` (the saved one)."""
+    import secrets
+
+    if not data:
+        raise ValueError("Choose an MP4 video to upload.")
+    if len(data) > INTRO_VIDEO_MAX_BYTES:
+        raise ValueError("Intro videos must be 20 MiB or smaller so the Roku package stays installable.")
+    if not is_mp4(data[:12]):
+        raise ValueError("The intro video must be an MP4 file (H.264 video with AAC audio plays on every Roku).")
+    directory = Path(video_dir or INTRO_VIDEO_DIR)
+    directory.mkdir(parents=True, exist_ok=True)
+    for old in directory.glob("*.mp4"):
+        if old.name != keep:
+            old.unlink(missing_ok=True)
+    name = secrets.token_hex(8) + ".mp4"
+    (directory / name).write_bytes(data)
+    return name
 
 
 def default_studio() -> dict:
@@ -34,6 +138,7 @@ def default_studio() -> dict:
         "explore_rows": [],
         "hidden_rows": [],
         "categories": [],
+        "intro": default_intro(),
     }
 
 
@@ -112,6 +217,7 @@ def normalize_studio(raw) -> dict:
     studio["categories"] = categories
     studio["explore_rows"] = _string_list(raw.get("explore_rows"), 400, "Explore rows", 300)
     studio["hidden_rows"] = _string_list(raw.get("hidden_rows"), 400, "Hidden rows", 300)
+    studio["intro"] = normalize_intro(raw.get("intro"))
     return studio
 
 

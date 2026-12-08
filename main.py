@@ -11593,45 +11593,23 @@ def _roku_link_base_url():
 
 
 def _roku_tmdb_build_config(web_app_url, previous_url=''):
-    """TMDB settings for a Roku build: the app's details URL (needs a reachable web app) and trending lists.
-
-    TMDB failures never block a build; the Roku app simply hides TMDB features.
-    """
-    from core.roku_tmdb import TMDBError, create_roku_token, fetch_trending, shared_client
+    """Package TMDB credentials for direct TV requests; failures never block a build."""
+    from core.roku_tmdb import TMDBError, TMDB_API_BASE, fetch_trending, resolve_credentials, shared_client
     data_dir = Path(__file__).resolve().parent / 'data' / 'tmdb'
     client = shared_client(data_dir)
     if not client.configured:
         return {}
-    config = {}
-    web_app_url = str(web_app_url or '').strip().rstrip('/')
-    if previous_url and web_app_url and str(previous_url).startswith(f'{web_app_url}/api/roku/tmdb/'):
-        config['tmdb_api_url'] = previous_url
-    elif web_app_url:
-        try:
-            config['tmdb_api_url'] = f'{web_app_url}/api/roku/tmdb/{create_roku_token(data_dir)}'
-        except OSError:
-            app.logger.exception('Could not save the Roku TMDB token')
+    token, api_key, _ = resolve_credentials(data_dir)
+    config = {'tmdb_api_url': TMDB_API_BASE}
+    if token:
+        config['tmdb_access_token'] = token
+    elif api_key:
+        config['tmdb_api_key'] = api_key
     try:
         config['tmdb_trending'] = fetch_trending(client)
     except TMDBError as exc:
         app.logger.warning('TMDB trending is unavailable for this Roku build: %s', exc)
     return config
-
-
-def _roku_account_build_config(web_app_url, previous_url=''):
-    """Settings/subscription check-in URL for a Roku build; needs a web app URL the Roku can reach."""
-    from core.roku_account import ACCOUNT_DATA_DIR
-    from core.roku_tmdb import create_roku_token
-    web_app_url = str(web_app_url or '').strip().rstrip('/')
-    if not web_app_url:
-        return {}
-    if previous_url and str(previous_url).startswith(f'{web_app_url}/api/roku/account/'):
-        return {'account_api_url': previous_url}
-    try:
-        return {'account_api_url': f'{web_app_url}/api/roku/account/{create_roku_token(ACCOUNT_DATA_DIR)}'}
-    except OSError:
-        app.logger.exception('Could not save the Roku account token')
-        return {}
 
 
 def _roku_record_build(project_dir):
@@ -11679,6 +11657,64 @@ def api_roku_studio():
         return jsonify({'ok': True, 'studio': studio})
     return jsonify({'ok': True, 'studio': load_studio(_ROKU_STUDIO_PATH), 'builtin_rows': BUILTIN_ROWS,
                     'collections': list(ROKU_COLLECTIONS)})
+
+
+@app.route('/api/roku/studio/logo')
+@requires_permission('rbac')
+def api_roku_studio_logo():
+    """Serve the logo the TV app shows: the latest build's custom logo, else the bundled default."""
+    from core.roku_studio import latest_build_config
+    logo = b''
+    try:
+        _, logo = latest_build_config(_ROKU_BUILD_ROOT)
+    except (FileNotFoundError, OSError, ValueError):
+        pass
+    if not logo:
+        default_logo = Path(__file__).resolve().parent / 'roku' / 'images' / 'cinema_logo.png'
+        try:
+            logo = default_logo.read_bytes()
+        except OSError:
+            return ('Logo not available', 404)
+    return logo, 200, {'Content-Type': 'image/png', 'Cache-Control': 'no-store'}
+
+
+@app.route('/api/roku/studio/intro-video', methods=['POST'])
+@requires_permission('rbac')
+def api_roku_studio_intro_video():
+    """Upload the MP4 the TV plays instead of the built-in intro; Save applies it, Rebuild packages it."""
+    from core.roku_studio import INTRO_VIDEO_MAX_BYTES, load_studio, save_intro_video
+    upload = request.files.get('file')
+    if upload is None:
+        return jsonify({'ok': False, 'error': 'Choose an MP4 video to upload.'}), 400
+    data = upload.read(INTRO_VIDEO_MAX_BYTES + 1)
+    keep = load_studio(_ROKU_STUDIO_PATH).get('intro', {}).get('roku_video', '')
+    try:
+        name = save_intro_video(data, keep=keep)
+    except ValueError as exc:
+        return jsonify({'ok': False, 'error': str(exc)}), 400
+    except OSError:
+        app.logger.exception('Could not save the Roku intro video')
+        return jsonify({'ok': False, 'error': 'Could not save the intro video.'}), 500
+    return jsonify({'ok': True, 'name': name, 'size': len(data)})
+
+
+@app.route('/api/splash/active')
+def api_splash_active():
+    """Web splash settings for a signed-in browser; target is roku_web or masterchief."""
+    from core.roku_studio import load_studio
+    if not current_user.is_authenticated:
+        return jsonify({'ok': False, 'style': 'none'}), 401
+    studio = load_studio(_ROKU_STUDIO_PATH)
+    intro = studio.get('intro') or {}
+    target = request.args.get('target', '')
+    style = intro.get('web_style', 'none') if target in (intro.get('web_targets') or []) else 'none'
+    return jsonify({'ok': True, 'style': style,
+                    'title': intro.get('web_title') or studio.get('title', ''),
+                    'tagline': intro.get('web_tagline') or studio.get('tagline', ''),
+                    'accent': intro.get('web_accent') or studio.get('accent') or '#4FC3F7',
+                    'background': intro.get('web_background', ''), 'speed': intro.get('web_speed', 1.0),
+                    'sound': intro.get('web_sound', True), 'effects': intro.get('web_effects', []),
+                    'frequency': intro.get('web_frequency', 'session')})
 
 
 @app.route('/api/roku/studio/library')
@@ -11730,7 +11766,7 @@ def api_roku_studio_preview_category():
 @requires_permission('rbac')
 def api_roku_studio_rebuild():
     """Rebuild the Roku package from the saved playlist, the previous build's settings, and Studio settings."""
-    from core.roku_app import build_roku_project, load_latest_saved_playlist, project_slug
+    from core.roku_app import build_roku_project, load_latest_build_guide, load_latest_saved_playlist, project_slug
     from core.roku_imdb import load_imdb_index
     from core.roku_studio import latest_build_config, load_studio
     import uuid
@@ -11739,6 +11775,7 @@ def api_roku_studio_rebuild():
             return jsonify({'ok': False, 'error': 'The private Roku feature is switched off.'}), 409
         previous, logo_bytes = latest_build_config(_ROKU_BUILD_ROOT)
         entries = load_latest_saved_playlist(_ROKU_BUILD_ROOT)
+        guide_xmltv_url, guide_programmes = load_latest_build_guide(_ROKU_BUILD_ROOT)
     except FileNotFoundError as exc:
         return jsonify({'ok': False, 'error': str(exc)}), 404
     except (OSError, ValueError) as exc:
@@ -11758,10 +11795,10 @@ def api_roku_studio_rebuild():
                 'guide_api_url', 'logo_text', 'logo_color', 'collection_order')},
             'logo_image_bytes': logo_bytes,
             'link_base_url': _roku_link_base_url(),
+            'guide_xmltv_url': guide_xmltv_url,
             'studio': load_studio(_ROKU_STUDIO_PATH),
             **_roku_tmdb_build_config(previous.get('web_app_url'), previous.get('tmdb_api_url')),
-            **_roku_account_build_config(previous.get('web_app_url'), previous.get('account_api_url')),
-        }, entries, imdb_index)
+        }, entries, imdb_index, guide_programmes, guide_xmltv_url)
     except (ValueError, OSError) as exc:
         app.logger.exception('Could not rebuild the Roku project from Studio')
         return jsonify({'ok': False, 'error': str(exc)}), 400 if isinstance(exc, ValueError) else 500
@@ -11969,7 +12006,21 @@ def api_roku_build():
             entries = load_latest_saved_playlist(build_root)
         else:
             entries, _ = _parse_roku_playlist_sources(payload, uploaded_files)
+            if not payload.get('epg_url') and not (request.files.get('epg_file') if request.files else None):
+                # A reloaded Builder page clears Step 2; keep the guide source from the previous build.
+                from core.roku_app import load_latest_build_guide
+                previous_guide_url, _ = load_latest_build_guide(build_root)
+                if previous_guide_url:
+                    payload['epg_url'] = previous_guide_url
         guide_result, dynamic_guide_url = _read_roku_xmltv(payload, entries)
+        if use_saved_playlist and not dynamic_guide_url and not guide_result['programmes'] \
+                and not payload.get('epg_url') and not (request.files.get('epg_file') if request.files else None):
+            from core.roku_app import load_latest_build_guide
+            guide_xmltv_url, guide_programmes = load_latest_build_guide(build_root)
+            if guide_programmes:
+                guide_result['programmes'] = guide_programmes
+            if guide_xmltv_url:
+                dynamic_guide_url = guide_xmltv_url
         epg_matches = guide_result['matches']
         if use_saved_playlist and guide_result['guide_channels'] is None:
             epg_matches = sum(1 for entry in entries if entry.get('epg_id'))
@@ -12010,7 +12061,6 @@ def api_roku_build():
         if len(logo_image_bytes) > 5 * 1024 * 1024:
             return jsonify({'ok': False, 'error': 'Custom logo images must be 5 MiB or smaller.'}), 413
     from core.roku_app import build_roku_project, project_slug
-    from core.roku_epg import create_guide_token, save_guide_cache, save_guide_source
     from core.roku_imdb import load_imdb_index
     import uuid
 
@@ -12023,7 +12073,7 @@ def api_roku_build():
     studio = load_studio(_ROKU_STUDIO_PATH)
     web_app_url = str(payload.get('web_app_url') or '').strip().rstrip('/')
     previous_build = {}
-    if use_saved_playlist and (not web_app_url or not dynamic_guide_url):
+    if use_saved_playlist and not web_app_url:
         try:
             from core.roku_studio import latest_build_config
             previous_build, _ = latest_build_config(build_root)
@@ -12034,10 +12084,6 @@ def api_roku_build():
             return jsonify({'ok': False, 'error': 'Could not load the previous Roku build settings.'}), 500
     if not web_app_url:
         web_app_url = str(previous_build.get('web_app_url') or '').strip().rstrip('/')
-    guide_token = create_guide_token() if dynamic_guide_url and web_app_url else ''
-    guide_api_url = f'{web_app_url}/api/roku/guide/{guide_token}' if guide_token else ''
-    if not guide_api_url and use_saved_playlist and web_app_url:
-        guide_api_url = _roku_saved_guide_api_url(previous_build, web_app_url)
     tmdb_config = _roku_tmdb_build_config(web_app_url)
     slug = project_slug(channel_name, uuid.uuid4().hex)
     project_dir = build_root / slug
@@ -12048,7 +12094,7 @@ def api_roku_build():
             'theme': theme,
             'render_url': render_url,
             'web_app_url': web_app_url,
-            'guide_api_url': guide_api_url,
+            'guide_xmltv_url': dynamic_guide_url,
             'logo_image_bytes': logo_image_bytes,
             'logo_text': logo_text,
             'logo_color': logo_color,
@@ -12056,22 +12102,11 @@ def api_roku_build():
             'link_base_url': _roku_link_base_url(),
             'studio': studio,
             **tmdb_config,
-            **_roku_account_build_config(web_app_url),
-        }, entries, imdb_index)
+        }, entries, imdb_index, guide_result['programmes'], dynamic_guide_url)
     except (ValueError, OSError) as exc:
         app.logger.exception('Could not build Roku project')
         return jsonify({'ok': False, 'error': str(exc)}), 400 if isinstance(exc, ValueError) else 500
     _roku_record_build(project_dir)
-    if guide_token and dynamic_guide_url:
-        try:
-            guide_dir = Path(__file__).resolve().parent / 'data' / 'roku_guides'
-            save_guide_source(
-                guide_dir, guide_token, dynamic_guide_url, guide_result['channel_ids'],
-            )
-            save_guide_cache(guide_dir, guide_token, guide_result['programmes'])
-        except OSError as exc:
-            app.logger.exception('Could not save Roku XMLTV guide configuration')
-            return jsonify({'ok': False, 'error': 'Roku package built, but its live guide configuration could not be saved.'}), 500
     if _roku_library_cache is not None:
         _roku_library_cache.invalidate()
 
@@ -12085,9 +12120,10 @@ def api_roku_build():
         'epg_matches': epg_matches,
         'epg_guide_channels': (
             guide_result['guide_channels']
-            if guide_result['guide_channels'] is not None or guide_api_url else 0
+            if guide_result['guide_channels'] is not None else len(guide_result['programmes'])
         ),
-        'live_guide': bool(guide_api_url),
+        'live_guide': bool(dynamic_guide_url),
+        'packaged_guide': bool(guide_result['programmes']),
         'category_count': len(_build_roku_preview(entries)),
         'imdb_ratings': bool(imdb_index),
         'tmdb': bool(tmdb_config.get('tmdb_api_url')),

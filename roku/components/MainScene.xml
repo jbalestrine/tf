@@ -79,5 +79,31 @@
     <!-- Multi-View slot bar shown over the full-screen player. -->
     <Group id="slotBar" translation="[0, 500]" visible="false" />
     <Timer id="slotBarTimer" duration="5" repeat="false" />
+    <!-- Up Next: shown when a series episode ends; counts down, then plays the next episode. -->
+    <Rectangle
+      id="upNextBackground"
+      translation="[760, 560]"
+      width="480"
+      height="110"
+      color="0x0D1117EE"
+      visible="false">
+      <Label
+        id="upNextTitle"
+        translation="[18, 12]"
+        width="444"
+        height="44"
+        color="0xFFFFFFFF"
+        font="font:SmallBoldSystemFont"
+        wrap="true"
+        maxLines="2" />
+      <Label
+        id="upNextHint"
+        translation="[18, 70]"
+        width="444"
+        height="28"
+        color="0x839BC0FF"
+        font="font:SmallestSystemFont" />
+    </Rectangle>
+    <Timer id="upNextTimer" duration="1" repeat="true" />
   </children>
 </component>
