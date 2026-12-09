@@ -28,5 +28,4 @@ steps:
 - script: |
     pip install pytest pytest-azurepipelines
     pytest
-    continueOnError: true
   displayName: 'pytest'
