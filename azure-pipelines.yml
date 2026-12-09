@@ -5,30 +5,31 @@ pool:
   vmImage: ubuntu-latest
 
 steps:
-- task: UsePythonVersion@0
-  inputs:
-    versionSpec: '3.14'
-  displayName: 'Use Python 3.14'
-
-- script: |
-    python -m pip install --no-cache-dir --upgrade pip
-    pip install --no-cache-dir -r requirements.txt
-  displayName: 'Install dependencies'
-
-- task: ArchiveFiles@2
-  displayName: 'Archive app files'
-  inputs:
-    rootFolderOrFile: '$(System.DefaultWorkingDirectory)'
-    includeRootFolder: false
-    archiveType: 'zip'
-    archiveFile: '$(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip'
-    replaceExistingArchive: true
-
-- task: AzureWebApp@1
-  displayName: 'Deploy to Azure App Service'
+- task: AzureCLI@2
+  displayName: 'Build, Push, and Deploy Python 3.14 App'
   inputs:
     azureSubscription: 'Azure subscription 1 (5c8a97c6-d5b8-4665-9164-5da92f83509e)'
-    appType: 'webAppLinux'
-    appName: 'masterchief-echo-app'
-    package: '$(Build.ArtifactStagingDirectory)/$(Build.BuildId).zip'
-    startUpCommand: 'python main.py'
+    scriptType: 'bash'
+    scriptLocation: 'inlineScript'
+    inlineScript: |
+      ACR_NAME=$(az acr list -g masterchief-rg --query "[0].name" -o tsv)
+      if [ -z "$ACR_NAME" ]; then
+        ACR_NAME="masterchief$(date +%s)"
+        az acr create -g masterchief-rg -n "$ACR_NAME" --sku Basic --admin-enabled true -l westus3
+      else
+        az acr update -g masterchief-rg -n "$ACR_NAME" --admin-enabled true
+      fi
+      az acr login --name "$ACR_NAME"
+      docker build -t "$ACR_NAME.azurecr.io/masterchief-echo-app:$(Build.BuildId)" .
+      docker push "$ACR_NAME.azurecr.io/masterchief-echo-app:$(Build.BuildId)"
+      ACR_PASS=$(az acr credential show -g masterchief-rg -n "$ACR_NAME" --query "passwords[0].value" -o tsv)
+      az containerapp registry set \
+        --name masterchief-echo-app \
+        --resource-group masterchief-rg \
+        --server "$ACR_NAME.azurecr.io" \
+        --username "$ACR_NAME" \
+        --password "$ACR_PASS"
+      az containerapp update \
+        --name masterchief-echo-app \
+        --resource-group masterchief-rg \
+        --image "$ACR_NAME.azurecr.io/masterchief-echo-app:$(Build.BuildId)"
