@@ -108,7 +108,9 @@ class TestEchoAgentSuite(unittest.TestCase):
             "app": app, "request": request, "jsonify": jsonify,
             "_echo_chat_user_id": lambda data: "test",
             "_echo_operator_account_authorized": lambda: False,
+            "_install_echo_action_hooks": lambda: None,
         }
+
         exec(compile(module, "main.py", "exec"), namespace)
         app.add_url_rule("/api/echo/chat", view_func=namespace["api_echo_chat"], methods=["POST"])
         with patch("managers.echo_eggdrop.EchoEggdropBot") as bot:
@@ -134,7 +136,9 @@ class TestEchoAgentSuite(unittest.TestCase):
             "app": app, "request": request, "jsonify": jsonify, "re": re,
             "_echo_chat_user_id": lambda data: data.get("user_id", "local_profile"),
             "_echo_operator_account_authorized": lambda: False,
+            "_install_echo_action_hooks": lambda: None,
         }
+
         exec(compile(module, "main.py", "exec"), namespace)
         app.add_url_rule("/chat", view_func=namespace["api_echo_chat"], methods=["POST"])
         app.add_url_rule("/progress", view_func=namespace["api_echo_chat_progress"])
