@@ -1,6 +1,12 @@
 #!/data/data/com.termux/files/usr/bin/bash
 set -e
 
+GH_HOST="github.com"
+REPO_URL="https://${GH_HOST}/jbalestrine/tf.git"
+
+HF_HOST="huggingface.co"
+MODEL_URL="https://${HF_HOST}/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf"
+
 echo "=== 1. Updating Termux & Installing Build Tools ==="
 pkg update -y && pkg upgrade -y
 pkg install -y python git clang cmake ninja make openblas curl
@@ -9,7 +15,7 @@ echo "=== 2. Cloning MasterChief (android branch) ==="
 mkdir -p ~/git_test
 cd ~/git_test
 if [ ! -d "tf" ]; then
-    git clone -b android https://github.com
+    git clone -b android "$REPO_URL"
 fi
 cd ~/git_test/tf
 
@@ -25,8 +31,7 @@ sed -i 's/sys.platform.startswith("linux")/sys.platform.startswith("linux") or "
 echo "=== 5. Downloading Qwen3-1.7B-Q4_K_M.gguf (~1.1 GB) ==="
 mkdir -p ~/git_test/tf/models
 if [ ! -f ~/git_test/tf/models/Qwen3-1.7B-Q4_K_M.gguf ]; then
-    curl -L --progress-bar -o ~/git_test/tf/models/Qwen3-1.7B-Q4_K_M.gguf \
-        "https://huggingface.co"
+    curl -L --progress-bar -o ~/git_test/tf/models/Qwen3-1.7B-Q4_K_M.gguf "$MODEL_URL"
 fi
 
 echo "=== 6. Creating One-Tap Home Screen Launcher ==="
