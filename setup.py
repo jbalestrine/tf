@@ -106,7 +106,7 @@ packages = find_packages(
 
 setup(
     name="masterchief",
-    version="4.0.4",
+    version="4.1.0",
     author="MasterChief Team",
     description="Enterprise DevOps Automation Platform",
     long_description=long_description,
