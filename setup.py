@@ -1,3 +1,4 @@
+import os
 """
 MasterChief Enterprise DevOps Platform
 A comprehensive, modular enterprise DevOps automation platform.
@@ -105,8 +106,8 @@ packages = find_packages(
 )
 
 setup(
-    name="masterchief",
-    version="4.0.4",
+    name=os.environ.get("MC_PACKAGE_NAME", "masterchief"),
+    version="4.1.0",
     author="MasterChief Team",
     description="Enterprise DevOps Automation Platform",
     long_description=long_description,
