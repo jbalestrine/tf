@@ -20,7 +20,7 @@ fi
 cd ~/git_test/tf
 
 echo "=== 3. Installing Requirements & ARM-Optimized llama-cpp-python ==="
-[ -f requirements.txt ] && pip install -r requirements.txt || true
+[ -f requirements.txt ] && [ -f requirements.txt ] && pip install -r requirements.txt || true || true
 if ! python -c "import llama_cpp" 2>/dev/null; then
     CMAKE_ARGS="-DGGML_NATIVE=ON -DGGML_OPENMP=OFF" pip install --no-cache-dir llama-cpp-python
     CTYPES_FILE=$(python -c "import os, sysconfig; print(os.path.join(sysconfig.get_paths()['purelib'], 'llama_cpp', '_ctypes_extensions.py'))")
