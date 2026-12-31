@@ -184,6 +184,12 @@ def test_build_roku_project_packages_all_playlist_entries(tmp_path):
         assert "m.favoriteCount = m.favoritesChannels.count()" in panel
         assert "m.searchQuery = LCase(dialog.text.trim())" in panel
         assert "candidates = channelsForGroup(g)" in panel
+        assert 'm.viewMode = "shelves"' in panel
+        assert "sub renderGenreShelves()" in panel
+        assert "function handleGenreShelfKey(key as String)" in panel
+        assert "shelfGenreForChannel(channel)" in panel
+        assert "Switch to netflix genre rows" in panel
+        assert 'text = "netflix view"' in panel
         assert "m.smartCollections[collectionName] = []" in panel
         assert "RIGHT+OK: Fav" in panel
         assert '"Search channels", "All channels"' in panel and '"Lord of the Rings"' in panel
@@ -192,9 +198,9 @@ def test_build_roku_project_packages_all_playlist_entries(tmp_path):
         assert 'createChild("IntroSplash")' in player
         assert 'use_default_playback: useDefaultPlayback(stream)' in panel
         assert 'if streamFormat <> "default" then streamData.streamFormat = streamFormat' in player
-        assert 'm.currentStreamFormat = "hls" or m.currentStreamFormat = "mp2ts"' in player
+        assert "nextUntriedFormat()" in player
         assert "Auto-scanning with " in player
-        assert "Both HLS and TS playback attempts failed" in player
+        assert "All playback format attempts (HLS, TS, DASH, MP4, MKV) failed" in player
         task_text = task
         assert 'ReadAsciiFile("pkg:/data/channels_index.json")' in task_text
         assert "sendChannelsBatch(channels)" in task_text

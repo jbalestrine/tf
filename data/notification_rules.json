@@ -27,6 +27,15 @@
       "channel_id": "cabbc226-5196-477e-9cf5-22ac02a2649f",
       "active": true,
       "created": "2026-11-25T04:14:02.452958"
+    },
+    {
+      "id": "f86fd09e-3325-42a6-97f5-9094e5e34de1",
+      "name": "security",
+      "event_type": "security_alert",
+      "severity_filter": "all",
+      "channel_id": "7bbabdb5-0bd5-4b42-a770-5fdb72afc670",
+      "active": true,
+      "created": "2026-12-16T03:47:12.655302"
     }
   ]
 }

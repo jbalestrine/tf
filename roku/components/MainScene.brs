@@ -12,6 +12,8 @@ sub init()
     m.currentChannel = invalid
     m.currentStreamFormat = ""
     m.fallbackAttempted = false
+    m.triedUrl = ""
+    m.triedFormats = {}
     m.slotBar = m.top.findNode("slotBar")
     m.slotBarTimer = m.top.findNode("slotBarTimer")
     m.slotBarPinned = false
@@ -155,6 +157,7 @@ sub startChannel(channel as Dynamic)
     m.progressClock.Mark()
     m.currentStreamFormat = streamFormat
     m.fallbackAttempted = false
+    m.triedUrl = ""
     m.channelPreview.control = "stop"
     m.channelPreview.visible = false
     m.channelPreviewBackground.visible = false
@@ -226,6 +229,11 @@ end sub
 sub startChannelPlayback(streamFormat as String)
     streamData = CreateObject("roSGNode", "ContentNode")
     streamData.url = m.currentChannel.url
+    if m.triedUrl <> m.currentChannel.url
+        m.triedUrl = m.currentChannel.url
+        m.triedFormats = {}
+    end if
+    m.triedFormats[streamFormat] = true
     if streamFormat <> "default" then streamData.streamFormat = streamFormat
     streamData.title = m.currentChannel.name
     if m.currentChannel.resume_position <> invalid and m.currentChannel.resume_position > 0 then streamData.PlayStart = m.currentChannel.resume_position
@@ -279,20 +287,19 @@ sub onPlayerStateChanged()
         showPlayerStatus("The stream request timed out. Check the Roku network and provider's live-stream availability.")
         return
     end if
-    if not m.fallbackAttempted and (m.currentStreamFormat = "hls" or m.currentStreamFormat = "mp2ts") and not isExplicitHlsManifest(m.currentChannel.url)
-        m.fallbackAttempted = true
-        if m.currentStreamFormat = "hls"
-            alternateFormat = "mp2ts"
-        else
-            alternateFormat = "hls"
+    ' Cycle through the remaining formats; the first attempt is never changed, so working streams are unaffected.
+    if m.currentStreamFormat <> "unsupported" and not isExplicitHlsManifest(m.currentChannel.url)
+        alternateFormat = nextUntriedFormat()
+        if alternateFormat <> ""
+            m.fallbackAttempted = true
+            showPlayerStatus(UCase(m.currentStreamFormat) + " failed. Auto-scanning with " + UCase(alternateFormat) + "...")
+            startChannelPlayback(alternateFormat)
+            return
         end if
-        showPlayerStatus(UCase(m.currentStreamFormat) + " failed. Auto-scanning with " + UCase(alternateFormat) + "...")
-        startChannelPlayback(alternateFormat)
-        return
     end if
 
     detail = "Roku playback failed"
-    if m.fallbackAttempted then detail = "Both HLS and TS playback attempts failed"
+    if m.fallbackAttempted then detail = "All playback format attempts (HLS, TS, DASH, MP4, MKV) failed"
     code = m.player.errorCode
     if code <> invalid then detail = detail + " (error " + stri(code).trim() + ")"
     if code = -5
@@ -301,6 +308,13 @@ sub onPlayerStateChanged()
         showPlayerStatus(detail + ". Check the stream format, codec support, or provider headers.")
     end if
 end sub
+
+function nextUntriedFormat() as String
+    for each candidate in ["hls", "mp2ts", "dash", "mp4", "mkv"]
+        if not m.triedFormats.doesExist(candidate) then return candidate
+    end for
+    return ""
+end function
 
 function playbackTimedOut() as Boolean
     diagnostic = LCase(m.player.errorMsg)
@@ -369,6 +383,7 @@ function inferStreamFormat(url as String) as String
     fragmentStart = Instr(1, normalized, "#")
     if fragmentStart > 0 then normalized = Left(normalized, fragmentStart - 1)
     if Right(normalized, 5) = ".m3u8" then return "hls"
+    if Instr(1, normalized, ".mpd/") > 0 then return "dash"
     if Right(normalized, 3) = ".ts" then return "mp2ts"
     if Right(normalized, 4) = ".mp4" or Right(normalized, 4) = ".m4v" then return "mp4"
     if Right(normalized, 4) = ".mkv" then return "mkv"

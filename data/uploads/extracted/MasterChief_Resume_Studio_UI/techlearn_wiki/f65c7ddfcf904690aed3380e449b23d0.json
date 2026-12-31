@@ -1,0 +1,22 @@
+{
+  "id": "f65c7ddfcf904690aed3380e449b23d0",
+  "title": "Enterprise Cloud Architecture",
+  "kind": "cheatsheet",
+  "created": "2026-12-16T18:45:24.433492+00:00",
+  "tags": [],
+  "terms": [
+    "Enterprise",
+    "Cloud",
+    "Architecture"
+  ],
+  "headline": "Study notes extracted from the supplied source.",
+  "rules": [],
+  "failures": [],
+  "snippet": "",
+  "flashcards": [],
+  "takeaways": [
+    "Enterprise Cloud Architecture"
+  ],
+  "source_mode": "local",
+  "notice": "Extracts are not summaries; verify source context. Review any example commands before use. No curated module matched; architecture rules and examples require review."
+}

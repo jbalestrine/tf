@@ -154,7 +154,7 @@
       const path = (() => { try { return new URL(tile.url).pathname.toLowerCase(); } catch (e) { return ''; } })();
       if (path.endsWith('.m3u8')) return 'hls';
       if (path.endsWith('.ts') || /\/\d+$/.test(path)) return 'mp2ts';
-      if (/\.(avi|wmv|flv)$/.test(path)) return 'unsupported';
+      if (/\.(avi|wmv|flv)$/.test(path)) return 'native';
       return 'native';
     }
 
@@ -198,7 +198,6 @@
       const viaProxy = wantsProxy(tile);
       const src = viaProxy ? tile.proxy_url : tile.url;
       const format = guessFormat(tile);
-      if (format === 'unsupported') return setMessage(tile, 'Browsers and Roku cannot play AVI, WMV or FLV files. Pick another version of this title.', true);
       const player = { video };
       players.set(tile.id, player);
       video.muted = state.audibleId !== tile.id;

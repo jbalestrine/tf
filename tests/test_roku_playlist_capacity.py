@@ -138,7 +138,10 @@ def test_guide_build_and_saved_playlist_rebuild_keep_the_live_guide(tmp_path, mo
 
     source_path = Path(__file__).resolve().parents[1] / "main.py"
     tree = ast.parse(source_path.read_text(encoding="utf-8"))
-    names = {"_parse_roku_playlist_sources", "_read_roku_xmltv", "_roku_saved_guide_api_url", "api_roku_build"}
+    names = {
+        "_parse_roku_playlist_sources", "_read_roku_xmltv", "_roku_guide_size_error",
+        "_roku_saved_guide_api_url", "api_roku_build",
+    }
     nodes = [node for node in tree.body if isinstance(node, ast.FunctionDef) and node.name in names]
     for node in nodes:
         node.decorator_list = []
@@ -262,6 +265,27 @@ def test_guide_build_and_saved_playlist_rebuild_keep_the_live_guide(tmp_path, mo
     assert rebuilt_guide["programmes"]["news.us"][0]["title"] == "Current News"
     assert len(downloads) == 1
 
+    read_xmltv = namespace["_read_roku_xmltv"]
+    namespace["_read_roku_xmltv"] = lambda payload, loaded: (_ for _ in ()).throw(
+        ValueError("XMLTV guide exceeds the 1,536 MiB processing limit.")
+    )
+    oversized = client.post("/build", data={
+        "web_app_url": web_app_url,
+        "epg_url": "https://guide.example/guide.xml",
+        "playlist_json": json.dumps(entries),
+    })
+    assert oversized.status_code == 200
+    oversized_result = oversized.get_json()
+    assert oversized_result["packaged_guide"] is True
+    assert oversized_result["live_guide"] is True
+    assert "retained the most recent packaged guide" in oversized_result["guide_warning"]
+    oversized_project = tmp_path / "data" / "roku_builds" / oversized_result["slug"]
+    with ZipFile(oversized_project / f'{oversized_result["slug"]}.zip') as package:
+        fallback_guide = json.loads(package.read("data/guide.json"))
+    assert fallback_guide["programmes"]["news.us"][0]["title"] == "Current News"
+    assert len(downloads) == 1
+
+    namespace["_read_roku_xmltv"] = read_xmltv
     empty_guide = client.post("/build", data={
         "use_saved_playlist": "true",
         "web_app_url": web_app_url,

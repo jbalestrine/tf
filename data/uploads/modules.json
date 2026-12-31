@@ -7,9 +7,9 @@
   },
   "inspircd": {
     "name": "inspircd",
-    "extract_dir": "C:\\Users\\Echo\\masterchief\\data\\uploads\\extracted\\inspircd",
-    "source_dir": "C:\\Users\\Echo\\masterchief\\data\\uploads\\extracted\\inspircd",
-    "installed_at": "2026-02-21T02:36:21.910570"
+    "extract_dir": "C:\\Users\\WOLVERINEX3\\Desktop\\mc\\masterchief\\data\\uploads\\extracted\\inspircd",
+    "source_dir": "C:\\Users\\WOLVERINEX3\\Desktop\\mc\\masterchief\\data\\uploads\\extracted\\inspircd",
+    "installed_at": "2026-12-16T14:02:29.961029"
   },
   "inspirc": {
     "name": "inspirc",
@@ -128,12 +128,11 @@
   },
   "Inspircdx": {
     "name": "Inspircdx",
-    "extract_dir": "C:\\Users\\Echo\\masterchief\\data\\uploads\\extracted\\Inspircdx",
-    "source_dir": "C:\\Users\\Echo\\masterchief\\data\\uploads\\extracted\\Inspircdx",
-    "installed_at": "2026-02-20T18:21:52.086658",
-    "type": "web",
-    "description": "irc chat integration.",
-    "is_blank_module": true
+    "extract_dir": "C:\\Users\\WOLVERINEX3\\Desktop\\mc\\masterchief\\data\\uploads\\extracted\\Inspircdx",
+    "source_dir": "C:\\Users\\WOLVERINEX3\\Desktop\\mc\\masterchief\\data\\uploads\\extracted\\inspircdz\\src",
+    "installed_at": "2026-12-16T14:14:12.592334",
+    "entry_point": "app.py",
+    "entry_type": "python"
   },
   "irc": {
     "name": "irc",
@@ -752,5 +751,27 @@
     "created_by": "echo",
     "source_script": "scripts/echo/echo_20261125_230435.py",
     "auto_load": false
+  },
+  "LinksAddon": {
+    "name": "LinksAddon",
+    "extract_dir": "C:\\Users\\WOLVERINEX3\\Desktop\\mc\\masterchief\\data\\uploads\\extracted\\LinksAddon",
+    "source_dir": "C:\\Users\\WOLVERINEX3\\Desktop\\mc\\masterchief\\data\\uploads\\extracted\\LinksAddon",
+    "installed_at": "2026-12-16T12:51:14.688072",
+    "type": "python",
+    "description": "",
+    "is_blank_module": true,
+    "capabilities": [
+      "web_ui",
+      "rbac"
+    ],
+    "auto_load": true
+  },
+  "inspircdz": {
+    "name": "inspircdz",
+    "extract_dir": "C:\\Users\\WOLVERINEX3\\Desktop\\mc\\masterchief\\data\\uploads\\extracted\\inspircdz",
+    "source_dir": "C:\\Users\\WOLVERINEX3\\Desktop\\mc\\masterchief\\data\\uploads\\extracted\\inspircdz\\make",
+    "installed_at": "2026-12-16T14:16:30.292390",
+    "entry_point": "app.py",
+    "entry_type": "python"
   }
 }

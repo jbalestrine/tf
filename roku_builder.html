@@ -1174,6 +1174,7 @@ Series</textarea>
   </div>
 
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.20/dist/hls.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.js"></script>
   <script>
     (() => {
       const form = document.getElementById('rokuForm');
@@ -1190,6 +1191,7 @@ Series</textarea>
       let featureEnabled = false;
       let latestProject = localStorage.getItem('masterchief.roku.lastProject') || '';
       let hls = null;
+      let tsPlayer = null;
       let settings = readSettings();
 
       function readSettings() {
@@ -1210,25 +1212,52 @@ Series</textarea>
 
       function stopPreview() {
         if (hls) { hls.destroy(); hls = null; }
+        if (tsPlayer) { tsPlayer.destroy(); tsPlayer = null; }
+        video.onerror = null;
         video.pause();
         video.removeAttribute('src');
         video.load();
       }
 
+      // Starting format is unchanged; on failure the preview tries the remaining formats in turn.
       function play(url) {
         stopPreview();
         if (!featureEnabled || !url) return;
-        if (/\.m3u8(?:[?#].*)?$/i.test(url) && settings.playback !== 'native' && window.Hls && window.Hls.isSupported()) {
-          hls = new window.Hls({liveSyncDurationCount:3, backBufferLength:90});
-          hls.loadSource(url);
-          hls.attachMedia(video);
-          hls.on(window.Hls.Events.ERROR, (_, info) => {
-            if (info.fatal) document.getElementById('activeChannelMeta').textContent = 'Stream playback failed. Check its URL, codec, or browser HTTPS restrictions.';
-          });
-        } else {
-          video.src = url;
-          video.load();
+        const explicitHls = /\.m3u8(?:[?#].*)?$/i.test(url);
+        const hlsOk = settings.playback !== 'native' && window.Hls && window.Hls.isSupported();
+        const tsOk = window.mpegts && window.mpegts.getFeatureList().mseLivePlayback;
+        const attempts = explicitHls && hlsOk ? ['hls'] : ['native'];
+        if (!explicitHls) {
+          if (hlsOk) attempts.push('hls');
+          if (tsOk) attempts.push('ts');
         }
+        const meta = document.getElementById('activeChannelMeta');
+        const tryNext = (reason) => {
+          const format = attempts.shift();
+          if (!format) {
+            meta.textContent = `Stream playback failed (${reason}). Tried every format. Check its URL, codec, or browser HTTPS restrictions.`;
+            return;
+          }
+          if (reason) meta.textContent = `Retrying as ${format.toUpperCase()}...`;
+          stopPreview();
+          video.onerror = () => tryNext('the browser could not open this stream');
+          if (format === 'hls') {
+            hls = new window.Hls({liveSyncDurationCount:3, backBufferLength:90});
+            hls.on(window.Hls.Events.ERROR, (_, info) => { if (info.fatal) tryNext(info.details || 'HLS error'); });
+            hls.loadSource(url);
+            hls.attachMedia(video);
+          } else if (format === 'ts') {
+            tsPlayer = window.mpegts.createPlayer({type:'mpegts', isLive:true, url}, {enableStashBuffer:false});
+            tsPlayer.on(window.mpegts.Events.ERROR, (type, detail) => tryNext(`${type} ${detail || ''}`.trim()));
+            tsPlayer.attachMediaElement(video);
+            tsPlayer.load();
+          } else {
+            video.src = url;
+            video.load();
+          }
+          video.play().catch(() => {});
+        };
+        tryNext('');
       }
 
       async function requestJson(url, options = {}) {
@@ -1898,7 +1927,9 @@ Series</textarea>
           const guideUrl = form.elements.namedItem('epg_url').value.trim();
           const guideFile = form.elements.namedItem('epg_file').files[0];
           const guideNote = guideUrl || guideFile
-            ? ` · EPG matched ${Number(body.epg_matches || 0).toLocaleString()} playlist entries from ${Number(body.epg_guide_channels || 0).toLocaleString()} guide channels`
+            ? body.guide_warning
+              ? ' · EPG refresh skipped: source exceeds the processing limit'
+              : ` · EPG matched ${Number(body.epg_matches || 0).toLocaleString()} playlist entries from ${Number(body.epg_guide_channels || 0).toLocaleString()} guide channels`
             : '';
           const summary = `${entries.length.toLocaleString()} channels · ${categoryCount.toLocaleString()} categories${guideNote}`;
           document.getElementById('playlistSummary').textContent = summary;
@@ -1907,7 +1938,7 @@ Series</textarea>
           document.getElementById('activeChannelMeta').textContent = entries.length
             ? `Search or select a category, then choose a channel.${guideNote ? ` ${guideNote.slice(3)}; select a channel to preview Now/Next.` : ''}`
             : 'Check that entries contain supported stream URLs.';
-          notify(`Playlist loaded with ${entries.length.toLocaleString()} entries across ${categoryCount.toLocaleString()} categories. ${limitNote}`);
+          notify(`Playlist loaded with ${entries.length.toLocaleString()} entries across ${categoryCount.toLocaleString()} categories. ${limitNote}${body.guide_warning ? ` ${body.guide_warning}` : ''}`, Boolean(body.guide_warning));
           return true;
         } catch (error) {
           notify(`Playlist could not be loaded: ${error.message}`, true);
@@ -1984,7 +2015,7 @@ Series</textarea>
               ? ` Existing EPG retained; ${matches} playlist entries have saved matches.`
               : ` EPG contains ${Number(body.epg_guide_channels || 0).toLocaleString()} channels; mapped ${matches} playlist entries.`;
           }
-          notify(`Roku package ready${sourceMessage}: ${body.playlist_count.toLocaleString()} entries in ${body.category_count.toLocaleString()} categories.${guideMessage} Project ${body.slug}.`);
+          notify(`Roku package ready${sourceMessage}: ${body.playlist_count.toLocaleString()} entries in ${body.category_count.toLocaleString()} categories.${guideMessage} ${body.guide_warning || ''} Project ${body.slug}.`);
           setWizardStep(4);
         } catch (error) { notify(`Roku build failed: ${error.message}`, true); }
         finally { button.disabled = false; button.textContent = defaultText; }

@@ -21,6 +21,24 @@
     "name": "MasterChief_Resume_Studio_UI",
     "url": "/addons/modules/MasterChief_Resume_Studio_UI/web/index.html",
     "icon": "\ud83e\udde9",
-    "added_at": "2026-11-18T20:40:37.452283"
+    "added_at": "2026-12-16T09:28:47.658734"
+  },
+  "LinksAddon": {
+    "name": "LinksAddon",
+    "url": "/addons/modules/LinksAddon/web/templates/index.html",
+    "icon": "\ud83e\udde9",
+    "added_at": "2026-12-16T12:56:33.350133"
+  },
+  "inspircdz": {
+    "name": "inspircdz",
+    "url": "/addons/modules/inspircdz/web/templates/inspircdx.html",
+    "icon": "\ud83e\udde9",
+    "added_at": "2026-12-16T14:18:40.216603"
+  },
+  "Inspircdx": {
+    "name": "Inspircdx",
+    "url": "/addons/modules/Inspircdx/web/templates/inspircdx.html",
+    "icon": "\ud83e\udde9",
+    "added_at": "2026-12-16T15:42:03.925481"
   }
 }

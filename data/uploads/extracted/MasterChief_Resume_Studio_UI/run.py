@@ -1,4 +1,4 @@
-#!/usr/bin/env python3
+#!/usr/bin/env python3.14
 """Set up the local environment and start MasterChief Resume Studio."""
 
 import hashlib
@@ -14,7 +14,7 @@ import webbrowser
 
 
 BASE_DIR = Path(__file__).resolve().parent
-ENV_DIR = BASE_DIR / ".venv"
+ENV_DIR = BASE_DIR / ".venvresume"
 REQUIREMENTS = BASE_DIR / "requirements.txt"
 MARKER = ENV_DIR / ".masterchief-requirements"
 URL = "http://127.0.0.1:8080/"

@@ -46,6 +46,21 @@
       "config": {},
       "enabled": true,
       "created": "2026-11-25T04:13:29.891938"
+    },
+    {
+      "id": "7bbabdb5-0bd5-4b42-a770-5fdb72afc670",
+      "name": "OPSJB3",
+      "type": "email",
+      "config": {
+        "smtp_host": "mail.gmail.com",
+        "smtp_port": 587,
+        "smtp_user": "balestrinojoseph@gmail.com",
+        "smtp_pass": "Onirtselab!!",
+        "from_email": "balestrinojoseph@gmail.com",
+        "to_email": "balestrinojoseph@gmail.com"
+      },
+      "enabled": true,
+      "created": "2026-12-16T03:46:34.450647"
     }
   ]
 }

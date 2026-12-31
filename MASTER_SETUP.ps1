@@ -13,6 +13,33 @@ function Get-PowerShellExecutable {
     return (Join-Path $PSHOME 'powershell.exe')
 }
 
+function Install-Python314 {
+    $has314 = $false
+    if (Get-Command py -ErrorAction SilentlyContinue) {
+        & py -3.14 --version *> $null
+        if ($LASTEXITCODE -eq 0) { $has314 = $true }
+    }
+
+    if ($has314) {
+        Write-Host "Python 3.14 is already installed." -ForegroundColor Green
+        return
+    }
+
+    if (-not (Get-Command winget -ErrorAction SilentlyContinue)) {
+        throw "winget is not available. Please install Python 3.14 manually from python.org."
+    }
+
+    Write-Host "Installing Python 3.14 via winget..." -ForegroundColor Cyan
+    winget install --id Python.Python.3.14 -e --source winget --accept-package-agreements --accept-source-agreements
+    if ($LASTEXITCODE -ne 0) {
+        throw "winget failed to install Python 3.14 (exit code $LASTEXITCODE)."
+    }
+
+    # Refresh PATH in the current PowerShell session so py -3.14 works immediately
+    $env:Path = [System.Environment]::GetEnvironmentVariable("Path", "Machine") + ";" + [System.Environment]::GetEnvironmentVariable("Path", "User")
+    Write-Host "Python 3.14 installed successfully." -ForegroundColor Green
+}
+
 function Invoke-SourceRunner {
     param([string[]]$RunnerArguments)
 
@@ -267,7 +294,9 @@ while ($true) {
 
     try {
         switch ($choice) {
-            '1' { Invoke-SourceRunner @('-Port', "$Port") }
+            '1' { 
+		Install-Python314
+		Invoke-SourceRunner @('-Port', "$Port") }
             '2' { Show-AdvancedMenu }
             '3' { Start-SourceApp }
             '4' { Show-RepositoryInventory; Read-Host 'Press Enter to return' | Out-Null }

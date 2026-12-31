@@ -11930,6 +11930,11 @@ def _read_roku_xmltv(payload, entries):
     return {'matches': 0, 'channel_ids': [], 'programmes': {}, 'guide_channels': None}, ''
 
 
+def _roku_guide_size_error(exc):
+    message = str(exc)
+    return 'XMLTV guide exceeds the ' in message and 'processing limit' in message
+
+
 @app.route('/api/roku/validate', methods=['POST'])
 @requires_permission('rbac')
 def api_roku_validate():
@@ -11958,7 +11963,23 @@ def api_roku_validate():
 
     try:
         entries, truncated = _parse_roku_playlist_sources(payload, uploaded_files)
-        guide_result, _ = _read_roku_xmltv(payload, entries)
+        guide_warning = ''
+        try:
+            guide_result, _ = _read_roku_xmltv(payload, entries)
+        except ValueError as exc:
+            if not _roku_guide_size_error(exc) or not payload.get('epg_url'):
+                raise
+            app.logger.warning('Roku XMLTV source exceeded the validation limit; allowing playlist validation.')
+            guide_result = {
+                'matches': 0,
+                'channel_ids': [],
+                'programmes': {},
+                'guide_channels': 0,
+            }
+            guide_warning = (
+                'The XMLTV source now expands past the 1,536 MiB safety limit. '
+                'The playlist is valid; the build will retain the last packaged guide when available.'
+            )
         epg_matches = guide_result['matches']
     except (ValueError, json.JSONDecodeError) as exc:
         return jsonify({'ok': False, 'error': f'Unable to parse playlist or XMLTV guide: {exc}'}), 400
@@ -11979,7 +12000,8 @@ def api_roku_validate():
         'truncated': truncated,
         'epg_matches': epg_matches,
         'epg_guide_channels': guide_result['guide_channels'] or 0,
-        'message': 'Playlist validated for Roku development use.'
+        'message': 'Playlist validated for Roku development use.',
+        'guide_warning': guide_warning,
     })
 
 
@@ -11999,6 +12021,7 @@ def api_roku_build():
     use_saved_playlist = payload.get('use_saved_playlist') == 'true'
     entries = []
     build_root = Path(__file__).resolve().parent / 'data' / 'roku_builds'
+    guide_warning = ''
 
     try:
         if use_saved_playlist:
@@ -12012,7 +12035,31 @@ def api_roku_build():
                 previous_guide_url, _ = load_latest_build_guide(build_root)
                 if previous_guide_url:
                     payload['epg_url'] = previous_guide_url
-        guide_result, dynamic_guide_url = _read_roku_xmltv(payload, entries)
+        try:
+            guide_result, dynamic_guide_url = _read_roku_xmltv(payload, entries)
+        except ValueError as exc:
+            if not _roku_guide_size_error(exc) or not payload.get('epg_url'):
+                raise
+            app.logger.warning('Roku XMLTV source exceeded the build limit; retaining the prior packaged guide.')
+            from core.roku_app import load_latest_build_guide
+            cached_guide_url, cached_programmes = load_latest_build_guide(build_root)
+            guide_result = {
+                'matches': 0,
+                'channel_ids': [],
+                'programmes': cached_programmes,
+                'guide_channels': None if cached_programmes else 0,
+            }
+            dynamic_guide_url = str(payload.get('epg_url') or cached_guide_url or '')
+            if cached_programmes:
+                guide_warning = (
+                    'The live XMLTV source now expands past the 1,536 MiB safety limit, '
+                    'so this build retained the most recent packaged guide.'
+                )
+            else:
+                guide_warning = (
+                    'The live XMLTV source expands past the 1,536 MiB safety limit. '
+                    'This build was created without a packaged schedule; replace the guide with a smaller source.'
+                )
         if use_saved_playlist and not dynamic_guide_url and not guide_result['programmes'] \
                 and not payload.get('epg_url') and not (request.files.get('epg_file') if request.files else None):
             from core.roku_app import load_latest_build_guide
@@ -12128,7 +12175,11 @@ def api_roku_build():
         'imdb_ratings': bool(imdb_index),
         'tmdb': bool(tmdb_config.get('tmdb_api_url')),
         'download_url': f'/api/roku/download/{slug}',
-        'message': f'Roku app package created at {archive.name}.'
+        'message': (
+            f'Roku app package created at {archive.name}. {guide_warning}'
+            if guide_warning else f'Roku app package created at {archive.name}.'
+        ),
+        'guide_warning': guide_warning,
     })
 # ── Art Gallery API ──────────────────────────────────────────────────
 _GALLERY_DIR = Path(__file__).resolve().parent / 'data' / 'gallery'

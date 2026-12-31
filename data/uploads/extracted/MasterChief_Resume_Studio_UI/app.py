@@ -424,4 +424,4 @@ if __name__ == "__main__":
 
     port = int(os.environ.get("PORT", "8080"))
     print(f"[MC] Running on http://127.0.0.1:{port}", flush=True)
-    uvicorn.run(app, host="127.0.0.1", port=port, proxy_headers=False, access_log=False)
+    uvicorn.run(app, host="0.0.0.0", port=port, proxy_headers=False, access_log=False)
