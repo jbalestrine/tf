@@ -169,7 +169,7 @@ def _with_reference_notice(response: str, references: list[str]) -> str:
 
 
 def _llm_context_size() -> int:
-    return max(8192, int(os.environ.get("ECHO_LLM_CTX", "16384")))
+    return max(2048, int(os.environ.get("ECHO_LLM_CTX", "4096")))
 
 
 def _llm_worker_timeout() -> int:
@@ -944,6 +944,14 @@ class EchoAIEngine:
             return (
                 f"[INST] <<SYS>>\n{system_context}\n<</SYS>>\n\n"
                 f"{user_profile}\n\nUser: {message} [/INST]"
+            )
+        if model_path and "qwen" in Path(model_path).name.casefold():
+            think_flag = "/think" if "/think" in message else "/no_think"
+            clean_msg = message.replace("/think", "").replace("/no_think", "").strip()
+            return (
+                f"<|im_start|>system\n{system_context}\n\n{user_profile} {think_flag}<|im_end|>\n"
+                f"<|im_start|>user\n{clean_msg}<|im_end|>\n"
+                f"<|im_start|>assistant\n"
             )
         return system_context + f"\n\n{user_profile}\n\nUser: {message}\nEcho:"
 

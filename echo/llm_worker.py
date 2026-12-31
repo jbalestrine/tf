@@ -252,8 +252,10 @@ def serve(model_path: str):
     ctx = int(os.environ.get('ECHO_LLM_CTX', '8192'))
     init_kwargs = dict(
         model_path=model_path,
-        n_threads=_llama_thread_count(),
-        n_threads_batch=_llama_batch_thread_count(),
+        n_threads=4,
+        n_threads_batch=4,
+        n_batch=512,
+        use_mmap=False,
         verbose=False,
     )
     if chat_handler is not None:
@@ -292,7 +294,7 @@ def serve(model_path: str):
                         str(request.get('prompt', '')),
                         int(request.get('max_tokens', 256)),
                         float(request.get('temperature', 0.7)),
-                        grammar if request.get('json_mode', True) else None,
+                        None,
                         request.get('deadline_seconds'),
                         images=request.get('images'),
                     )
