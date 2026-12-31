@@ -2033,6 +2033,46 @@ def get_system_stats():
         disk=psutil.disk_usage('.')
 
     return {'cpu':{'percent':cpu_percent,'count':psutil.cpu_count()},'memory':{'total':memory.total,'available':memory.available,'percent':memory.percent,'used':memory.used},'disk':{'total':disk.total,'used':disk.used,'free':disk.free,'percent':disk.percent},'uptime':time.time()-psutil.boot_time()}
+def get_system_stats():
+    try:
+        c=psutil.cpu_percent(1)
+    except Exception:
+        c=0.0
+    try:
+        m=psutil.virtual_memory()
+        mem={"total":m.total,"available":m.available,"percent":m.percent,"used":m.used}
+    except Exception:
+        mem={"total":0,"available":0,"percent":0.0,"used":0}
+    try:
+        d=psutil.disk_usage("C:\\" if sys.platform=="win32" else "/")
+    except Exception:
+        d=psutil.disk_usage(".")
+    try:
+        u=time.time()-psutil.boot_time()
+    except Exception:
+        u=0.0
+    return {"cpu":{"percent":c,"count":psutil.cpu_count() or 1},"memory":mem,"disk":{"total":d.total,"used":d.used,"free":d.free,"percent":d.percent},"uptime":u}
+
+def get_system_stats():
+    try:
+        c=psutil.cpu_percent(1)
+    except Exception:
+        c=0.0
+    try:
+        m=psutil.virtual_memory()
+        mem={"total":m.total,"available":m.available,"percent":m.percent,"used":m.used}
+    except Exception:
+        mem={"total":0,"available":0,"percent":0.0,"used":0}
+    try:
+        d=psutil.disk_usage("C:\\" if sys.platform=="win32" else "/")
+    except Exception:
+        d=psutil.disk_usage(".")
+    try:
+        u=time.time()-psutil.boot_time()
+    except Exception:
+        u=0.0
+    return {"cpu":{"percent":c,"count":psutil.cpu_count() or 1},"memory":mem,"disk":{"total":d.total,"used":d.used,"free":d.free,"percent":d.percent},"uptime":u}
+
 
 def get_processes():
 
