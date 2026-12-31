@@ -22,11 +22,13 @@ cd ~/git_test/tf
 echo "=== 3. Installing Requirements & ARM-Optimized llama-cpp-python ==="
 pip install --upgrade pip
 pip install -r requirements.txt
-CMAKE_ARGS="-DGGML_NATIVE=ON -DGGML_OPENMP=OFF" pip install --force-reinstall --no-cache-dir llama-cpp-python
-
-echo "=== 4. Patching Python 3.14 Android Platform Check ==="
-CTYPES_FILE=$(python -c "import os, sysconfig; print(os.path.join(sysconfig.get_paths()['purelib'], 'llama_cpp', '_ctypes_extensions.py'))")
-sed -i 's/sys.platform.startswith("linux")/sys.platform.startswith("linux") or "android" in sys.platform/' "$CTYPES_FILE"
+if ! python -c "import llama_cpp" 2>/dev/null; then
+    CMAKE_ARGS="-DGGML_NATIVE=ON -DGGML_OPENMP=OFF" pip install --no-cache-dir llama-cpp-python
+    CTYPES_FILE=$(python -c "import os, sysconfig; print(os.path.join(sysconfig.get_paths()['purelib'], 'llama_cpp', '_ctypes_extensions.py'))")
+    sed -i 's/sys.platform.startswith("linux")/sys.platform.startswith("linux") or "android" in sys.platform/' "$CTYPES_FILE"
+else
+    echo "llama-cpp-python already installed and working, skipping build."
+fi
 
 echo "=== 5. Downloading Qwen3-1.7B-Q4_K_M.gguf (~1.1 GB) ==="
 mkdir -p ~/git_test/tf/models
