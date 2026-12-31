@@ -1058,13 +1058,39 @@ class EchoAIEngine:
             return None
 
     @staticmethod
-    def _parse_tool_calls(text: str) -> list[dict[str, Any]]:
-        candidate = text.strip()
-        if candidate.startswith("```"):
-            candidate = re.sub(r"^```(?:json)?\s*|\s*```$", "", candidate, flags=re.I)
+    def _extract_json_payload(text: str) -> dict[str, Any] | None:
+        cleaned = re.sub(r"<think>.*?</think>\s*", "", text or "", flags=re.DOTALL).strip()
+        if cleaned.startswith("```"):
+            cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", cleaned, flags=re.I).strip()
         try:
-            payload = json.loads(candidate)
+            obj = json.loads(cleaned)
+            if isinstance(obj, dict):
+                return obj
         except (json.JSONDecodeError, TypeError):
+            pass
+        fenced = re.findall(r"```(?:json)?\s*(\{.*?\})\s*```", cleaned, flags=re.DOTALL | re.I)
+        for block in reversed(fenced):
+            try:
+                obj = json.loads(block)
+                if isinstance(obj, dict) and ("tool_calls" in obj or "response" in obj):
+                    return obj
+            except (json.JSONDecodeError, TypeError):
+                continue
+        start = cleaned.rfind("{")
+        while start != -1:
+            try:
+                obj = json.loads(cleaned[start:])
+                if isinstance(obj, dict) and ("tool_calls" in obj or "response" in obj):
+                    return obj
+            except (json.JSONDecodeError, TypeError):
+                pass
+            start = cleaned.rfind("{", 0, start)
+        return None
+
+    @staticmethod
+    def _parse_tool_calls(text: str) -> list[dict[str, Any]]:
+        payload = EchoAIEngine._extract_json_payload(text)
+        if not isinstance(payload, dict):
             return []
         calls = payload.get("tool_calls", []) if isinstance(payload, dict) else []
         normalized = []
@@ -1097,16 +1123,11 @@ class EchoAIEngine:
 
     @staticmethod
     def _parse_response_text(text: str) -> str:
-        candidate = text.strip()
-        if candidate.startswith("```"):
-            candidate = re.sub(r"^```(?:json)?\s*|\s*```$", "", candidate, flags=re.I)
-        try:
-            payload = json.loads(candidate)
-        except (json.JSONDecodeError, TypeError):
-            return text.strip()
+        cleaned = re.sub(r"<think>.*?</think>\s*", "", text or "", flags=re.DOTALL).strip()
+        payload = EchoAIEngine._extract_json_payload(cleaned)
         if isinstance(payload, dict) and isinstance(payload.get("response"), str):
             return payload["response"].strip()
-        return text.strip()
+        return cleaned
 
     @staticmethod
     def _parse_local_response_text(text: str) -> tuple[str, bool]:
