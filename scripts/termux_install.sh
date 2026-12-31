@@ -9,7 +9,7 @@ MODEL_URL="https://${HF_HOST}/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4
 
 echo "=== 1. Updating Termux & Installing Build Tools ==="
 pkg update -y && pkg upgrade -y
-pkg install -y python git clang cmake ninja make openblas curl
+pkg install -y python git clang cmake ninja make libopenblas curl
 
 echo "=== 2. Cloning MasterChief (android branch) ==="
 mkdir -p ~/git_test
