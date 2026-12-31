@@ -14,13 +14,13 @@ pkg install -y python python-pip git clang cmake ninja make libopenblas curl
 echo "=== 2. Cloning MasterChief (android branch) ==="
 mkdir -p ~/git_test
 cd ~/git_test
-if [ ! -d "tf" ]; then
+if [ ! -d "tf/.git" ]; then
     git clone -b android "$REPO_URL"
 fi
 cd ~/git_test/tf
 
 echo "=== 3. Installing Requirements & ARM-Optimized llama-cpp-python ==="
-pip install -r requirements.txt
+[ -f requirements.txt ] && pip install -r requirements.txt || true
 if ! python -c "import llama_cpp" 2>/dev/null; then
     CMAKE_ARGS="-DGGML_NATIVE=ON -DGGML_OPENMP=OFF" pip install --no-cache-dir llama-cpp-python
     CTYPES_FILE=$(python -c "import os, sysconfig; print(os.path.join(sysconfig.get_paths()['purelib'], 'llama_cpp', '_ctypes_extensions.py'))")
